@@ -35,6 +35,7 @@ import pytest
 
 from NOVA.fluidProperties import fluidProps
 from NOVA.gasSideHeatTransfer import bartzHeatTransferCoefficient
+from NOVA.materials import ConductivityCurve
 from NOVA.regenThermal import (RegenThermalContext,
                           coolantFrictionAndNusselt, hotWallSectorArea, regenHeatTransferModel,
                           solveStationWallTemperature, validateRegenHeatTransferInputs,
@@ -378,7 +379,7 @@ class TestStationSolveIdentities:
             hotWallThickness           = 0.001,
             wallRadius                 = 0.05,
             pathLength                 = 0.006,
-            conductivityInterpolator   = lambda temperature: 320.0,
+            conductivityCurve          = ConductivityCurve([300.0], [320.0]),
             chamberPressure            = 5.0e6,
             characteristicVelocity     = 1800.0,
             throatDiameter             = 0.1,
@@ -518,6 +519,108 @@ class TestWallConduction:
         expected = wallConductionResistance(0.001, 0.05, 320.0, 5.0e-5)
 
         assert solution.conductiveResistance == expected
+
+class TestConductivityThroughTheWall:
+
+    '''
+
+    The station solve conducts through the wall on the integral mean of the alloy's curve between
+    the wall's two faces.
+
+    Checked against a finite-volume solve of the same station: the wall sector split into cells
+    across its thickness, each cell's conductivity read at its own temperature, the gas and coolant
+    coefficients as boundary conditions on its two faces, iterated until the profile settles. It
+    shares nothing with the station solve but the inputs. The case is a hydrogen-cooled OFHC copper
+    throat whose cold face sits near 110 K, where the curve climbs toward its cryogenic peak. The
+    two agree within 1e-4 K on both faces; the conductivity at the hot wall alone sits 3 percent
+    below the mean.
+
+    '''
+
+    gasCoefficient, gasTemperature = 4.0e4, 3200.0           # [W/m^2 K], [K]
+    coolantCoefficient, coolantTemperature = 4.0e5, 40.0     # [W/m^2 K], [K]
+    radius, thickness, length = 0.033, 0.89e-3, 1.0e-3       # [m]
+    hotWallArea = 2.0 * np.pi * 0.033 / 72 * 1.0e-3         # [m^2], one of 72 channels
+    coolantArea = 4.0 * hotWallArea                          # [m^2], what the channel's faces and rib wet
+
+    def station(self):
+
+        from NOVA.materials import wallConductivityCurve
+
+        diameter = 0.002   # [m]
+        return solveStationWallTemperature(
+            drivingTemperature = self.gasTemperature, gasStaticTemperature = self.gasTemperature,
+            gasMachNumber = 1.0, gasGamma = 1.2, gasConstant = 700.0, gasMolecularWeight = 12.0,
+            coolantTemperature = self.coolantTemperature, coolantThermalConductivity = 0.2,
+            coolantNusseltNumber = self.coolantCoefficient * diameter / 0.2,
+            coolantSpecificHeat = 14000.0, coolantMassFlow = 0.01, hydraulicDiameter = diameter,
+            coolantWettedArea = self.coolantArea, hotWallArea = self.hotWallArea,
+            hotWallThickness = self.thickness, wallRadius = self.radius, pathLength = self.length,
+            conductivityCurve = wallConductivityCurve('OFHC Copper'),
+            chamberPressure = 4.1e6, characteristicVelocity = 2300.0, throatDiameter = 0.066,
+            throatRadiusOfCurvature = 0.066, throatArea = np.pi * 0.033**2,
+            localArea = np.pi * 0.033**2, prescribedGasCoefficient = self.gasCoefficient,
+            tolerance = 1.0e-6)
+
+    def finiteVolume(self, cells: int):
+
+        '''Hot and cold wall temperatures [K] and the heat [W] of the cell-resolved station.'''
+
+        from scipy.linalg import solve_banded
+
+        from NOVA.materials import wallConductivityCurve
+
+        curve = wallConductivityCurve('OFHC Copper')
+        # The sector's angle, so a cell's conductance is angle k L / ln(r_o / r_i)
+        angle = self.hotWallArea / (self.radius * self.length)
+        radii = np.linspace(self.radius, self.radius + self.thickness, cells + 1)   # [m]
+        logRatio = np.log(radii[1:] / radii[:-1])
+        gasConductance = self.gasCoefficient * self.hotWallArea              # [W/K]
+        coolantConductance = self.coolantCoefficient * self.coolantArea      # [W/K]
+        temperature = np.linspace(800.0, 100.0, cells + 1)                   # [K]
+
+        for _ in range(500):
+            conductance = angle * self.length * curve(0.5 * (temperature[1:] + temperature[:-1])) / logRatio
+            banded = np.zeros((3, cells + 1))
+            # Gas face: G_g (T_g - T_0) = G_0 (T_0 - T_1)
+            banded[1, 0], banded[0, 1] = gasConductance + conductance[0], -conductance[0]
+            # Interior nodes
+            banded[1, 1:-1] = conductance[:-1] + conductance[1:]
+            banded[0, 2:]   = -conductance[1:]
+            banded[2, :-2]  = -conductance[:-1]
+            # Coolant face: G_{N-1} (T_{N-1} - T_N) = G_c (T_N - T_c)
+            banded[1, -1], banded[2, -2] = conductance[-1] + coolantConductance, -conductance[-1]
+            rightSide = np.zeros(cells + 1)
+            rightSide[0], rightSide[-1] = gasConductance * self.gasTemperature, coolantConductance * self.coolantTemperature
+            solved = solve_banded((1, 1), banded, rightSide)
+            change = np.max(np.abs(solved - temperature))
+            temperature = solved
+            if change < 1.0e-9:
+                break
+
+        return temperature[0], temperature[-1], gasConductance * (self.gasTemperature - temperature[0])
+
+    def testTheStationMatchesTheCellResolvedWall(self):
+
+        solution = self.station()
+        hot, cold, heat = self.finiteVolume(400)
+
+        assert solution.converged
+        assert solution.hotWallTemperature == pytest.approx(hot, abs = 1.0e-3)
+        assert solution.coldWallTemperature == pytest.approx(cold, abs = 1.0e-3)
+        assert solution.heatTransfer == pytest.approx(heat, rel = 1.0e-6)
+
+    def testTheConductivityIsTheMeanBetweenTheFaces(self):
+
+        from NOVA.materials import wallConductivityCurve
+
+        curve = wallConductivityCurve('OFHC Copper')
+        solution = self.station()
+
+        assert solution.wallConductivity == pytest.approx(
+            curve.mean(solution.hotWallTemperature, solution.coldWallTemperature), rel = 1e-6)
+        # The case is one where the reading at the hot wall alone is far from the mean
+        assert float(curve(solution.hotWallTemperature)) < 0.98 * solution.wallConductivity
 
 class TestHotWallArea:
 
@@ -944,7 +1047,7 @@ class TestThermalBarrierCoating:
             coolantMassFlow = 0.05, hydraulicDiameter = 0.002,
             coolantWettedArea = 6.0e-5, hotWallArea = 6.0e-5,
             hotWallThickness = 1.0e-3, wallRadius = 0.05, pathLength = 1.0e-3,
-            conductivityInterpolator = lambda temperature: 300.0,
+            conductivityCurve = ConductivityCurve([300.0], [300.0]),
             chamberPressure = 6.9e6, characteristicVelocity = 2300.0, throatDiameter = 0.1,
             throatRadiusOfCurvature = 0.1, throatArea = 0.00785, localArea = 0.00785,
             prescribedGasCoefficient = 25000.0,

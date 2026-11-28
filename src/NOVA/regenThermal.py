@@ -118,7 +118,6 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import interp1d
 
 from . import progress
 from .fluidProperties import fluidProps
@@ -128,7 +127,7 @@ from .channelSections import SECTIONFAMILIES, finEfficiency
 from .figures import regenHeatTransferModelPlots
 from .gasSideHeatTransfer import (GASSIDEAXIALMODELS, bartzHeatTransferCoefficient,
                                   measuredAxialFactor)
-from .materials import wallMaterialCurves
+from .materials import ConductivityCurve, wallMaterialCurves
 from .radiativeCooling import effectiveGasSideDriving, wallRadiationCoefficient
 from .validation import applyRules, arrayRule, choiceRule, integerRule, numericRule, read, textRule
 
@@ -223,11 +222,12 @@ def taylorPropertyFactor(surfaceTemperature, bulkTemperature, diametersFromInlet
 
     **It is refuted against Carlile and Quentmeyer, and the default is off.** Predicting their 13
     measured throat wall temperatures with it on puts 0 of 13 inside the band the unknowns span,
-    against 13 of 13 without it, and moves the mean signed error from +18.8 K to +479.5 K.
-    Replacing Gnielinski with Taylor's complete correlation rather than multiplying the ratio term
-    onto it is worse still, at 0 of 13 and +704.7 K. On the single-pass reference jacket
-    (assets/examples/novaSinglePass.json) at fixed geometry the peak wall goes from 800 K to
-    1727 K, past the melting point of the alloy it is built from.
+    against 13 of 13 without it, and moves the mean signed error at the middle of each band from
+    +15.5 K to +481.9 K, with the throat taken 252 diameters from the coolant inlet, the top of
+    Taylor's fit. Replacing Gnielinski with Taylor's complete correlation rather than multiplying
+    the ratio term onto it is worse still, at 0 of 13 and +707.4 K. On the single-pass reference
+    jacket (assets/examples/novaSinglePass.json) at fixed geometry the peak wall goes from 758 K
+    to 1573 K, past the melting point of the alloy it is built from.
 
     The likely reason is what Taylor's surface temperature means. The fit is on **symmetrically
     heated straight tubes**, where the surface is at one temperature all the way around. A rocket
@@ -637,7 +637,8 @@ class StationWallSolution:
     blowingReduction : float
         Factor a film coolant reduced the convective coefficient by [-]. Exactly one with no film.
     wallConductivity : float
-        Wall conductivity sampled at the converged hot wall temperature [W/m K].
+        Conductivity of the metal wall, the integral mean of its curve from the metal's hot face
+        to the cold wall, which carries the conduction resistance exactly [W/m K].
     conductiveResistance : float
         Conduction resistance of the wall behind this channel [K/W].
     finEfficiency : float
@@ -682,7 +683,7 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
                                 coolantNusseltNumber, coolantSpecificHeat, coolantMassFlow,
                                 hydraulicDiameter, coolantWettedArea,
                                 hotWallArea, hotWallThickness, wallRadius, pathLength,
-                                conductivityInterpolator,
+                                conductivityCurve,
                                 chamberPressure, characteristicVelocity, throatDiameter,
                                 throatRadiusOfCurvature, throatArea, localArea,
                                 filmMassFlux: float = 0.0, blowingFactor: float = 0.5,
@@ -702,10 +703,10 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
     Converge the hot wall temperature at one station against a three-resistance network.
 
     The wall temperature is not known in advance and cannot be solved directly, because two of
-    the three resistances depend on it: the wall conductivity is a function of temperature, and
-    the Bartz boundary layer correction carries the whole of the gas-side dependence on the wall.
-    So it is iterated. A guess sets both, the network sets a heat flow, the flow sets a new wall
-    temperature, and the pass repeats until the two agree.
+    the three resistances depend on it: the wall conductivity is the mean of a curve over the span
+    between the wall's two faces, and the Bartz boundary layer correction carries the whole of the
+    gas-side dependence on the wall. So it is iterated. A guess sets both, the network sets a heat
+    flow, the flow sets new wall temperatures, and the pass repeats until the hot wall agrees.
 
     Successive substitution is enough because the map contracts hard: the only wall-temperature
     dependence of the gas-side coefficient is through the boundary layer correction, and it is
@@ -753,8 +754,9 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         Hot wall radius from the nozzle axis [m].
     pathLength : float
         Length of this station along the channel, the length the fin faces run [m].
-    conductivityInterpolator : callable
-        Wall conductivity against temperature.
+    conductivityCurve : materials.ConductivityCurve
+        Wall alloy conductivity against temperature. The conduction resistance takes its integral
+        mean between the metal's two faces; the rib reads it at the cold wall.
     chamberPressure, characteristicVelocity : float
         Chamber stagnation pressure [Pa] and characteristic velocity [m/s].
     throatDiameter, throatRadiusOfCurvature, throatArea : float
@@ -819,8 +821,6 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
                 'The hot wall temperature guess went NaN on pass {} of the station solve. The '
                 'driving temperature was {}.'.format(convergenceIteration, drivingTemperature))
 
-        wallConductivity = float(conductivityInterpolator(hotWallTemperatureGuess))
-
         # The property correction reads the surface temperature, which is what this loop is
         # converging, so it is applied inside the loop rather than by the caller. At convergence
         # the Nusselt number and the wall it was evaluated against are the same answer.
@@ -840,27 +840,33 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         coolantArea   = coolantWettedArea
         if finHeight > 0:
             ribEfficiency = finEfficiency(coolantConvectiveCoefficient,
-                                          float(conductivityInterpolator(coldWallTemperatureGuess)),
+                                          float(conductivityCurve(coldWallTemperatureGuess)),
                                           finThickness, finHeight)
             coolantArea   = coolantWettedArea + 2*ribEfficiency*finHeight*pathLength
         coolantConvectiveResistance = 1 / (coolantConvectiveCoefficient * coolantArea)
 
         # A thermal barrier coating is a second shell inside the metal one, so it takes the same
         # cylindrical form at the gas-side radius and the metal moves outboard behind it. The
-        # metal's conductivity is read at the metal's own hot face rather than at the coating
-        # surface, which with a coating are hundreds of kelvin apart.
+        # metal's span starts at its own hot face rather than at the coating surface, which with
+        # a coating are hundreds of kelvin apart.
         coatingResistance = 0.0
         metalRadius = wallRadius
         metalArea   = hotWallArea
+        metalHotFaceGuess = hotWallTemperatureGuess
         if coatingThickness > 0.0 and coatingConductivity > 0.0:
             coatingResistance = wallConductionResistance(coatingThickness, wallRadius,
                                                          coatingConductivity, hotWallArea)
             metalRadius = wallRadius + coatingThickness
             metalArea   = hotWallArea * metalRadius / wallRadius
-            wallConductivity = float(conductivityInterpolator(coatingInterfaceGuess))
+            metalHotFaceGuess = coatingInterfaceGuess
 
-        conductiveResistance = coatingResistance                                + wallConductionResistance(hotWallThickness, metalRadius,
-                                                          wallConductivity, metalArea)
+        # The metal's conductivity is the integral mean of its curve between its two faces, which
+        # makes the constant-property resistance exact for radial conduction (Kirchhoff transform;
+        # see materials.ConductivityCurve)
+        wallConductivity = conductivityCurve.mean(metalHotFaceGuess, coldWallTemperatureGuess)
+
+        conductiveResistance = coatingResistance + wallConductionResistance(hotWallThickness, metalRadius,
+                                                                            wallConductivity, metalArea)
 
         if prescribedGasCoefficient is None and gasSideAxialModel == 'ievlev':
             raise ValueError("The 'ievlev' gas side depends on the wall upstream of the station, so "
@@ -1385,16 +1391,12 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     finHeight      = optionalInput('finHeight', 0.0)
     finThickness   = optionalInput('finThickness', 0.0)
 
-    # Temperature-dependent wall thermal conductivity for the selected alloy, sampled from
-    # materials.wallMaterialCurves. Legacy 'cu' / 'al' / 'in' keys still resolve.
-    wallCurves                          = wallMaterialCurves(context.material)
-    wallTemperatureGridKelvin           = wallCurves['temperatureK']
-    wallThermalConductivityData         = wallCurves['thermalConductivity']
-    wallThermalConductivityInterpolator = np.empty(numCrossSections, dtype=object)
-    # Use boundary values instead of extrapolation to avoid negative conductivity
-    wallThermalConductivityInterpolator.fill(interp1d(
-        wallTemperatureGridKelvin, wallThermalConductivityData, kind='linear',
-        bounds_error=False, fill_value=(wallThermalConductivityData[0], wallThermalConductivityData[-1])))
+    # Temperature-dependent wall thermal conductivity for the selected alloy, from
+    # materials.wallMaterialCurves. Legacy 'cu' / 'al' / 'in' keys still resolve. The curve is
+    # held at its end values beyond its data rather than extrapolated, which could go negative.
+    wallCurves                  = wallMaterialCurves(context.material)
+    wallThermalConductivityData = wallCurves['thermalConductivity']
+    wallConductivityCurve       = ConductivityCurve(wallCurves['temperatureK'], wallThermalConductivityData)
 
     # Adiabatic cold wall
     if constantColdWallTemperature is not None:
@@ -1625,7 +1627,7 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                         hotWallThickness           = hotWallThickness,
                         wallRadius                 = rHotWall3D[i],
                         pathLength                 = differentialPathLength[i],
-                        conductivityInterpolator   = wallThermalConductivityInterpolator[i],
+                        conductivityCurve          = wallConductivityCurve,
                         chamberPressure            = chamberPressure,
                         characteristicVelocity     = theoreticalCharVel,
                         throatDiameter             = throatDiameter,
@@ -1664,12 +1666,14 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                 # of another pass hands it across the rib
                 pickedUp = solution.heatTransfer
                 if neighborCoolantTemperature is not None and np.isfinite(neighborCoolantTemperature[i]):
-                    # One rib face toward each neighbor of the other pass
+                    # One rib face toward each neighbor of the other pass. The rib runs from the
+                    # cold wall down between the two coolants, so its conductivity is read at the
+                    # cold wall, its root, as the fin's is
                     conductance = ribFaceCount[i] * ribExchangeConductance(
                         solution.coolantConvectiveCoefficient, neighborCoolantCoefficient[i],
                         ribFaceHeight[i] * differentialPathLength[i],
                         neighborFaceHeight[i] * differentialPathLength[i], ribThickness[i],
-                        solution.wallConductivity)
+                        float(wallConductivityCurve(solution.coldWallTemperature)))
                     ribHeatTransfer[i] = conductance * (neighborCoolantTemperature[i]
                                                         - (coolantTemperature[i] + 0.5 * stationRise[i]))
                     pickedUp = solution.heatTransfer + ribHeatTransfer[i]

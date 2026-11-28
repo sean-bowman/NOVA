@@ -21,8 +21,9 @@ import warnings
 import numpy as np
 import pytest
 
-from NOVA.materials import (propertyIsMeasured, propertyProvenance, wallMaterialCurves, sampleWallMaterial, availableWallMaterials,
-                       resolveWallMaterialName, materialProperties, roughnessTable)
+from NOVA.materials import (ConductivityCurve, propertyIsMeasured, propertyProvenance, wallMaterialCurves,
+                            wallConductivityCurve, sampleWallMaterial, availableWallMaterials,
+                            resolveWallMaterialName, materialProperties, roughnessTable)
 
 def _conductivityAt(material: str, temperatureKelvin: float) -> float:
 
@@ -559,3 +560,137 @@ def testConductivityIsPositiveAndFinite(material):
 
     assert np.all(np.isfinite(values))
     assert np.all(values > 0.0)
+
+def _radialConductionHeat(curve, innerRadius: float, outerRadius: float, innerTemperature: float,
+                          outerTemperature: float, cells: int) -> float:
+
+    '''
+
+    Heat per unit length through a cylindrical wall of varying conductivity, by finite volumes [W/m].
+
+    The faces are held at their temperatures. Each cell's conductance is 2 pi k / ln(r_o / r_i),
+    with k read at the mean of the two node temperatures either side of it, and the profile is
+    iterated until the conductances stop changing. Nothing in it uses the integral mean, so it is
+    an independent route to the same heat.
+
+    '''
+
+    from scipy.linalg import solve_banded
+
+    radii = np.linspace(innerRadius, outerRadius, cells + 1)   # [m]
+    logRatio = np.log(radii[1:] / radii[:-1])
+    temperature = np.linspace(innerTemperature, outerTemperature, cells + 1)   # [K]
+
+    for _ in range(200):
+        conductance = 2.0 * np.pi * curve(0.5 * (temperature[1:] + temperature[:-1])) / logRatio   # [W/m K]
+        # Interior node j: G_{j-1} (T_{j-1} - T_j) = G_j (T_j - T_{j+1})
+        banded = np.zeros((3, cells - 1))
+        banded[0, 1:]  = -conductance[1:-1]
+        banded[1, :]   = conductance[:-1] + conductance[1:]
+        banded[2, :-1] = -conductance[1:-1]
+        rightSide = np.zeros(cells - 1)
+        rightSide[0]  += conductance[0] * innerTemperature
+        rightSide[-1] += conductance[-1] * outerTemperature
+        interior = solve_banded((1, 1), banded, rightSide)
+        change = np.max(np.abs(interior - temperature[1:-1]))
+        temperature[1:-1] = interior
+        if change < 1.0e-10:
+            break
+
+    conductance = 2.0 * np.pi * curve(0.5 * (temperature[1:] + temperature[:-1])) / logRatio
+    return float(conductance[0] * (temperature[0] - temperature[1]))
+
+class TestConductivityMean:
+
+    '''
+
+    The integral mean of a conductivity curve between two temperatures, the value that carries a
+    wall's heat exactly at constant property.
+
+    Validated against the closed-form heat through a cylinder whose conductivity varies linearly
+    with temperature, k = k_0 (1 + beta T), which the Kirchhoff transform gives as
+
+        Q' = 2 pi k_0 [(T_1 - T_2) + beta (T_1^2 - T_2^2) / 2] / ln(r_2 / r_1)
+
+    and held to it at round-off. Then against a finite-volume solve of radial conduction on OFHC
+    copper's tabulated curve from 40 K to 800 K, its cryogenic peak included, which converges on
+    the mean as its grid refines: 0.097 percent off at 20 cells, 0.0007 percent at 320. Over that
+    span the conductivity at the hot face alone carries 11 percent less heat than the mean.
+
+    '''
+
+    # A copper alloy's fall of conductivity with temperature, written as k_0 (1 + beta T)
+    linearCurve = ConductivityCurve([300.0, 900.0], [400.0, 340.0])
+    k0, beta = 430.0, -0.1 / 430.0   # [W/m K], [1/K]
+
+    def testTheLinearCurveIsTheOneTheClosedFormUses(self):
+
+        for temperature in (300.0, 450.0, 900.0):
+            assert self.linearCurve(temperature) == pytest.approx(self.k0 * (1.0 + self.beta * temperature),
+                                                                  rel = 1e-14)
+
+    @pytest.mark.parametrize('hot, cold', [(900.0, 300.0), (850.0, 420.0), (610.0, 600.0)])
+    def testTheMeanCarriesTheClosedFormHeat(self, hot, cold):
+
+        from NOVA.regenThermal import wallConductionResistance
+
+        innerRadius, thickness, length = 0.05, 1.0e-3, 0.01   # [m]
+        closedForm = 2.0 * np.pi * self.k0 * ((hot - cold) + 0.5 * self.beta * (hot**2 - cold**2)) \
+                     / np.log1p(thickness / innerRadius) * length   # [W]
+        resistance = wallConductionResistance(thickness, innerRadius, self.linearCurve.mean(hot, cold),
+                                              2.0 * np.pi * innerRadius * length)
+
+        assert (hot - cold) / resistance == pytest.approx(closedForm, rel = 1e-12)
+
+    def testTheMeanConvergesOnAFiniteVolumeSolve(self):
+
+        curve = wallConductivityCurve('OFHC Copper')
+        innerRadius, outerRadius, hot, cold = 0.033, 0.033 + 0.89e-3, 800.0, 40.0
+        exact = 2.0 * np.pi * curve.mean(hot, cold) * (hot - cold) / np.log(outerRadius / innerRadius)   # [W/m]
+
+        errors = [abs(_radialConductionHeat(curve, innerRadius, outerRadius, hot, cold, cells) / exact - 1.0)
+                  for cells in (20, 80, 320)]
+
+        # The kinks of the tabulated curve hold the order below two once the cells are finer than
+        # its segments, so the test asks for a steady fall to a small error rather than a rate
+        assert errors[0] > errors[1] > errors[2], errors
+        assert errors[-1] < 1.0e-5 and errors[0] / errors[-1] > 100.0, errors
+
+    def testTheMeanIsSymmetricAndReachesThePointValue(self):
+
+        curve = wallConductivityCurve('GRCop-42')
+
+        assert curve.mean(800.0, 350.0) == curve.mean(350.0, 800.0)
+        assert curve.mean(612.0, 612.0) == pytest.approx(float(curve(612.0)), rel = 1e-14)
+        assert curve.mean(612.0 + 1.0e-4, 612.0) == pytest.approx(float(curve(612.0)), rel = 1e-6)
+        # A small span across a node of the grid, where the mean is the difference of two integrals
+        node = float(curve.temperatureK[3])
+        assert curve.mean(node + 1.0e-3, node - 1.0e-3) == pytest.approx(float(curve(node)), rel = 1e-6)
+
+    def testTheCurveIsHeldBeyondItsData(self):
+
+        curve = self.linearCurve
+
+        assert curve(100.0) == 400.0 and curve(1500.0) == 340.0
+        assert curve.mean(250.0, 100.0) == pytest.approx(400.0, rel = 1e-14)
+        # 600 K of the span lies on the curve and 300 K beyond its top, held at 340
+        assert curve.mean(1200.0, 300.0) == pytest.approx((370.0 * 600.0 + 340.0 * 300.0) / 900.0, rel = 1e-14)
+
+    def testAConstantCurveMeansItsConstant(self):
+
+        assert ConductivityCurve([300.0], [320.0]).mean(3400.0, 120.0) == pytest.approx(320.0, rel = 1e-14)
+
+    def testTheCurveMatchesTheClampedSample(self):
+
+        for material in availableWallMaterials():
+            curve = wallConductivityCurve(material)
+            for temperature in (10.0, 293.15, 650.0, 2000.0):
+                assert float(curve(temperature)) == pytest.approx(
+                    sampleWallMaterial(material, temperature)['thermalConductivity'], rel = 1e-12)
+
+    def testAGridOutOfOrderIsRefused(self):
+
+        with pytest.raises(ValueError):
+            ConductivityCurve([300.0, 300.0, 600.0], [1.0, 2.0, 3.0])
+        with pytest.raises(ValueError):
+            ConductivityCurve([300.0, 600.0], [1.0])

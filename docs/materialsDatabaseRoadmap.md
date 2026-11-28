@@ -39,11 +39,13 @@ It is kept apart from the wall alloys deliberately. `wallMaterialCurves` is what
 
 Two stores that do not know about each other.
 
-### `_WALLCURVEDATA`, reached through `wallMaterialCurves` and `sampleWallMaterial`
+### `_WALLCURVEDATA`, reached through `wallMaterialCurves`, `sampleWallMaterial` and `wallConductivityCurve`
 
 Ten wall alloys, each on its own temperature grid, in degrees Celsius: GRCop-42, CuCrZr, OFHC Copper, NARloy-Z, AlSi10Mg, Al 6061-T6, Inconel 718, Inconel 625, 316L and Ti-6Al-4V. Four properties per material plus two scalars and a free-text source string.
 
-This is the store production uses. `regenThermal` builds a conductivity interpolator from it at three places in the heat transfer loop, `channelSizing` builds four interpolators, and the GUI's material panel samples it.
+This is the store production uses. `regenThermal` takes the conductivity from it as a `ConductivityCurve`, `channelSizing` builds four interpolators, and the GUI's material panel samples it.
+
+The station model conducts through the metal on the curve's integral mean between the wall's two faces, `ConductivityCurve.mean`. In steady radial conduction that mean makes the constant-property resistance exact (the Kirchhoff transform), and it is a mean over temperature rather than over thickness: the thickness average of a varying conductivity overstates the heat. The fin efficiency and the conduction across a rib between passes read the curve at the cold wall, the rib's root. `tests/testMaterials.py` holds the mean to the closed-form heat through a cylinder of linearly varying conductivity at round-off, and to a finite-volume solve on OFHC copper's curve from 40 K to 800 K within 0.0007 percent; `tests/testRegenThermal.py` holds a hydrogen-cooled copper station to a cell-resolved solve of the same wall within 1e-4 K.
 
 Twenty-one of its forty properties are measured curves. The other nineteen are a single room-temperature value broadcast flat across the grid:
 
@@ -91,9 +93,9 @@ Two problems worth naming:
 
 Clamping put every one of those at 1.0. The alloys conduct three to nine times *worse* at 20 K, and pure copper three and a half times *better*, so the error does not even have a consistent sign. My earlier estimate in this document, that 316L would be off by roughly a factor of two, was wrong by a further factor of three.
 
-For the copper alloys the missing data matters less than the bare gap suggests. The low-temperature conductivity peak is a purity effect: it comes from electron scattering falling away in a nearly perfect lattice, and alloying suppresses it. Carrying OFHC's peak across to GRCop-42 or NARloy-Z would be wrong in the direction that flatters the design. Their cryogenic behavior needs measuring, not inferring.
+The mean runs from the hot face to the cold one, so on a hydrogen- or methane-cooled jacket the clamped stretch enters every station whose cold wall sits below room temperature.
 
-**Conductivity is evaluated at the hot wall only.** `regenThermal` reads `k(T_hot)` and uses it across the full wall thickness, which the code comments already acknowledge. With a real curve and a hot-to-cold span of several hundred kelvin the mean value through the wall is the physically correct one. A `k` accessor taking two temperatures and returning the thickness-averaged value would slot into three call sites with no other change.
+For the copper alloys the missing data matters less than the bare gap suggests. The low-temperature conductivity peak is a purity effect: it comes from electron scattering falling away in a nearly perfect lattice, and alloying suppresses it. Carrying OFHC's peak across to GRCop-42 or NARloy-Z would be wrong in the direction that flatters the design. Their cryogenic behavior needs measuring, not inferring.
 
 **Four interpolators are built and never read.** `channelSizing` constructs yield, elongation, CTE and conductivity interpolators, exports them on its state, declares them on two dataclasses, and evaluates none of them. The comment beside them says they are carried for downstream margin checks. Those margin checks are the missing feature, and they are the reason the strength and expansion curves would be worth having.
 
