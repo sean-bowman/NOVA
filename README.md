@@ -405,7 +405,7 @@ Optional. A gas generator exists when its mixture ratio is given, and is specifi
 | `extensionCircuit`                 | --   | Cool the extension with a circuit of its own (architecture D), from the joint to `extensionCircuitEndAreaRatio`, with the shell radiation cooled beyond |
 | `extensionCoolant`, `extensionCoolantMassFlow` | --, kg/s | The circuit's coolant and flow |
 | `extensionCoolantInitialTemperature`, `extensionCoolantInitialPressure` | K, Pa | The circuit's inlet state |
-| `extensionChannelCount`            | --   | Circular channels of the circuit, sized against `maxWallTemperature` as the chamber jacket is |
+| `extensionChannelCount`            | --   | Circular channels of the circuit, whatever section the chamber jacket uses, sized against `maxWallTemperature` as the chamber jacket is |
 | `extensionCircuitPasses`           | --   | 1 (default) or 2, down to the far end and back to the joint |
 | `extensionCircuitDirection`        | --   | One pass: `coflow` from the joint (default) or `counterflow` from the far end |
 | `extensionCircuitOutlet`           | --   | `return` to the feed (held with the chamber jacket to the chamber flow of their propellant), `film` (slot it with a `source: extensionCircuitOutlet` entry in `extensionFilmSlots`), or `overboard` (counted as flow with no thrust) |
