@@ -98,6 +98,40 @@ class TestTheCircuitRefusals:
             runConfiguration(tmp_path, **{**CIRCUIT, 'extensionCircuitOutlet': 'return',
                                           'extensionCoolantMassFlow': 1.0, 'extensionFilmSlots': []})
 
+@pytest.mark.parametrize('family', ['rectangular', 'helical'])
+def testTheCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, tmp_path, family):
+
+    '''
+
+    The extension circuit is built of circular channels. A chamber jacket of another section
+    family, with that family's own settings, leaves it the circuit a circular chamber jacket
+    gives, station for station.
+
+    '''
+
+    from NOVA.extensionCircuit import solveExtensionCircuit
+    from NOVA.regenThermal import RegenThermalContext
+
+    thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
+                                  plotsEnabled = 'off', export = 'off')
+    state = dumpCooled.extensionCircuitState()
+    circular = solveExtensionCircuit(state, thermal)
+
+    chamber = copy.deepcopy(state.channelSizingSolution)
+    chamber.channelType = family
+    # The settings only a rectangle or a helix reads; the depth limit binds every family, a
+    # circle's as well, so the extension circuit shares it and it is left alone here
+    chamber.channelHelixAngle, chamber.channelAspectRatio = 45.0, 1.0
+    chamber.minChannelWidth, chamber.channelCornerRadius, chamber.maxChannelAspectRatio = 0.5e-3, 0.2e-3, 4.0
+    state.channelSizingSolution = chamber
+    other = solveExtensionCircuit(state, thermal)
+
+    for key in ('temperature', 'pressure', 'wallTemperature'):
+        assert np.array_equal(other.sizing.channelThermalResults[key], circular.sizing.channelThermalResults[key])
+    assert np.array_equal(other.sizing.channelRadius, circular.sizing.channelRadius)
+    assert other.sizing.channelType == 'circle'
+    assert other.sizing.channelWidth is None and other.sizing.channelRibThickness is None
+
 @pytest.mark.parametrize('passes', [1, 2])
 def testTheExtensionCircuitDrawsEachPassUnderItsOwnName(dumpCooled, tmp_path, monkeypatch, passes):
 

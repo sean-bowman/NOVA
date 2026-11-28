@@ -21,9 +21,10 @@ cooled, under the films that run over it.
 
 **Method.** The circuit is the chamber jacket's sizing march run on the extension's own stations:
 its wall, its gas, the drive the films ahead of it leave there, with its own coolant, flow, inlet
-state and channel count. A two-pass circuit is coolantCircuit's two-pass solve on the same
-stations. A dumped film enters the extension film solve as a slot at the circuit's outlet, with
-the outlet's coolant, temperature and flow, and the drive past the circuit includes it.
+state and channel count. Its channels are circular, whatever section the chamber jacket uses. A
+two-pass circuit is coolantCircuit's two-pass solve on the same stations. A dumped film enters the
+extension film solve as a slot at the circuit's outlet, with the outlet's coolant, temperature and
+flow, and the drive past the circuit includes it.
 
 The circuit sees the films that run over the extension ahead of its own outlet, not a film its
 own outlet lays over it: with the outlet at the joint (counterflow or two pass) that film would run
@@ -73,6 +74,9 @@ EXTENSIONOUTLETS = ('return', 'film', 'overboard')
 # The stem of the extension circuit's heat transfer figures: one, or one a pass (coolantCircuit)
 EXTENSIONFIGURE = 'extensionHeatTransferModelOutput'
 
+# The extension circuit's channel section, whatever the chamber jacket's
+EXTENSIONSECTION = 'circle'
+
 @dataclass
 class ExtensionCircuitState:
 
@@ -81,7 +85,9 @@ class ExtensionCircuitState:
     The extension's stations and the circuit's definition, seeded by name from the Nozzle.
 
     `channelSizingSolution` is the chamber jacket's solved sizing state, which carries the jacket
-    settings the extension circuit shares: wall thicknesses, alloy, sizing mode and wall limit.
+    settings the extension circuit shares: wall thicknesses, alloy, the process limits on a
+    channel's size and the wall limit. The circuit keeps its own channel section (circular),
+    sizing mode (thermal) and channel count.
 
     '''
 
@@ -268,6 +274,11 @@ def _sizingState(state: ExtensionCircuitState, stations: np.ndarray, direction: 
     for name, values in arrays.items():
         setattr(sizing, name, None if values is None else np.asarray(values, dtype = float)[stations])
     sizing.numCrossSections = len(stations)
+    # The circuit is built of circular channels whatever section the chamber jacket uses, so the
+    # march sizes a circle, as the circuit's geometry draws one. A circle has no width or rib of
+    # its own, so the chamber's are cleared rather than carried
+    sizing.channelType = EXTENSIONSECTION
+    sizing.channelWidth = sizing.channelRibThickness = None
     sizing.nChannel = int(state.extensionChannelCount)
     sizing.coolant = state.extensionCoolant
     sizing.coolantMassFlow = float(state.extensionCoolantMassFlow)
@@ -342,7 +353,7 @@ def solveExtensionCircuit(state: ExtensionCircuitState, thermal) -> ExtensionCir
     template = state.channelSizingSolution
     geometry = ChannelGeometryInputs(
         numCrossSections = len(stations), numCSPointsChannel = int(state.numCSPointsChannel or 24),
-        nChannel = int(state.extensionChannelCount), channelType = 'circle',
+        nChannel = int(state.extensionChannelCount), channelType = EXTENSIONSECTION,
         hotWallThickness = float(template.hotWallThickness), infillThickness = float(template.infillThickness))
     areaRatio = (np.asarray(state.rExtension, dtype = float)
                  / sizedThroatRadius(np.asarray(state.rExtension, dtype = float), state.nozzleScalingFactor))**2

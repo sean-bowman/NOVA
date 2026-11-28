@@ -825,8 +825,9 @@ groups = [
               unit = 'Pa', showWhen = _extensionCircuitOn, help = 'Coolant pressure entering the circuit.'),
         Field('extensionChannelCount', 'Circuit channels', 'int', default = None,
               showWhen = _extensionCircuitOn,
-              help = 'Circular channels of the circuit, sized against the hot wall limit as the '
-                     'chamber jacket is.'),
+              help = 'Circular channels of the circuit, whatever section the chamber jacket uses, '
+                     'sized against the hot wall limit as the chamber jacket is. At the joint '
+                     'each circle is bounded by its pitch, so fewer channels carry more flow.'),
         Field('extensionCircuitPasses', 'Circuit passes', 'choice', choices = [('One', 1), ('Two', 2)],
               default = None, showWhen = _extensionCircuitOn,
               help = 'One pass, or two down to the far end and back to the joint (the Agena aft '

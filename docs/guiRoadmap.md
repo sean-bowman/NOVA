@@ -10,8 +10,10 @@ The work open on NOVA's GUI (`novaGui/`), with what each item is for, what it wo
 | --- | --- | --- | --- |
 | [G12](#g12-code-signing) | Code signing of the desktop app | Small | Users outside the developer who need it |
 | [G23](#g23-macos-build) | macOS build | Large | A user on a Mac |
+| [G24](#g24-the-methalox-boosters-extension-circuit) | The methalox booster's extension circuit | Small | None |
+| [G25](#g25-wall-conductivity-gaps) | Wall conductivity gaps | Small for the through-wall mean; the cryogenic curves wait on data | None for the mean; published cryogenic data for the alloys NIST does not carry |
 
-A new item takes the next number, G24. The materials data behind the wall material panel and the thermal results has gaps of its own (no cryogenic conductivity for five wall alloys, conductivity read at the hot wall only), tracked in [materialsDatabaseRoadmap.md](materialsDatabaseRoadmap.md).
+A new item takes the next number, G26.
 
 ### G12. Code signing
 
@@ -20,6 +22,14 @@ Releases of the desktop app are unsigned ([releasing.md](releasing.md)). Windows
 ### G23. macOS build
 
 The desktop app is Windows only. Most of the code already allows for other platforms: the CEA lock falls back to `fcntl`, the run store, settings and log have POSIX folders, opening a file uses `open` on macOS, and pywebview runs on WebKit there. What is missing is the build: a macOS job in `release.yml`, a spec that makes a `.app` bundle, RocketCEA's Fortran built or installed for the platform, and the smoke test with its Windows `taskkill` replaced by a process-group kill. The smoke test runs without a window, so it works on a runner; the window itself needs a Mac to check. An unsigned app meets Gatekeeper, which on current macOS blocks it until the user allows it in System Settings. Notarization takes an Apple Developer account at a yearly fee, the macOS counterpart of G12.
+
+### G24. The methalox booster's extension circuit
+
+The methalox booster's two-pass extension circuit (`assets/examples/methaloxBooster.json`) spends 7.0 MPa of its 20 MPa inlet, against 0.79 MPa in the chamber jacket. The down pass takes 0.17 MPa. The rest is in the up pass, most of it over the last 0.1 m before the joint, from an area ratio of 4.5 to 3: the up coolant arrives there at 543 to 600 K from the down pass, and holds the 800 K wall only in channels of 0.79 to 0.95 mm radius running at up to 267 m/s. A hand estimate over the solved channels gives 7.5 MPa against the march's 6.8 MPa for the up pass: 4.1 MPa of Colebrook friction at the channels' 35 µm roughness (a relative roughness of 0.022 at the joint, four times the smooth-tube factor there) and 3.4 MPa of acceleration through the narrowing channels. That agreement is a cross-check, not a validation, and it reads the drop as the circuit's design rather than a defect. The work is to show a circuit a designer would build: retune the example's extension flow, channel count, passes or wall limit until the drop is a fraction of what it is now, and update the figures quoted for it in `regenCoolingArchitectures.md`, the example's comment and the cooling showcase.
+
+### G25. Wall conductivity gaps
+
+The materials data behind the wall material panel and the thermal results has two gaps that move results, tracked in [materialsDatabaseRoadmap.md](materialsDatabaseRoadmap.md). GRCop-42, CuCrZr, NARloy-Z, AlSi10Mg and Inconel 625 have no conductivity below room temperature and clamp there, while regenerative coolant inlets run at liquid hydrogen and methane temperatures; NIST does not carry them, and for the copper alloys the curve needs measurement rather than inference from pure copper. The station model (`regenThermal`) reads the conductivity at the hot wall, or at a barrier coating's interface, and applies it across the whole wall thickness, where the mean over the hot-to-cold span is the physically correct value. An accessor taking both wall temperatures and returning the thickness-averaged conductivity closes that one without new data; every jacket result moves with it, so the regression baselines are recorded again.
 
 ---
 
