@@ -908,6 +908,11 @@ def testTheShippedNozzleRaisesNoProblem(client):
      "'Service atmosphere' has no limit for C/SiC, which has one for inert, oxidising.", 'extensionAtmosphere'),
     ({'channelType': 'helical', 'channelHelixAngle': None}, "Helical channels need a 'Channel helix angle'.",
      'channelHelixAngle'),
+    ({'extensionCircuit': True, 'extensionChannelType': 'helical', 'extensionChannelHelixAngle': None},
+     "Helical circuit channels need a 'Circuit helix angle'.", 'extensionChannelHelixAngle'),
+    ({'extensionCircuit': True, 'extensionCircuitPasses': 2, 'extensionChannelType': 'rectangular'},
+     "The passes of a two-pass extension circuit alternate circular channels: set 'Circuit channel type' "
+     "to circular.", 'extensionChannelType'),
     ({'makeCoolingChannels': False, 'makeInletVolute': True}, "Volutes need 'Generate cooling channels' on.",
      'makeCoolingChannels'),
     ({'hotWallThickness': None}, "Cooling channels need 'Hot wall thickness'.", 'hotWallThickness'),

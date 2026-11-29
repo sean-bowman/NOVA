@@ -646,7 +646,15 @@ class Nozzle:
         self.extensionCoolantMassFlow                 = None     # [kg/s]
         self.extensionCoolantInitialTemperature       = None     # [K]
         self.extensionCoolantInitialPressure          = None     # [Pa]
-        self.extensionChannelCount                    = None     # [-]
+        self.extensionChannelCount                    = None     # [-], channels or helical starts
+        # The circuit's own channel section and its family's settings; a setting left unset takes
+        # the chamber jacket's setting of the same meaning
+        self.extensionChannelType                     = None     # [str], circle, rectangular or helical
+        self.extensionChannelHelixAngle               = None     # [deg]
+        self.extensionChannelAspectRatio              = None     # [-]
+        self.extensionMinChannelWidth                 = None     # [m]
+        self.extensionChannelCornerRadius             = None     # [m]
+        self.extensionMaxChannelAspectRatio           = None     # [-]
         self.extensionCircuitPasses                   = None     # [-], 1 or 2
         self.extensionCircuitDirection                = None     # [str], coflow or counterflow
         self.extensionCircuitOutlet                   = None     # [str], return, film or overboard
