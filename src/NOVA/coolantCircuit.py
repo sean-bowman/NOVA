@@ -33,13 +33,13 @@ pass's profile and the up pass beside the new down pass, until the up coolant mo
 tolerance (Gauss-Seidel, as the Ievlev outer iteration in regenChannels is solved).
 
 **Acceleration.** The plain iteration converges linearly: the change falls by a steady ratio a
-pass, 0.30 on the shipped nozzle's jacket and 0.52 on the methalox booster's extension circuit,
-which then takes 14 passes. The up pass the down pass is solved beside is instead Anderson's
-combination of the last four up passes (`_Accelerator`), which settles those two in 4 and 7 passes
+pass, 0.30 on the shipped nozzle's jacket and 0.40 on the methalox booster's extension circuit,
+which then takes 10 passes. The up pass the down pass is solved beside is instead Anderson's
+combination of the last four up passes (`_Accelerator`), which settles those two in 4 and 5 passes
 and the F-1-like example's jacket in 4 against 5. The accelerated and the plain iteration settle
-on the same circuit: solved to 1e-4 K, the two agree to within 1.1e-4 K of coolant on all three.
-At the 0.05 K tolerance a run uses, the accelerated coolant is within 0.019 K of that settled
-circuit on all three and the plain within 0.040 K, the methalox booster the furthest for both
+on the same circuit: solved to 1e-4 K, the two agree to within 5.1e-5 K of coolant on all three.
+At the 0.05 K tolerance a run uses, the accelerated coolant is within 0.018 K of that settled
+circuit on all three and the plain within 0.026 K, the methalox booster the furthest for both
 (validation/coolingCircuits/circuitAcceleration.py).
 
 ----------------------------------------------------------------------
