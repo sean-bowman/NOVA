@@ -148,6 +148,16 @@ def crossFieldProblems(config: dict) -> list:
         if config.get('channelType') == 'helical' and not isSet('channelHelixAngle'):
             problems.append("Helical channels need a 'Channel helix angle'.")
 
+    # The extension circuit's section takes the chamber jacket's settings where it leaves its own
+    # blank, a helix angle among them, and its two passes alternate circles
+    if config.get('extensionCircuit') in (True, 'on'):
+        section = config.get('extensionChannelType')
+        if section == 'helical' and not isSet('extensionChannelHelixAngle') and not isSet('channelHelixAngle'):
+            problems.append("Helical circuit channels need a 'Circuit helix angle'.")
+        if section not in (None, '', 'circle') and str(config.get('extensionCircuitPasses')) == '2':
+            problems.append("The passes of a two-pass extension circuit alternate circular channels: "
+                            "set 'Circuit channel type' to circular.")
+
     if config.get('makeInletVolute') in (True, 'on') or config.get('makeOutletVolute') in (True, 'on'):
         if config.get('makeCoolingChannels') not in (True, 'on'):
             problems.append("Volutes need 'Generate cooling channels' on.")

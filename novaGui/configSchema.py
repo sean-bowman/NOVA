@@ -352,6 +352,15 @@ def _circuitOrSplit(config: dict) -> bool:
 def _extensionCircuitOn(config: dict) -> bool:
     return config.get('extensionCircuit') in (True, 'on')
 
+def _extensionRectangular(config: dict) -> bool:
+    return _extensionCircuitOn(config) and config.get('extensionChannelType') == 'rectangular'
+
+def _extensionHelical(config: dict) -> bool:
+    return _extensionCircuitOn(config) and config.get('extensionChannelType') == 'helical'
+
+def _extensionRectangularOrHelical(config: dict) -> bool:
+    return _extensionRectangular(config) or _extensionHelical(config)
+
 def _gasGeneratorOn(config: dict) -> bool:
     return config.get('gasGeneratorMixtureRatio') not in (None, '')
 
@@ -825,9 +834,36 @@ groups = [
               unit = 'Pa', showWhen = _extensionCircuitOn, help = 'Coolant pressure entering the circuit.'),
         Field('extensionChannelCount', 'Circuit channels', 'int', default = None,
               showWhen = _extensionCircuitOn,
-              help = 'Circular channels of the circuit, whatever section the chamber jacket uses, '
-                     'sized against the hot wall limit as the chamber jacket is. At the joint '
-                     'each circle is bounded by its pitch, so fewer channels carry more flow.'),
+              help = 'Channels of the circuit, or helical starts, sized against the hot wall limit '
+                     'as the chamber jacket is. At the joint a circle is bounded by its pitch, so '
+                     'fewer circles carry more flow.'),
+        Field('extensionChannelType', 'Circuit channel type', 'choice',
+              choices = [('Circular', 'circle'), ('Rectangular', 'rectangular'), ('Helical', 'helical')],
+              default = 'circle', showWhen = _extensionCircuitOn,
+              help = 'The circuit\'s own channel section, whatever the chamber jacket\'s. A '
+                     'rectangle fills its pitch less the rib, where a circle is bounded by it. A '
+                     'two-pass circuit alternates circles. The family\'s settings below take the '
+                     'chamber jacket\'s when left blank.'),
+        Field('extensionChannelHelixAngle', 'Circuit helix angle', 'float', default = None, unit = 'deg',
+              showWhen = _extensionHelical,
+              help = 'Angle the circuit\'s helical channels run at from the meridian, 0 to 85 '
+                     'degrees. Blank is the chamber jacket\'s.'),
+        Field('extensionChannelAspectRatio', 'Circuit channel aspect ratio', 'float', default = None,
+              advanced = True, showWhen = _extensionHelical,
+              help = 'Depth of a helical channel of the circuit as a multiple of its width. Blank '
+                     'is the chamber jacket\'s.'),
+        Field('extensionMinChannelWidth', 'Circuit minimum channel width', 'float', default = None,
+              unit = 'm', advanced = True, showWhen = _extensionRectangularOrHelical,
+              help = 'Narrowest channel the process can build on the extension. The count is '
+                     'reduced to hold it at the joint. Blank is the chamber jacket\'s.'),
+        Field('extensionChannelCornerRadius', 'Circuit channel corner radius', 'float', default = None,
+              unit = 'm', advanced = True, showWhen = _extensionRectangularOrHelical,
+              help = 'Corner radius of the circuit\'s rectangular or helical channels. Blank is the '
+                     'chamber jacket\'s.'),
+        Field('extensionMaxChannelAspectRatio', 'Circuit maximum aspect ratio', 'float', default = None,
+              advanced = True, showWhen = _extensionRectangular,
+              help = 'Depth a rectangular channel of the circuit may reach, as a multiple of its '
+                     'width. Blank is the chamber jacket\'s.'),
         Field('extensionCircuitPasses', 'Circuit passes', 'choice', choices = [('One', 1), ('Two', 2)],
               default = None, showWhen = _extensionCircuitOn,
               help = 'One pass, or two down to the far end and back to the joint (the Agena aft '

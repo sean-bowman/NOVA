@@ -21,10 +21,12 @@ cooled, under the films that run over it.
 
 **Method.** The circuit is the chamber jacket's sizing march run on the extension's own stations:
 its wall, its gas, the drive the films ahead of it leave there, with its own coolant, flow, inlet
-state and channel count. Its channels are circular, whatever section the chamber jacket uses. A
-two-pass circuit is coolantCircuit's two-pass solve on the same stations. A dumped film enters the
-extension film solve as a slot at the circuit's outlet, with the outlet's coolant, temperature and
-flow, and the drive past the circuit includes it.
+state and channel count. Its channels take a section of their own, `extensionChannelType`, circular
+unless another family is named, with that family's settings; each setting left unset takes the
+chamber jacket's setting of the same meaning. A two-pass circuit is coolantCircuit's two-pass solve
+on the same stations, and alternates circular channels as a multi-pass chamber jacket does. A
+dumped film enters the extension film solve as a slot at the circuit's outlet, with the outlet's
+coolant, temperature and flow, and the drive past the circuit includes it.
 
 The circuit sees the films that run over the extension ahead of its own outlet, not a film its
 own outlet lays over it: with the outlet at the joint (counterflow or two pass) that film would run
@@ -37,9 +39,9 @@ outlet temperature, is left out.
 
 **Each pass inherits the single-pass march's status** (regenThermal.py) and the two-pass
 coupling's (coolantCircuit.py). What tests/testExtensionCircuit.py holds: a one-pass circuit is the
-chamber march run on the extension's stations, station for station; a dumped film starts at the
-circuit's outlet state; and the dumped flow enters the engine's flow. No measurement of a
-separately cooled extension is available here.
+chamber march run on the extension's stations, station for station, in each section family; a
+dumped film starts at the circuit's outlet state; and the dumped flow enters the engine's flow. No
+measurement of a separately cooled extension is available here.
 
 All units are mass base SI:
     - Length [m]
@@ -54,28 +56,73 @@ Author: Sean Bowman
 import copy
 import dataclasses
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 
 from .channelGeometry import ChannelGeometryInputs
+from .channelSections import SECTIONFAMILIES
 from .channelSizing import drawSizingFigure, solveChannelRadii
 from .coolantCircuit import solveCoolantCircuit
 from .errors import InvalidInputError
 from .geometryTools import sizedThroatRadius
-from .validation import specified
+from .regenChannels import valueOrDefault
+from .validation import applyRules, choiceRule, numericRule, read, specified
 
-__all__ = ['EXTENSIONOUTLETS', 'ExtensionCircuitState', 'ExtensionCircuitSolution',
-           'extensionCircuitSpan', 'solveExtensionCircuit', 'radiativeRemainder',
-           'extensionWallProfile']
+__all__ = ['EXTENSIONOUTLETS', 'EXTENSIONSECTION', 'EXTENSIONSECTIONSETTINGS', 'ExtensionCircuitState',
+           'ExtensionCircuitSolution', 'extensionCircuitSpan', 'extensionSection', 'solveExtensionCircuit',
+           'radiativeRemainder', 'extensionWallProfile']
 
 EXTENSIONOUTLETS = ('return', 'film', 'overboard')
 
 # The stem of the extension circuit's heat transfer figures: one, or one a pass (coolantCircuit)
 EXTENSIONFIGURE = 'extensionHeatTransferModelOutput'
 
-# The extension circuit's channel section, whatever the chamber jacket's
+# The extension circuit's channel section when none is named
 EXTENSIONSECTION = 'circle'
+
+# Each setting of the extension circuit's section family, against the chamber jacket's setting of
+# the same meaning, which it takes when left unset
+EXTENSIONSECTIONSETTINGS = {
+    'extensionChannelHelixAngle':     'channelHelixAngle',
+    'extensionChannelAspectRatio':    'channelAspectRatio',
+    'extensionMinChannelWidth':       'minChannelWidth',
+    'extensionChannelCornerRadius':   'channelCornerRadius',
+    'extensionMaxChannelAspectRatio': 'maxChannelAspectRatio',
+}
+
+def _extensionSectionIs(*families):
+
+    '''A rule condition: the extension circuit's section is one of these families.'''
+
+    return lambda source: read(source, 'extensionChannelType') in families
+
+# What the extension circuit's section has to say, after the chamber jacket's settings have filled
+# what it leaves unset. The ranges are the chamber jacket's (regenChannels.regenChannelRules).
+extensionSectionRules = (
+    choiceRule('extensionChannelType', 'Extension circuit channel section', choices = SECTIONFAMILIES),
+    numericRule('extensionMinChannelWidth', 'Extension circuit minimum channel width', units = 'm',
+                minimum = 0.5e-3, exclusiveMinimum = False,
+                when = _extensionSectionIs('rectangular', 'helical'),
+                note = 'Unset takes the chamber jacket\'s minChannelWidth'),
+    numericRule('extensionChannelHelixAngle', 'Extension circuit helix angle', units = 'deg',
+                minimum = 0, maximum = 85, exclusiveMaximum = False,
+                when = _extensionSectionIs('helical'),
+                note = 'Measured from the meridian. Unset takes the chamber jacket\'s channelHelixAngle'),
+    numericRule('extensionChannelAspectRatio', 'Extension circuit channel aspect ratio',
+                minimum = 0, maximum = 20, exclusiveMaximum = False,
+                when = _extensionSectionIs('helical'),
+                note = 'Unset takes the chamber jacket\'s channelAspectRatio'),
+    numericRule('extensionMaxChannelAspectRatio', 'Extension circuit maximum channel aspect ratio',
+                minimum = 0, maximum = 20, exclusiveMaximum = False,
+                when = _extensionSectionIs('rectangular'),
+                note = 'Unset takes the chamber jacket\'s maxChannelAspectRatio'),
+    numericRule('extensionChannelCornerRadius', 'Extension circuit channel corner radius', units = 'm',
+                minimum = 0, exclusiveMinimum = False, required = False,
+                when = _extensionSectionIs('rectangular', 'helical'),
+                note = 'Unset takes the chamber jacket\'s channelCornerRadius'),
+)
 
 @dataclass
 class ExtensionCircuitState:
@@ -85,9 +132,10 @@ class ExtensionCircuitState:
     The extension's stations and the circuit's definition, seeded by name from the Nozzle.
 
     `channelSizingSolution` is the chamber jacket's solved sizing state, which carries the jacket
-    settings the extension circuit shares: wall thicknesses, alloy, the process limits on a
-    channel's size and the wall limit. The circuit keeps its own channel section (circular),
-    sizing mode (thermal) and channel count.
+    settings the extension circuit shares: wall thicknesses, alloy, the depth limit on a channel
+    and the wall limit. The circuit keeps its own channel section and that family's settings,
+    sizing mode (thermal) and channel count; a family setting it leaves unset takes the chamber
+    jacket's.
 
     '''
 
@@ -110,6 +158,12 @@ class ExtensionCircuitState:
     extensionCoolantInitialTemperature: Any = None
     extensionCoolantInitialPressure:    Any = None
     extensionChannelCount:              Any = None
+    extensionChannelType:               Any = None
+    extensionChannelHelixAngle:         Any = None
+    extensionChannelAspectRatio:        Any = None
+    extensionMinChannelWidth:           Any = None
+    extensionChannelCornerRadius:       Any = None
+    extensionMaxChannelAspectRatio:     Any = None
     extensionCircuitPasses:             Any = None
     extensionCircuitDirection:          Any = None
     extensionCircuitOutlet:             Any = None
@@ -249,17 +303,70 @@ def extensionCircuitSpan(xExtension, rExtension, nozzleScalingFactor, endAreaRat
             validRange = 'further from the joint')
     return np.arange(end + 1)
 
-def _sizingState(state: ExtensionCircuitState, stations: np.ndarray, direction: str):
+def _chamberJacket(state: ExtensionCircuitState):
 
-    '''The chamber jacket's sizing state, moved onto the extension's stations and coolant.'''
+    '''The chamber jacket's solved sizing state, which the extension circuit shares settings with.'''
 
-    template = state.channelSizingSolution
-    if template is None:
+    if state.channelSizingSolution is None:
         raise InvalidInputError(
             message = 'An extension circuit shares the chamber jacket\'s settings, so the chamber '
                       'must have a jacket. Switch makeCoolingChannels on.',
             parameterName = 'makeCoolingChannels', value = None, validRange = 'on')
-    sizing = copy.deepcopy(template)
+    return state.channelSizingSolution
+
+def extensionSection(state: ExtensionCircuitState) -> SimpleNamespace:
+
+    '''
+
+    The extension circuit's channel section and its family's settings, checked.
+
+    The section is `extensionChannelType`, a circle when unset. Each of the family's settings left
+    unset takes the chamber jacket's setting of the same meaning (EXTENSIONSECTIONSETTINGS), so a
+    circuit of the chamber jacket's own family needs no more than its section named.
+
+    Parameters:
+    -----------
+    state : ExtensionCircuitState
+        The circuit's definition and the chamber jacket it shares settings with.
+
+    Returns:
+    --------
+    SimpleNamespace
+        `extensionChannelType` and each setting in EXTENSIONSECTIONSETTINGS, resolved.
+
+    Raises:
+    -------
+    InvalidInputError
+        For an unknown section, a family setting outside its range, a helix with an angle on
+        neither the circuit nor the chamber jacket, or a two-pass circuit of any section but a
+        circle.
+
+    '''
+
+    template = _chamberJacket(state)
+    section = SimpleNamespace(extensionChannelType = state.extensionChannelType
+                              if isinstance(state.extensionChannelType, str) else EXTENSIONSECTION)
+    for name, chamberName in EXTENSIONSECTIONSETTINGS.items():
+        setattr(section, name, getattr(state, name) if specified(state, name)
+                else getattr(template, chamberName, None))
+    applyRules(section, extensionSectionRules)
+
+    # The two passes alternate around the circumference and share its pitch, which the solve lays
+    # out for circles only, as it does for a multi-pass chamber jacket
+    passes = int(state.extensionCircuitPasses) if specified(state, 'extensionCircuitPasses') else 1
+    if passes == 2 and section.extensionChannelType != 'circle':
+        raise InvalidInputError(
+            message = 'The passes of a two-pass extension circuit alternate circular channels.',
+            parameterName = 'extensionChannelType', value = section.extensionChannelType,
+            validRange = 'circle on two passes')
+    return section
+
+def _sizingState(state: ExtensionCircuitState, stations: np.ndarray, direction: str):
+
+    '''The chamber jacket's sizing state, moved onto the extension's stations, coolant and section.'''
+
+    section = extensionSection(state)
+    sizing = copy.deepcopy(_chamberJacket(state))
     drive = (state.extensionFilmDrivingTemperature if state.extensionFilmDrivingTemperature is not None
              else None)
     arrays = {'xRegenNozzleTrimmed': state.xExtension, 'rRegenNozzleTrimmed': state.rExtension,
@@ -274,10 +381,11 @@ def _sizingState(state: ExtensionCircuitState, stations: np.ndarray, direction: 
     for name, values in arrays.items():
         setattr(sizing, name, None if values is None else np.asarray(values, dtype = float)[stations])
     sizing.numCrossSections = len(stations)
-    # The circuit is built of circular channels whatever section the chamber jacket uses, so the
-    # march sizes a circle, as the circuit's geometry draws one. A circle has no width or rib of
-    # its own, so the chamber's are cleared rather than carried
-    sizing.channelType = EXTENSIONSECTION
+    # The circuit's own section, which its geometry draws as well. A width and a rib are laid out
+    # on the extension's own stations by the solve, so the chamber's are cleared rather than carried
+    sizing.channelType = section.extensionChannelType
+    for name, chamberName in EXTENSIONSECTIONSETTINGS.items():
+        setattr(sizing, chamberName, getattr(section, name))
     sizing.channelWidth = sizing.channelRibThickness = None
     sizing.nChannel = int(state.extensionChannelCount)
     sizing.coolant = state.extensionCoolant
@@ -345,16 +453,24 @@ def solveExtensionCircuit(state: ExtensionCircuitState, thermal) -> ExtensionCir
                           'outlet is returned, dumped as a film, or dumped overboard.',
                 parameterName = name, value = value, validRange = ' or '.join(map(str, valid)))
 
+    section = extensionSection(state)
     stations = extensionCircuitSpan(state.xExtension, state.rExtension, state.nozzleScalingFactor,
                                     float(state.extensionCircuitEndAreaRatio))
     # Each pass is drawn once solved, under the extension circuit's own figure names, so the
     # chamber jacket's heat transfer figure is not written over
     quiet = dataclasses.replace(thermal, plotsEnabled = 'off', export = 'off')
-    template = state.channelSizingSolution
+    template = _chamberJacket(state)
+    # The section the march builds at each station, with the defaults the chamber jacket's
+    # geometry takes for a setting left unset (regenChannels._geometryInputs)
     geometry = ChannelGeometryInputs(
         numCrossSections = len(stations), numCSPointsChannel = int(state.numCSPointsChannel or 24),
-        nChannel = int(state.extensionChannelCount), channelType = EXTENSIONSECTION,
-        hotWallThickness = float(template.hotWallThickness), infillThickness = float(template.infillThickness))
+        nChannel = int(state.extensionChannelCount), channelType = section.extensionChannelType,
+        hotWallThickness = float(template.hotWallThickness), infillThickness = float(template.infillThickness),
+        channelCornerRadius   = valueOrDefault(section.extensionChannelCornerRadius, 0.0),
+        maxChannelAspectRatio = valueOrDefault(section.extensionMaxChannelAspectRatio, 8.0),
+        maxChannelDepth       = valueOrDefault(template.maxChannelDepth, float('inf')),
+        channelHelixAngle     = valueOrDefault(section.extensionChannelHelixAngle, 0.0),
+        channelAspectRatio    = valueOrDefault(section.extensionChannelAspectRatio, 1.0))
     areaRatio = (np.asarray(state.rExtension, dtype = float)
                  / sizedThroatRadius(np.asarray(state.rExtension, dtype = float), state.nozzleScalingFactor))**2
 

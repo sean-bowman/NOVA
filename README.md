@@ -405,7 +405,10 @@ Optional. A gas generator exists when its mixture ratio is given, and is specifi
 | `extensionCircuit`                 | --   | Cool the extension with a circuit of its own (architecture D), from the joint to `extensionCircuitEndAreaRatio`, with the shell radiation cooled beyond |
 | `extensionCoolant`, `extensionCoolantMassFlow` | --, kg/s | The circuit's coolant and flow |
 | `extensionCoolantInitialTemperature`, `extensionCoolantInitialPressure` | K, Pa | The circuit's inlet state |
-| `extensionChannelCount`            | --   | Circular channels of the circuit, whatever section the chamber jacket uses, sized against `maxWallTemperature` as the chamber jacket is |
+| `extensionChannelCount`            | --   | Channels of the circuit, or helical starts, sized against `maxWallTemperature` as the chamber jacket is |
+| `extensionChannelType`             | --   | The circuit's own section, `circle` (default), `rectangular` or `helical`, whatever the chamber jacket's. A two-pass circuit alternates circles |
+| `extensionChannelHelixAngle`, `extensionChannelAspectRatio` | deg, -- | A helical circuit's angle from the meridian and depth over width. Blank takes the chamber jacket's `channelHelixAngle` and `channelAspectRatio` |
+| `extensionMinChannelWidth`, `extensionChannelCornerRadius`, `extensionMaxChannelAspectRatio` | m, m, -- | A rectangular or helical circuit's narrowest channel and corner radius, and a rectangle's deepest over its width. Blank takes the chamber jacket's setting of the same meaning |
 | `extensionCircuitPasses`           | --   | 1 (default) or 2, down to the far end and back to the joint |
 | `extensionCircuitDirection`        | --   | One pass: `coflow` from the joint (default) or `counterflow` from the far end |
 | `extensionCircuitOutlet`           | --   | `return` to the feed (held with the chamber jacket to the chamber flow of their propellant), `film` (slot it with a `source: extensionCircuitOutlet` entry in `extensionFilmSlots`), or `overboard` (counted as flow with no thrust) |

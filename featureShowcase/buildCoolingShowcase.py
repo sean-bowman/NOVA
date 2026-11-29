@@ -360,7 +360,8 @@ def capabilities(nozzle, config: dict) -> dict:
         'B. One and a half pass': 'yes' if circuit == 'oneAndHalfPass' else '',
         'C. Two pass': 'yes' if circuit == 'twoPass' else '',
         'D. Extension circuit': '' if extension is None else
-            f'{extension.passes} pass{"es" if extension.passes > 1 else ""}, {extension.outlet}',
+            f'{extension.passes} pass{"es" if extension.passes > 1 else ""}, {extension.outlet}'
+            + ('' if extension.sizing.channelType == 'circle' else f', {extension.sizing.channelType}'),
         'Channel split': f'at {float(nozzle.channelSplitAreaRatio):.3g}' if _set(nozzle, 'channelSplitAreaRatio') else '',
         'Rectangular channels': 'yes' if str(nozzle.channelType) == 'rectangular' else '',
         'Coolant bypass': f'{float(bypass):.0%}' if bypass is not None else '',

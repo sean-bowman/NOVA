@@ -99,13 +99,13 @@ class TestTheCircuitRefusals:
                                           'extensionCoolantMassFlow': 1.0, 'extensionFilmSlots': []})
 
 @pytest.mark.parametrize('family', ['rectangular', 'helical'])
-def testTheCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, tmp_path, family):
+def testACircularCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, tmp_path, family):
 
     '''
 
-    The extension circuit is built of circular channels. A chamber jacket of another section
-    family, with that family's own settings, leaves it the circuit a circular chamber jacket
-    gives, station for station.
+    An extension circuit left on its default section is built of circular channels. A chamber
+    jacket of another section family, with that family's own settings, leaves it the circuit a
+    circular chamber jacket gives, station for station.
 
     '''
 
@@ -131,6 +131,144 @@ def testTheCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, tmp_pat
     assert np.array_equal(other.sizing.channelRadius, circular.sizing.channelRadius)
     assert other.sizing.channelType == 'circle'
     assert other.sizing.channelWidth is None and other.sizing.channelRibThickness is None
+
+# Each family's own settings on the extension circuit, set apart from the chamber jacket's
+FAMILYSETTINGS = {
+    'rectangular': {'extensionMinChannelWidth': 0.6e-3, 'extensionChannelCornerRadius': 0.2e-3,
+                    'extensionMaxChannelAspectRatio': 4.0},
+    'helical':     {'extensionChannelHelixAngle': 30.0, 'extensionChannelAspectRatio': 1.5,
+                    'extensionMinChannelWidth': 0.6e-3, 'extensionChannelCornerRadius': 0.2e-3},
+}
+
+class TestTheCircuitsOwnSection:
+
+    '''
+
+    The extension circuit's channel section, `extensionChannelType`, with its family's settings.
+
+    '''
+
+    @staticmethod
+    def thermal(dumpCooled, tmp_path):
+
+        from NOVA.regenThermal import RegenThermalContext
+
+        return RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
+                                   plotsEnabled = 'off', export = 'off')
+
+    @staticmethod
+    def circuitState(dumpCooled, family, **settings):
+
+        state = dumpCooled.extensionCircuitState()
+        state.extensionChannelType = family
+        for name, value in settings.items():
+            setattr(state, name, value)
+        return state
+
+    @pytest.mark.parametrize('family', ['rectangular', 'helical'])
+    def testEachSectionIsTheChamberMarchOfItsFamily(self, dumpCooled, tmp_path, family):
+
+        '''
+
+        A circuit of a section family is the chamber jacket's march of that family on the
+        extension's stations: its settings reach the march under the chamber jacket's names, and
+        its geometry is what the chamber jacket's own builder makes of them, station for station.
+
+        '''
+
+        from NOVA.extensionCircuit import EXTENSIONSECTIONSETTINGS, solveExtensionCircuit
+        from NOVA.regenChannels import _geometryInputs
+
+        thermal = self.thermal(dumpCooled, tmp_path)
+        circuit = solveExtensionCircuit(self.circuitState(dumpCooled, family, **FAMILYSETTINGS[family]), thermal)
+
+        # The circular circuit's sizing state on the same stations, given the family and its
+        # settings under the chamber jacket's names, with the chamber jacket's geometry builder
+        reference = _sizingState(dumpCooled.extensionCircuitState(), circuit.stations, 'coflow')
+        reference.channelType = family
+        for name, value in FAMILYSETTINGS[family].items():
+            setattr(reference, EXTENSIONSECTIONSETTINGS[name], value)
+        reference.numCSPointsChannel = int(dumpCooled.numCSPointsChannel)
+        standalone = solveChannelRadii(reference, _geometryInputs(reference), thermal)
+
+        for key in ('temperature', 'pressure', 'wallTemperature'):
+            assert np.array_equal(circuit.sizing.channelThermalResults[key],
+                                  standalone.channelThermalResults[key]), key
+        assert np.array_equal(circuit.sizing.channelRadius, standalone.channelRadius)
+        assert np.array_equal(circuit.sizing.channelWidth, standalone.channelWidth)
+        assert circuit.sizing.channelType == family
+
+    def testTheSectionMovesTheCircuit(self, dumpCooled, tmp_path):
+
+        '''Each family is a different circuit on the same extension, not the circle relabelled.'''
+
+        from NOVA.extensionCircuit import solveExtensionCircuit
+
+        thermal = self.thermal(dumpCooled, tmp_path)
+        outlets = {family: solveExtensionCircuit(self.circuitState(dumpCooled, family, **FAMILYSETTINGS.get(family, {})),
+                                                 thermal).outletPressure
+                   for family in ('circle', 'rectangular', 'helical')}
+
+        assert len(set(outlets.values())) == 3, outlets
+
+    def testAnUnsetSettingIsTheChamberJacketsOwn(self, dumpCooled, tmp_path):
+
+        '''
+
+        A helical circuit with its settings left blank is the one given the chamber jacket's
+        settings outright, because a blank setting takes the chamber jacket's.
+
+        '''
+
+        from NOVA.extensionCircuit import EXTENSIONSECTIONSETTINGS, solveExtensionCircuit
+
+        thermal = self.thermal(dumpCooled, tmp_path)
+        settings = FAMILYSETTINGS['helical']
+        explicit = solveExtensionCircuit(self.circuitState(dumpCooled, 'helical', **settings), thermal)
+
+        inherited = self.circuitState(dumpCooled, 'helical')
+        chamber = copy.deepcopy(inherited.channelSizingSolution)
+        for name, value in settings.items():
+            setattr(chamber, EXTENSIONSECTIONSETTINGS[name], value)
+        inherited.channelSizingSolution = chamber
+        inherited = solveExtensionCircuit(inherited, thermal)
+
+        assert np.array_equal(inherited.sizing.channelThermalResults['pressure'],
+                              explicit.sizing.channelThermalResults['pressure'])
+        assert np.array_equal(inherited.sizing.channelRadius, explicit.sizing.channelRadius)
+
+    @pytest.mark.parametrize('family, settings, parameter', [
+        ('helical', {}, 'extensionChannelHelixAngle'),
+        ('helical', {'extensionChannelHelixAngle': 88.0}, 'extensionChannelHelixAngle'),
+        ('rectangular', {'extensionMinChannelWidth': 0.2e-3}, 'extensionMinChannelWidth'),
+        ('square', {}, 'extensionChannelType'),
+    ])
+    def testASectionItCannotBuildIsRefused(self, dumpCooled, family, settings, parameter):
+
+        '''
+
+        A helix with no angle on the circuit or the chamber jacket, a setting outside its range,
+        or a family the solve does not build.
+
+        '''
+
+        from NOVA.extensionCircuit import extensionSection
+
+        with pytest.raises(InvalidInputError) as refusal:
+            extensionSection(self.circuitState(dumpCooled, family, **settings))
+        assert refusal.value.context['parameterName'] == parameter
+
+    def testATwoPassCircuitIsCircular(self, dumpCooled):
+
+        '''The two passes alternate around the circumference, which only circles are laid out to do.'''
+
+        from NOVA.extensionCircuit import extensionSection
+
+        state = self.circuitState(dumpCooled, 'rectangular', extensionCircuitPasses = 2)
+        with pytest.raises(InvalidInputError, match = 'alternate circular channels'):
+            extensionSection(state)
+        state.extensionChannelType = 'circle'
+        assert extensionSection(state).extensionChannelType == 'circle'
 
 @pytest.mark.parametrize('passes', [1, 2])
 def testTheExtensionCircuitDrawsEachPassUnderItsOwnName(dumpCooled, tmp_path, monkeypatch, passes):
