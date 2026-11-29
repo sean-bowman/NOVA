@@ -397,7 +397,13 @@ $$
 R_{wall} = {r \ln(1 + t/r) \over k A_{hw}}
 $$
 
-which tends to the slab $t / (k A_{hw})$ for a wall thin against its radius.
+which tends to the slab $t / (k A_{hw})$ for a wall thin against its radius. Its conductivity is the integral mean of the alloy's curve between the wall's two faces,
+
+$$
+k = {1 \over T_{hw} - T_{cw}} \int_{T_{cw}}^{T_{hw}} k(T) \, dT
+$$
+
+which the Kirchhoff transform makes exact for steady radial conduction, whatever the curve's shape. With a barrier coating the span starts at the metal's own hot face. The ribs read the curve at the cold wall, their root.
 
 **The coolant side** uses Gnielinski's Nusselt number [9] on the hydraulic diameter $d_H = 4A/P$ (a circle's $2r$), with the Swamee-Jain friction factor [11]:
 

@@ -70,11 +70,10 @@ import itertools
 
 import numpy as np
 import pytest
-from scipy.interpolate import interp1d
 
 from NOVA.channelSections import sectionProperties
 from NOVA.fluidProperties import fluidProps
-from NOVA.materials import wallMaterialCurves
+from NOVA.materials import wallConductivityCurve
 from NOVA.regenThermal import coolantFrictionAndNusselt, solveStationWallTemperature
 
 # -- The chambers, Table 1 and the test section description -- #
@@ -120,9 +119,7 @@ def copperConductivity():
 
     '''OFHC copper conductivity against temperature, clamped at the ends of its data.'''
 
-    curves = wallMaterialCurves('OFHC Copper')
-    return interp1d(curves['temperatureK'], curves['thermalConductivity'], bounds_error = False,
-                    fill_value = (curves['thermalConductivity'][0], curves['thermalConductivity'][-1]))
+    return wallConductivityCurve('OFHC Copper')
 
 def bulkTemperature(coolantFlow, pickup):
 
@@ -163,7 +160,7 @@ def predictedWallTemperature(aspectRatio, coolantFlow, pickup, pressure, adiabat
         coolantWettedArea = float(section.heatedPerimeter[0]) * length,
         hotWallArea = 2 * np.pi * chamberRadius / count * length,
         hotWallThickness = wallThickness, wallRadius = chamberRadius, pathLength = length,
-        conductivityInterpolator = conductivity or copperConductivity(),
+        conductivityCurve = conductivity or copperConductivity(),
         chamberPressure = 4.136e6, characteristicVelocity = 2300.0, throatDiameter = 0.066,
         throatRadiusOfCurvature = 0.066, throatArea = np.pi * chamberRadius**2,
         localArea = np.pi * chamberRadius**2,

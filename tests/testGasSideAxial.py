@@ -24,6 +24,7 @@ import pytest
 
 from NOVA.gasSideHeatTransfer import (MEASUREDAXIALCONSTANTS, MEASUREDBARRELCONSTANT,
                                       bartzHeatTransferCoefficient, measuredAxialFactor)
+from NOVA.materials import ConductivityCurve
 from NOVA.regenThermal import solveStationWallTemperature
 
 class TestMeasuredStations:
@@ -99,7 +100,7 @@ class TestAgainstTheStationSolve:
             'coolantMassFlow': 3.4/60, 'hydraulicDiameter': 0.003,
             'coolantWettedArea': 5.0e-5, 'hotWallArea': 5.0e-5, 'hotWallThickness': 1.0e-3,
             'wallRadius': 0.09, 'pathLength': 0.01,
-            'conductivityInterpolator': lambda temperature: 320.0,
+            'conductivityCurve': ConductivityCurve([300.0], [320.0]),
             'chamberPressure': 6.9e6, 'characteristicVelocity': 2340.0,
             'throatDiameter': 0.101, 'throatRadiusOfCurvature': 0.0757,
             'throatArea': np.pi*0.0505**2, 'localArea': np.pi*0.0505**2*4.64,

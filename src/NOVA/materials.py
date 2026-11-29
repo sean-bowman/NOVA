@@ -19,8 +19,14 @@ Two layers:
       Nozzle heat transfer model samples: wall temperature ranges from ~300 K coolant side to
       1000 K+ hot side, so a single room-temperature conductivity would misstate the gradient.
 
+  wallConductivityCurve(material)
+      The conductivity curve as an object that also returns its integral mean between two
+      temperatures, the value that carries a wall's heat exactly between its two faces.
+
 Validation of the conductivity curves against their cited sources is in
-tests/testMaterials.py; the error at each reference temperature is quantified there.
+tests/testMaterials.py; the error at each reference temperature is quantified there. The mean is
+checked there against the closed-form heat through a cylinder of linearly varying conductivity,
+and against a finite-volume conduction solve on a tabulated curve.
 
 Local fork of orbitalRockets/common/materials.py. Diverge freely; the source is no longer
 maintained.
@@ -1134,6 +1140,155 @@ def sampleWallMaterial(material, temperatureK: float = 293.15) -> dict:
         'measured':            curves['measured'],
         'provenance':          curves['provenance'],
     }
+
+class ConductivityCurve:
+
+    '''
+
+    A wall alloy's conductivity against temperature, and its mean between two temperatures.
+
+    The curve is piecewise linear between its data and held at its end values beyond them, the
+    reading an interpolator clamped at its ends gives. Called on a temperature, or an array of
+    them, it returns the conductivity there [W/m K].
+
+    `mean` returns the conductivity a constant-property wall needs to pass the same heat between
+    the same two face temperatures. In steady one-dimensional conduction with no heat generated
+    in the wall, slab and cylinder alike, the Kirchhoff transform makes that value the integral
+    mean of the curve over the temperature span,
+
+        k_m = (1 / (T_1 - T_2)) * integral from T_2 to T_1 of k(T) dT
+
+    exactly, whatever the curve's shape. It is a mean over temperature, not over thickness: a
+    wall whose conductivity varies has a curved temperature profile, and the thickness average,
+    in a slab the integral of k^2 dT over the integral of k dT, overstates the heat it passes. The integral of a
+    piecewise-linear curve is closed form, so no quadrature enters.
+
+    Parameters:
+    -----------
+    temperatureK : array-like
+        Temperatures the data are given at, strictly ascending [K].
+    conductivity : array-like
+        Conductivity at each temperature [W/m K].
+
+    Examples:
+    ---------
+    >>> curve = ConductivityCurve([300.0, 900.0], [400.0, 340.0])
+    >>> curve.mean(900.0, 300.0)
+    370.0
+
+    '''
+
+    # -- Constructor -- #
+    def __init__(self, temperatureK, conductivity):
+
+        self.temperatureK = np.atleast_1d(np.asarray(temperatureK, dtype = float))   # [K]
+        self.conductivity = np.atleast_1d(np.asarray(conductivity, dtype = float))   # [W/m K]
+        if self.temperatureK.ndim != 1 or self.temperatureK.shape != self.conductivity.shape:
+            raise ValueError(f'ConductivityCurve: {self.temperatureK.size} temperatures against '
+                             f'{self.conductivity.size} conductivities; they must pair one to one.')
+        if np.any(np.diff(self.temperatureK) <= 0.0):
+            raise ValueError('ConductivityCurve: the temperatures must be strictly ascending.')
+
+        # The integral from the first temperature of the grid to each node. The trapezoid rule is
+        # exact on a curve that is linear between its nodes.
+        self._nodeIntegral = np.concatenate((
+            [0.0], np.cumsum(0.5 * (self.conductivity[1:] + self.conductivity[:-1])
+                             * np.diff(self.temperatureK))))   # [W/m]
+
+    # -- Private Helper Methods -- #
+    def _piece(self, temperature: float) -> int:
+
+        '''
+
+        Which linear piece of the curve a temperature lies on: 0 below the grid, the grid's size
+        above it, and the segment's upper node between.
+
+        '''
+
+        return int(np.searchsorted(self.temperatureK, temperature, side = 'right'))
+
+    # -- Public Methods -- #
+    def __call__(self, temperature):
+
+        '''
+
+        Conductivity at a temperature, or at each of an array of them [W/m K].
+
+        '''
+
+        return np.interp(temperature, self.temperatureK, self.conductivity)
+
+    def integral(self, temperature: float) -> float:
+
+        '''
+
+        Integral of the conductivity from the first temperature of the grid to this one [W/m].
+
+        Beyond either end of the grid the curve is held at its end value, so the integral grows
+        linearly there, and below the first temperature it is negative.
+
+        '''
+
+        grid, values = self.temperatureK, self.conductivity
+        temperature = float(temperature)
+        if temperature <= grid[0]:
+            return float(values[0] * (temperature - grid[0]))
+        if temperature >= grid[-1]:
+            return float(self._nodeIntegral[-1] + values[-1] * (temperature - grid[-1]))
+
+        # grid[node] <= temperature < grid[node + 1]
+        node  = int(np.searchsorted(grid, temperature, side = 'right')) - 1
+        step  = temperature - grid[node]
+        slope = (values[node + 1] - values[node]) / (grid[node + 1] - grid[node])
+        return float(self._nodeIntegral[node] + step * (values[node] + 0.5 * slope * step))
+
+    def mean(self, firstTemperature: float, secondTemperature: float) -> float:
+
+        '''
+
+        Integral mean of the conductivity between two temperatures [W/m K].
+
+        Symmetric in its two arguments. Where both lie on one linear piece of the curve, a segment
+        or a held end, the mean is the conductivity at the midpoint exactly, and that is what is
+        returned: a flat curve then gives back its own value to the bit, and a span of zero needs
+        no special case.
+
+        Parameters:
+        -----------
+        firstTemperature, secondTemperature : float
+            The two ends of the span, typically the faces of a wall [K].
+
+        Returns:
+        --------
+        float : The conductivity that carries the same heat at constant property [W/m K].
+
+        '''
+
+        first, second = float(firstTemperature), float(secondTemperature)   # [K]
+        if self._piece(first) == self._piece(second):
+            return float(self(0.5 * (first + second)))
+        return (self.integral(first) - self.integral(second)) / (first - second)
+
+def wallConductivityCurve(material) -> ConductivityCurve:
+
+    '''
+
+    The conductivity curve of a wall alloy, as `wallMaterialCurves` resolves it.
+
+    Parameters:
+    -----------
+    material : str
+        Canonical name or a recognized alias. An unrecognized name falls back to GRCop-42 with a
+        warning, as `wallMaterialCurves` does.
+
+    Returns:
+    --------
+    ConductivityCurve
+
+    '''
+
+    curves = wallMaterialCurves(material)
+    return ConductivityCurve(curves['temperatureK'], curves['thermalConductivity'])
 
 def availableMaterialClasses() -> list:
 
