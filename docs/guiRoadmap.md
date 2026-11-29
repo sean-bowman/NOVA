@@ -1,12 +1,14 @@
 # GUI Roadmap
 
-The work open on NOVA's GUI (`novaGui/`), with what each item is for, what it would take and what it depends on. Items keep their number when others close, so a reference to G4 stays good. This is a list to work from, not a schedule.
+The work on NOVA's GUI (`novaGui/`): the items parked for the future, with what each is for, what it would take and what it waits on, then the items built, by pull request. Items keep their number when others close, so a reference to G4 stays good.
 
 ---
 
-## Open
+## Future
 
-| Item | Title | Effort | Depends on |
+Each of these waits on something outside the code: a user who needs it, or published data. None is planned until that arrives.
+
+| Item | Title | Effort | Waits on |
 | --- | --- | --- | --- |
 | [G12](#g12-code-signing) | Code signing of the desktop app | Small | Users outside the developer who need it |
 | [G23](#g23-macos-build) | macOS build | Large | A user on a Mac |

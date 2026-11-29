@@ -247,7 +247,7 @@ The sun and moon button in the header switches between the dark and light modes 
 | --- | --- |
 | ![Design form, light](docs/images/novaGui/designLight.png) | ![Plume, light](docs/images/novaGui/viewPlumeLight.png) |
 
-[novaGui/README.md](novaGui/README.md) covers the architecture, the run pipeline, the progress model, the views and the modules the package holds, and [docs/guiRoadmap.md](docs/guiRoadmap.md) lists the GUI work still open.
+[novaGui/README.md](novaGui/README.md) covers the architecture, the run pipeline, the progress model, the views and the modules the package holds, and [docs/guiRoadmap.md](docs/guiRoadmap.md) lists the GUI work built and the work parked for the future.
 
 ## Configuration reference
 

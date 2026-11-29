@@ -65,4 +65,4 @@ Check for updates in the About dialog asks GitHub for the latest release and lin
 
 ## Code signing
 
-Releases are not code-signed. Windows SmartScreen shows "Windows protected your PC" on the first launch, and the user clicks **More info**, then **Run anyway**. Some antivirus tools flag PyInstaller builds, and company IT often blocks unsigned executables. Signing is roadmap item G12 ([guiRoadmap.md](guiRoadmap.md)).
+Releases are not code-signed. Windows SmartScreen shows "Windows protected your PC" on the first launch, and the user clicks **More info**, then **Run anyway**. Some antivirus tools flag PyInstaller builds, and company IT often blocks unsigned executables. Signing is parked as roadmap item G12 ([guiRoadmap.md](guiRoadmap.md)).
