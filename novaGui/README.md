@@ -117,7 +117,7 @@ The store is `%LOCALAPPDATA%\NOVA\runs` on Windows and `~/.local/share/NOVA/runs
 
 The details dialog (`RunDetails.tsx`) names the shown run, writes its note, sets or clears the baseline, deletes the run, and puts its config into the Design form (Edit from this run): the config the run kept, over the defaults for any field added since. The form then reads as that run did, and the status strip names no changes until a field is edited.
 
-The work still open on the GUI is listed in [docs/guiRoadmap.md](../docs/guiRoadmap.md).
+[docs/guiRoadmap.md](../docs/guiRoadmap.md) lists the GUI work built and the work parked for the future.
 
 With a baseline other than the shown run, `GET /api/views/{key}/interactive?compare=` draws the baseline's lines dashed over the shown run's in the same colors, for the line plots along the axis (`views.comparableViews`), with the title saying which run is which; the baseline's fills, markers and labels are left out. `GET /api/analysis?baseline=` sets the baseline's table beside the shown one (`analysis.compareTables`): rows match by section and label, each value gains the baseline's and the change, written to the shown value's own decimals with the percent change, and rows only the baseline has follow at the end of their section.
 
