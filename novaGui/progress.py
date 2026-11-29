@@ -31,8 +31,8 @@ Date:   08/28/2026
 # configurations, each run with every output written, on one desktop (Ryzen 7 2700X, Python 3.14,
 # 11/27/2026). They weight a server's first run only; later runs use the last run's own times. The
 # spread behind a median can be wide: a multi-pass circuit's cooling stage ran 14 to 26 s against
-# 2.2 to 4.0 s single pass, and the methalox booster's two-pass extension circuit 29 s against a
-# 1.9 s median.
+# 2.2 to 4.0 s single pass, and the methalox booster's two-pass extension circuit 19 s (11/29/2026)
+# against a 1.9 s median.
 nominalStageTimes = {
     'contour':     70.0,
     'cooling':     3.4,
