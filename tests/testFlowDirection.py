@@ -55,8 +55,7 @@ def solveBarrel(direction: str, tmp_path, **overrides) -> ChannelSizingState:
     geometry = ChannelGeometryInputs(numCrossSections = STATIONS, numCSPointsChannel = 24,
                                      nChannel = 60, channelType = 'circle',
                                      hotWallThickness = 1.0e-3, infillThickness = 1.0e-3)
-    thermal = RegenThermalContext(material = 'GRCop-42', dataFolder = str(tmp_path),
-                                  plotsEnabled = 'off', export = 'off')
+    thermal = RegenThermalContext(material = 'GRCop-42', dataFolder = str(tmp_path))
     return solveChannelRadii(state, geometry, thermal)
 
 class TestTheMarchOrder:

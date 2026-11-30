@@ -457,7 +457,7 @@ The chamber keep-out envelope is kept in [experimental/keepOut.py](experimental/
 
 | Field           | Unit | Meaning                                                                                       |
 | ----------------- | ---- | ----------------------------------------------------------------------------------------------- |
-| `plotsEnabled`  | --   | Write every figure the run generates: contour, Mach, pressure, temperature and near-wall views, the interactive channel-mesh and jacket HTML views, and the volute assembly |
+| `plotsEnabled`  | --   | Write every figure the run generates: contour, Mach, pressure, temperature and near-wall views, the interactive channel-mesh view, and the volute assembly |
 | `export`        | --   | Write contour text files, STL geometry and the pickled `Nozzle`                              |
 | `filename`      | --   | Base name for the output folder: `<name>Outputs/`                                          |
 
@@ -470,9 +470,6 @@ A run writes to `{filename}Outputs/` beside the repository root.
 | `contourSegmentsVisualization.png`                                                                   | `plotsEnabled`                                            |
 | `machContours.png`, `pressureContours.png`, `temperatureContours.png`                            | `plotsEnabled`                                            |
 | `nearWallProperties.png`                                                                             | `plotsEnabled`                                            |
-| `heatTransferModelOutput.html`                                                                       | `export` with cooling channels: the jacket, or a multi-pass jacket's up pass |
-| `heatTransferModelOutputDownPass.html`                                                               | `export` with a multi-pass jacket                          |
-| `extensionHeatTransferModelOutput.html`, `extensionHeatTransferModelOutputDownPass.html`           | `export` with an extension circuit, the second with two passes |
 | `threeChannelMeshViewInterfaced.html`                                                                | `plotsEnabled` with cooling channels                      |
 | `contourInteractive.html`, `nearWallInteractive.html`, `revolvedContourView.html`                | `export`                                                     |
 | `machFieldInteractive.html`, `pressureFieldInteractive.html`, `temperatureFieldInteractive.html` | `export`                                                     |
@@ -665,7 +662,7 @@ python -m pytest tests/ -v
 
 The Tests workflow ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs the suite on a Windows runner for every pull request and every push to main, with NOVA's dependencies pinned by `packaging/constraints.txt` and the test tools by `tests/requirements.txt`. The runner has no REFPROP, so fluid properties come from CoolProp there and the tests that need REFPROP skip; the tests that read the local showcase runs skip as well. A version tag is pushed only once the merge commit has passed it ([docs/releasing.md](docs/releasing.md)).
 
-The suite never opens a window. `tests/conftest.py` sets `NOVA_HEADLESS` before anything is imported, which selects a non-interactive matplotlib backend and stops plotly launching a browser tab per figure, and it closes any figures a test leaves behind. Nothing is suppressed except the display: every figure is still built and every file still written.
+The suite never opens a window. `tests/conftest.py` sets `NOVA_HEADLESS` before anything is imported, which selects a non-interactive matplotlib backend, and it closes any figures a test leaves behind. Nothing is suppressed except the display: every figure is still built and every file still written.
 
 The same switch is available to any run, which is what to reach for when iterating on a feature rather than clicking through a dozen windows each time:
 

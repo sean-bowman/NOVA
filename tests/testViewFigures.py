@@ -367,9 +367,9 @@ def testThePassesViewDrawsBothFamilies():
 def testThePassesViewIsOfferedOnlyForAMultiPassOrExtensionCircuit():
     from novaGui.viewCatalog import availableViews
 
-    assert 'passes' not in availableViews(_cooledNozzle(), {})
-    assert 'passes' in availableViews(_multiPassNozzle(), {})
-    assert 'circuit' in availableViews(_cooledNozzle(), {})
+    assert 'passes' not in availableViews(_cooledNozzle())
+    assert 'passes' in availableViews(_multiPassNozzle())
+    assert 'circuit' in availableViews(_cooledNozzle())
 
 
 #--------------------------------------------------------------------------------------------------------------------------#

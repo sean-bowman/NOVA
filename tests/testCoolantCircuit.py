@@ -95,8 +95,7 @@ def jacket(tmp_path_factory):
                                      nChannel = nozzle.nChannel, channelType = 'circle',
                                      hotWallThickness = nozzle.hotWallThickness,
                                      infillThickness = nozzle.infillThickness)
-    thermal = RegenThermalContext(material = nozzle.material, dataFolder = folder,
-                                  plotsEnabled = 'off', export = 'off')
+    thermal = RegenThermalContext(material = nozzle.material, dataFolder = folder)
     return nozzle, copy.deepcopy(nozzle.channelSizingSolution), geometry, thermal
 
 @pytest.fixture(scope = 'module')
@@ -374,30 +373,3 @@ def testEachOuterPassSendsAndKeepsWhereItLeftEachLeg(jacket):
         assert leg['leg'] == solved.name and leg['x'].size == len(solved.stations)
         assert np.array_equal(leg['coolant'], solved.results['temperature'])
         assert np.array_equal(leg['wall'], solved.results.get('metalWallTemperature', solved.results['wallTemperature']))
-
-def testAMultiPassJacketDrawsEachPassOnceUnderItsOwnName(jacket, monkeypatch):
-
-    '''
-
-    Drawn in the loop, the figure would be written on every outer pass; each pass is drawn once,
-    when the circuit has settled, the up pass under the jacket's figure name and the down pass
-    beside it, each titled with its pass.
-
-    '''
-
-    import dataclasses
-
-    from NOVA import channelSizing
-
-    _, base, geometry, thermal = jacket
-    drawn = []
-    monkeypatch.setattr(channelSizing, 'drawRegenHeatTransfer', lambda context, **kwargs: drawn.append(kwargs))
-    circuit = solveCoolantCircuit(copy.deepcopy(base), geometry, dataclasses.replace(thermal, export = 'on'),
-                                  'twoPass', material = 'GRCop-42')
-
-    assert circuit.iterations > 1
-    assert [(figure['fileName'], figure['results'] is solved.results, figure['nChannel'], figure['titleFlare'].endswith(leg))
-            for figure, solved, leg in zip(drawn, (circuit.down, circuit.up), ('down pass', 'up pass'))] == [
-        ('heatTransferModelOutputDownPass.html', True, circuit.down.channelCount, True),
-        ('heatTransferModelOutput.html', True, circuit.up.channelCount, True)]
-    assert len(drawn) == 2

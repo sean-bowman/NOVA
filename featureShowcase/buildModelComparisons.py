@@ -201,27 +201,13 @@ def runJacket(overrides):
     '''The reference jacket under one set of overrides, with the station arrays captured.'''
 
     import regressionHarness as harness
-    import NOVA.channelSizing as channelSizing
-    import NOVA.regenThermal as regenThermal
     from NOVA import Nozzle
-
-    # The station arrays only ever reach the figure, so the figure is where they are taken from.
-    # Plots have to be on for the sizing solve to hand them over, and both drawing routines are
-    # replaced while that happens so nothing is actually rendered.
-    captured = {}
-    originalSizingDraw = channelSizing.drawRegenHeatTransfer
-    originalModelDraw = regenThermal.regenHeatTransferModelPlots
-
-    def capture(thermal, **keywords):
-        captured.update(keywords.get('results') or {})
-        return None
 
     configuration = json.load(open(os.path.join(root, 'src', 'NOVA', 'assets', 'NOVANozzle.json')))
     configuration.update(harness.harnessOverrides)
     configuration.update(harness.harnessCases['regenCircle']['overrides'])
     configuration.update(overrides)
-    configuration.update({'plotsEnabled': True, 'export': False, 'plumeAmbientPressure': None,
-                          'filename': 'modelComparison'})
+    configuration.update({'plumeAmbientPressure': None, 'filename': 'modelComparison'})
     for key in [key for key, value in configuration.items() if value is harness.ABSENT]:
         del configuration[key]
 
@@ -229,17 +215,12 @@ def runJacket(overrides):
     with io.open(path, 'w', encoding = 'utf-8', newline = '') as handle:
         json.dump(configuration, handle, indent = 2)
 
-    channelSizing.drawRegenHeatTransfer = capture
-    regenThermal.regenHeatTransferModelPlots = lambda *arguments, **keywords: None
-    try:
-        Nozzle._getOutputRoot = lambda self, _base = here: _base
-        nozzle = Nozzle()
-        nozzle.generateNozzle(configPath = path)
-    finally:
-        channelSizing.drawRegenHeatTransfer = originalSizingDraw
-        regenThermal.regenHeatTransferModelPlots = originalModelDraw
+    Nozzle._getOutputRoot = lambda self, _base = here: _base
+    nozzle = Nozzle()
+    nozzle.generateNozzle(configPath = path)
 
-    return nozzle, captured
+    # The jacket solve's station arrays, as the sizing march kept them
+    return nozzle, dict(nozzle.channelThermalResults)
 
 def drawJacket():
 

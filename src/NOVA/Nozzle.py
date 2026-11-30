@@ -86,9 +86,7 @@ try:
                           exportExhaustPropertiesFEA as writeExhaustPropertiesFEA,
                           pickleNozzle as writePickledNozzle)
     from .channelGeometry import ChannelGeometryInputs
-    from .regenThermal import (RegenThermalContext,
-                               regenHeatTransferModel as solveRegenHeatTransfer,
-                               regenHeatTransferModelPlots as drawRegenHeatTransfer)
+    from .regenThermal import RegenThermalContext, regenHeatTransferModel as solveRegenHeatTransfer
     from .characteristics import CharacteristicGas
     from .contourKernel import ThroatGeometry
     from .contour import (ContourSolution, contourSolutionOutputs, throatScalingFactor,
@@ -284,7 +282,6 @@ class Nozzle:
 
         generateRegenChannels               channels and the jacket around them
         regenHeatTransferModel              coolant and wall thermal state along the jacket
-        regenHeatTransferModelPlots         draws that result
         generateRegenVolutes                inlet and outlet volutes
         generateRadiativeExtension          wall temperature of the uncooled extension
 
@@ -1778,18 +1775,13 @@ class Nozzle:
         Returns:
         --------
         RegenThermalContext
-            Wall alloy, output location and figure flags. Nothing that changes a computed number.
+            Wall alloy and output location. Nothing that changes a computed number.
 
         '''
 
-        return RegenThermalContext(material     = self.material,
-                                   dataFolder   = self.dataFolder,
-                                   plotsEnabled = self.plotsEnabled,
-                                   export       = self.export)
+        return RegenThermalContext(material = self.material, dataFolder = self.dataFolder)
 
-    def regenHeatTransferModel(self, inputsDict: dict, constantColdWallTemperature: float = None,
-                               returnDict: bool = False, plots: bool = True,
-                               titleFlare: str = '', xReference = [], rReference = []):
+    def regenHeatTransferModel(self, inputsDict: dict, constantColdWallTemperature: float = None):
 
         '''
 
@@ -1807,62 +1799,17 @@ class Nozzle:
         constantColdWallTemperature : float
             Fixes the cold wall temperature rather than solving for it, which runs the adiabatic
             comparison case [K].
-        returnDict : bool
-            Return the per-station results rather than only drawing them.
-        plots : bool
-            Draw the interactive view, subject to plotsEnabled.
-        titleFlare : str
-            Appended to figure titles.
-        xReference, rReference : array_like
-            Wall contour drawn beneath the results for reference [m].
 
         Returns:
         --------
         tuple
-            (heatTransferOutputs, plotOutputs) when `returnDict` is set: the coolant and wall
-            states, and every per-station quantity the figure draws.
+            (heatTransferOutputs, plotOutputs): the coolant and wall states, and every per-station
+            quantity the solve produced.
 
         '''
 
         return solveRegenHeatTransfer(self.regenThermalContext(), inputsDict,
-                                      constantColdWallTemperature = constantColdWallTemperature,
-                                      returnDict = returnDict,
-                                      plots = plots, titleFlare = titleFlare,
-                                      xReference = xReference, rReference = rReference)
-
-    def regenHeatTransferModelPlots(self, coolant, nChannel, results: dict = None,
-                                    adiabatic = False, titleFlare: str = '',
-                                    xReference = [], rReference = []):
-
-        '''
-
-        Draw the thermal results, one panel per quantity, for this nozzle's channel family.
-
-        The figure itself is `regenThermal.regenHeatTransferModelPlots`. This method supplies
-        where it is written and whether it is written at all.
-
-        Parameters:
-        -----------
-        coolant : str
-            Coolant species.
-        nChannel : int
-            Channel count, reported in the titles.
-        results : dict
-            Plotting dictionary from the model.
-        adiabatic : bool
-            Draw the adiabatic cold wall comparison rather than the solved case.
-        titleFlare : str
-            Appended to figure titles.
-        xReference, rReference : array_like
-            Wall contour drawn beneath the results for reference [m].
-
-        '''
-
-        return drawRegenHeatTransfer(self.regenThermalContext(), coolant, nChannel,
-                                     results = results, family = self.channelType,
-                                     adiabatic = adiabatic, titleFlare = titleFlare,
-                                     xReference = xReference, rReference = rReference,
-                                     wallTemperatureLimit = self.maxWallTemperature)
+                                      constantColdWallTemperature = constantColdWallTemperature)
 
     # -- Data Exporting Methods -- #
 

@@ -478,9 +478,9 @@ def _settle(plumes: PlumeQueue, timeoutSec: float = 60.0) -> None:
 
 def testTheViewIsThereForAContourTheMarchCanContinue(nozzle):
     from novaGui import viewCatalog
-    assert 'plumeSweep' in viewCatalog.availableViews(nozzle, {})
+    assert 'plumeSweep' in viewCatalog.availableViews(nozzle)
     bare = types.SimpleNamespace(xNozzleWall = np.array([0.0, 1.0]), rNozzleWall = np.array([0.1, 0.3]))
-    assert 'plumeSweep' not in viewCatalog.availableViews(bare, {})
+    assert 'plumeSweep' not in viewCatalog.availableViews(bare)
 
 def testTheServerSolvesASweepOnTheRunsNozzleDrawsItAndDeletesIt(tmp_path, nozzle, lip):
     pytest.importorskip('fastapi')

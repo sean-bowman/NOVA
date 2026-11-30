@@ -101,30 +101,6 @@ class Field:
             from .units import dimensionForUnit
             self.dimension = dimensionForUnit(self.unit)
 
-    def choiceLabels(self) -> list:
-
-        '''
-
-        Display labels for the combobox, in order.
-
-        '''
-
-        return [label for label, _ in self.choices]
-
-    def labelToValue(self, label: str):
-
-        '''
-
-        Backend value for a display label. An unrecognized label is returned
-        unchanged so editable choice fields pass through custom input.
-
-        '''
-
-        for candidateLabel, value in self.choices:
-            if candidateLabel == label:
-                return value
-        return label
-
     def valueToLabel(self, value) -> str:
 
         '''
