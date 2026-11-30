@@ -116,7 +116,6 @@ from .channelProfile import (CHANNELSIZINGMODES, evaluateProfile, profileConfigu
                              profileDocument, readProfile, stationKeys)
 from .channelSections import (depthLimitedHalfExtent, helicalSpacing, loxodromeWrap,
                               maxHalfExtent, rectangularWidth, throatChannelCount)
-from .figures import regenHeatTransferModelPlots as drawRegenHeatTransfer
 from .regenThermal import hotWallSectorArea
 from .regenThermal import regenHeatTransferModel as solveRegenHeatTransfer
 from .channelSplit import splitBlend, splitSeparation
@@ -1173,7 +1172,7 @@ def solveChannelRadii(state, geometry, thermal):
         heatTransferDict_i = heatTransferDict_i | heatTransferDict_iUpdate
 
         # run single station regen heat transfer model
-        heatTransferOutputs, plotOutputs = solveRegenHeatTransfer(thermal, heatTransferDict_i, returnDict=True)
+        heatTransferOutputs, plotOutputs = solveRegenHeatTransfer(thermal, heatTransferDict_i)
         # update local heat transfer dictionary
         # A wall limit is a limit on the metal, not on a ceramic coating over it: the point of a
         # barrier coating is that its own surface runs hotter than the metal behind it. Without a
@@ -1479,7 +1478,6 @@ def solveChannelRadii(state, geometry, thermal):
           `heatTransferModel_oneStation()` for stepwise geometry and thermal calculations.
         - Updates `state.dcrData` with channel heat transfer inputs and centerline coordinates.
         - Sets `state.coolantExitPressure` and `state.coolantExitTemperature`.
-        - Generates diagnostic plots when `thermal.plotsEnabled == 'on'`.
 
         ---
 
@@ -2029,46 +2027,4 @@ def solveChannelRadii(state, geometry, thermal):
     # says what jacket it built before it says why that jacket is not usable.
     checkCoolantExitState(state)
 
-    drawSizingFigure(state, thermal, heatTransferPlots)
-
     return state
-
-def drawSizingFigure(state, thermal, results: dict, fileName: str = 'heatTransferModelOutput.html',
-                     passName: str = '') -> None:
-
-    '''
-
-    The heat transfer figure of a sized jacket, on the switches the thermal model's own figures
-    answer to.
-
-    The title says which mode drew it, because a wall that sits below its limit means a converged
-    bound in one and a profile in the other. A multi-pass circuit solves its passes with the
-    switches off and draws each pass once, under a file name of its own, when its outer iteration
-    has settled.
-
-    Parameters:
-    -----------
-    state : ChannelSizingState
-        The sized jacket.
-    thermal : RegenThermalContext
-        Where the figure goes, and whether it is drawn.
-    results : dict
-        The sizing march's station results.
-    fileName : str
-        The figure's file in the data folder.
-    passName : str
-        The pass the figure draws, for its title: 'down pass', 'extension circuit', or '' for a
-        single-pass jacket.
-
-    '''
-
-    if thermal.plotsEnabled != 'on' and thermal.export != 'on':
-        return
-    titleFlare = (', manual profile results' if state.channelSizingMode == 'manual'
-                  else ', dcr( ) results')
-    if passName:
-        titleFlare += f', {passName}'
-    drawRegenHeatTransfer(thermal, coolant=state.coolant, nChannel=state.nChannel,
-                          results=results, family=state.channelType,
-                          titleFlare=titleFlare, xReference=state.xRegenNozzle, rReference=state.rRegenNozzle,
-                          wallTemperatureLimit=state.maxWallTemperature, fileName=fileName)

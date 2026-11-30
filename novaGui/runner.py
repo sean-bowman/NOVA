@@ -12,7 +12,6 @@ Before the first run the loader:
 
   - forces the Matplotlib Agg backend and applies the GUI palette (themeColors) so
     NOVA's saved figures match the rest of the window,
-  - stops plotly.offline.plot from opening a browser tab,
   - sends the outputs to the folder the front end gives the run rather than to wherever
     NOVA would put them.
 
@@ -51,29 +50,6 @@ from . import themeColors
 from . import configSchema
 
 # NOVA is installed as a package, so no path handling is needed here.
-
-# Files NOVA writes into <name>Outputs/. Names are fixed except the contour and
-# geometry text/STL files, which are prefixed with the run's `filename`.
-figureFiles = {
-    'contour':      'contourSegmentsVisualization.png',
-    'mach':         'machContours.png',
-    'pressure':     'pressureContours.png',
-    'temperature':  'temperatureContours.png',
-    'nearWall':     'nearWallProperties.png',
-}
-htmlFiles = {
-    'channelMesh':  'threeChannelMeshViewInterfaced.html',
-    'volute':       'VoluteView.html',
-    'heatTransfer': 'heatTransferModelOutput.html',
-    # Plotly companions written by figures.exportInteractiveFigures.
-    'revolved':     'revolvedContourView.html',
-    'contour':      'contourInteractive.html',
-    'nearWall':     'nearWallInteractive.html',
-    'machField':    'machFieldInteractive.html',
-    'pressureField': 'pressureFieldInteractive.html',
-    'temperatureField': 'temperatureFieldInteractive.html',
-    'plume':          'plumeStructureInteractive.html',
-}
 
 def warningRelay(messageQueue):
 
@@ -353,39 +329,3 @@ class PipelineRunner:
             plt.close('all')
         except Exception:
             pass
-
-def findOutputs(outputDir: str, runName: str) -> dict:
-
-    '''
-
-    Map the known NOVA output categories to absolute paths that exist in
-    outputDir. Returns dicts under 'figures', 'html', 'data' plus a flat 'all'
-    listing of every file in the folder.
-
-    '''
-
-    found = {'figures': {}, 'html': {}, 'data': {}, 'all': []}
-
-    if not outputDir or not os.path.isdir(outputDir):
-        return found
-
-    for key, name in figureFiles.items():
-        path = os.path.join(outputDir, name)
-        if os.path.isfile(path):
-            found['figures'][key] = path
-
-    for key, name in htmlFiles.items():
-        path = os.path.join(outputDir, name)
-        if os.path.isfile(path):
-            found['html'][key] = path
-
-    for entry in sorted(os.listdir(outputDir)):
-        path = os.path.join(outputDir, entry)
-        if not os.path.isfile(path):
-            continue
-        found['all'].append(path)
-        lower = entry.lower()
-        if lower.endswith(('.txt', '.stl', '.pkl', '.csv')):
-            found['data'].setdefault(entry, path)
-
-    return found

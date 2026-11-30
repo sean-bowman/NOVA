@@ -176,9 +176,8 @@ def availableViews(record) -> list:
     if nozzle is None:
         return []
 
-    catalog, runner = _module('viewCatalog'), _module('runner')
-    outputs = runner.findOutputs(record.outputDir, record.runName)
-    available = catalog.availableViews(nozzle, outputs)
+    catalog = _module('viewCatalog')
+    available = catalog.availableViews(nozzle)
 
     return [spec.key for spec in catalog.views if spec.key in available]
 

@@ -96,7 +96,7 @@ def testAFinishedRunDescribesEachCircuitsPassesInDrawingOrder():
     assert thermalPlots.iterationThroat(description) == pytest.approx(0.0)
     assert thermalPlots.iterationSummary(description) == (
         'jacket, 3 passes, last change 1.33 K; extension circuit, 2 passes, last change 1 K')
-    assert 'circuitIterations' in viewCatalog.availableViews(nozzle, {})
+    assert 'circuitIterations' in viewCatalog.availableViews(nozzle)
 
 def testARunWithNoCircuitPassesHasNoView():
 
@@ -107,7 +107,7 @@ def testARunWithNoCircuitPassesHasNoView():
     earlier = _finished(kept = False)
     earlier.extensionCircuitSolution = None
     assert thermalPlots.iterationDescription(earlier) is None
-    assert 'circuitIterations' not in viewCatalog.availableViews(earlier, {})
+    assert 'circuitIterations' not in viewCatalog.availableViews(earlier)
 
 def testTheThroatIsMarkedOnlyWhereACircuitRuns():
 

@@ -124,7 +124,6 @@ from .fluidProperties import fluidProps
 from .errors import ConvergenceFailureError, NumericalInstabilityError, PressureDropError
 from .ablative import blowingCorrection
 from .channelSections import SECTIONFAMILIES, finEfficiency
-from .figures import regenHeatTransferModelPlots
 from .gasSideHeatTransfer import (GASSIDEAXIALMODELS, bartzHeatTransferCoefficient,
                                   measuredAxialFactor)
 from .materials import ConductivityCurve, wallMaterialCurves
@@ -147,18 +146,12 @@ class RegenThermalContext:
     material : str
         Wall alloy name, resolved by materials.wallMaterialCurves.
     dataFolder : str
-        Directory the figures are written to when export is on.
-    plotsEnabled : str
-        'on' draws the interactive heat transfer view.
-    export : str
-        'on' writes figures to dataFolder rather than opening them.
+        The run's output directory.
 
     '''
 
     material:     str  = 'GRCop-42'
     dataFolder:   str  = ''
-    plotsEnabled: str  = 'off'
-    export:       str  = 'off'
 
 # Surface roughness the coolant-side friction factor is built on [m]: a printed GRCop-42 channel,
 # from the Velo3D material datasheet
@@ -1069,9 +1062,7 @@ def validateRegenHeatTransferInputs(inputsDict: dict) -> None:
 
     applyRules(inputsDict, regenThermalRules)
 
-def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperature: float = None,
-                           returnDict: bool = False, plots: bool = True, titleFlare: str = '',
-                           xReference = [], rReference = []):
+def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperature: float = None):
 
     '''
 
@@ -1085,28 +1076,19 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     Parameters:
     -----------
     context : RegenThermalContext
-        Where figures go and which wall alloy the conductivity is read for.
+        Which wall alloy the conductivity is read for, and the run's data folder.
     inputsDict : dict
         Geometry, gas state and coolant state. `regenThermalRules` lists the keys. The station
         arrays are indexed along the nozzle, and the march runs from the last index to the first.
         One station is solved on its own, for the sizing march, when `numCrossSections` is one.
     constantColdWallTemperature : float
         Fixes the cold wall rather than solving for it, which runs the adiabatic comparison [K].
-    returnDict : bool
-        Return the results rather than only drawing them. Always true for a single station.
-    plots : bool
-        Draw the result, subject to the context. Always false for a single station.
-    titleFlare : str
-        Appended to the figure title.
-    xReference, rReference : array_like
-        Wall contour drawn under the results [m].
 
     Returns:
     --------
     tuple
-        (heatTransferOutputs, plotOutputs) when `returnDict` is set: the coolant pressure and
-        temperature and the two wall temperatures, and every per-station quantity the figure
-        draws.
+        (heatTransferOutputs, plotOutputs): the coolant pressure and temperature and the two wall
+        temperatures, and every per-station quantity the solve produced.
 
     Author: Sean Bowman
     Date:   01/17/2023
@@ -1271,8 +1253,6 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
         iterationMode         = 'loop'
     elif numCrossSections == 1:
         iterationMode         = 'single'
-        plots                 = False
-        returnDict            = True
     # Nozzle geometric Properties
     nChannel                  = inputsDict["nChannel"]
     xHotWall3D                = inputsDict["xHotWall3D"]
@@ -1797,17 +1777,4 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
             'adiabaticConvectiveHeatTransferCoef' : adiabaticConvectiveHeatTransferCoef
         }
 
-    # Plots
-    if plots and context.plotsEnabled == 'on':
-        if not runAdiabaticColdWall:
-            regenHeatTransferModelPlots(context, coolant=coolant, nChannel=nChannel,
-                                        results=plotOutputs, family=channelType, titleFlare=titleFlare,
-                                        xReference=xReference, rReference=rReference)
-        else:
-            regenHeatTransferModelPlots(context, coolant=coolant, nChannel=nChannel, adiabatic=True,
-                                        results=plotOutputs, family=channelType, titleFlare=titleFlare,
-                                        xReference=xReference, rReference=rReference)
-
-    # Return
-    if returnDict:
-        return heatTransferOutputs, plotOutputs
+    return heatTransferOutputs, plotOutputs

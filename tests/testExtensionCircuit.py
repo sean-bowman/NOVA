@@ -49,8 +49,7 @@ class TestADumpCooledExtension:
                                          nChannel = 90, channelType = 'circle',
                                          hotWallThickness = dumpCooled.hotWallThickness,
                                          infillThickness = dumpCooled.infillThickness)
-        thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
-                                      plotsEnabled = 'off', export = 'off')
+        thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
         standalone = solveChannelRadii(_sizingState(state, solution.stations, 'coflow'), geometry, thermal)
 
         assert np.array_equal(standalone.channelThermalResults['temperature'],
@@ -112,8 +111,7 @@ def testACircularCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, t
     from NOVA.extensionCircuit import solveExtensionCircuit
     from NOVA.regenThermal import RegenThermalContext
 
-    thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
-                                  plotsEnabled = 'off', export = 'off')
+    thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
     state = dumpCooled.extensionCircuitState()
     circular = solveExtensionCircuit(state, thermal)
 
@@ -153,8 +151,7 @@ class TestTheCircuitsOwnSection:
 
         from NOVA.regenThermal import RegenThermalContext
 
-        return RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
-                                   plotsEnabled = 'off', export = 'off')
+        return RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
 
     @staticmethod
     def circuitState(dumpCooled, family, **settings):
@@ -269,35 +266,3 @@ class TestTheCircuitsOwnSection:
             extensionSection(state)
         state.extensionChannelType = 'circle'
         assert extensionSection(state).extensionChannelType == 'circle'
-
-@pytest.mark.parametrize('passes', [1, 2])
-def testTheExtensionCircuitDrawsEachPassUnderItsOwnName(dumpCooled, tmp_path, monkeypatch, passes):
-
-    '''
-
-    Each pass of the extension circuit is drawn once, under the extension circuit's own figure
-    names, so the chamber jacket's heat transfer figure is never written over.
-
-    '''
-
-    from NOVA import channelSizing
-    from NOVA.extensionCircuit import solveExtensionCircuit
-    from NOVA.regenThermal import RegenThermalContext
-
-    drawn = []
-    monkeypatch.setattr(channelSizing, 'drawRegenHeatTransfer', lambda context, **kwargs: drawn.append(kwargs))
-    thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path),
-                                  plotsEnabled = 'on', export = 'on')
-    state = dumpCooled.extensionCircuitState()
-    state.extensionCircuitPasses = passes
-    solution = solveExtensionCircuit(state, thermal)
-
-    if passes == 1:
-        assert [(figure['fileName'], figure['results'] is solution.sizing.channelThermalResults) for figure in drawn] == [
-            ('extensionHeatTransferModelOutput.html', True)]
-        assert drawn[0]['titleFlare'].endswith('extension circuit')
-    else:
-        assert [(figure['fileName'], figure['titleFlare'].split(', ')[-1]) for figure in drawn] == [
-            ('extensionHeatTransferModelOutputDownPass.html', 'extension circuit down pass'),
-            ('extensionHeatTransferModelOutput.html', 'extension circuit up pass')]
-        assert drawn[1]['results'] is solution.circuit.up.results

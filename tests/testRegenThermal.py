@@ -279,9 +279,8 @@ class TestContext:
 
         context = RegenThermalContext()
 
-        assert context.material     == 'GRCop-42'
-        assert context.plotsEnabled == 'off'
-        assert context.export       == 'off'
+        assert context.material   == 'GRCop-42'
+        assert context.dataFolder == ''
 
     def testItCarriesNothingThatChangesANumber(self):
 
@@ -289,7 +288,7 @@ class TestContext:
         # arithmetic, this list has to change, which is the point of the test.
         fields = set(RegenThermalContext.__dataclass_fields__)
 
-        assert fields == {'material', 'dataFolder', 'plotsEnabled', 'export'}
+        assert fields == {'material', 'dataFolder'}
 
 class TestInputValidation:
 
@@ -696,7 +695,7 @@ class TestCoolantEnergyBalance:
     def testEachStationGainsTheEnthalpyTheWallGaveUp(self):
 
         inputs = self.inputs()
-        outputs, plots = regenHeatTransferModel(RegenThermalContext(), inputs, returnDict = True)
+        outputs, plots = regenHeatTransferModel(RegenThermalContext(), inputs)
 
         temperature, pressure = plots['temperature'], plots['pressure']
         enthalpy = np.array([float(fluidProps(inputs['coolant'], 'TP', 'H', t, p))
@@ -712,7 +711,7 @@ class TestCoolantEnergyBalance:
     def testTheJacketConservesWhatItPutIn(self):
 
         inputs = self.inputs()
-        outputs, plots = regenHeatTransferModel(RegenThermalContext(), inputs, returnDict = True)
+        outputs, plots = regenHeatTransferModel(RegenThermalContext(), inputs)
 
         temperature, pressure = plots['temperature'], plots['pressure']
         inletEnthalpy = float(fluidProps(inputs['coolant'], 'TP', 'H', temperature[-1], pressure[-1]))

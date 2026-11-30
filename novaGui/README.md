@@ -97,7 +97,7 @@ Generate hands the form's config to a worker, whose `PipelineRunner`:
 
 - imports `Nozzle` from the installed `NOVA` package,
 - forces the Matplotlib `Agg` backend and sets NOVA's figure mode (`NOVA.palette.setFigureMode`) to the window's, so the figures the run writes match the theme it started in,
-- sets `NOVA_HEADLESS` so no figure opens a window or a browser tab,
+- sets `NOVA_HEADLESS` so no figure opens a window,
 - sends the outputs to the run's folder,
 - writes the config to `<name>RunConfig.json` and calls `generateNozzle()` with a `NOVA.progress` reporter installed, which forwards the run's progress events.
 

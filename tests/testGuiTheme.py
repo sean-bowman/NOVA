@@ -96,14 +96,14 @@ def testAnOutOfRangeFormWidthIsNotKept(width):
 def testTheViewsOfferOnlyWhatARunProduced():
     from novaGui.viewCatalog import availableViews
 
-    assert availableViews(None, {}) == set()
+    assert availableViews(None) == set()
     contourOnly = types.SimpleNamespace(xNozzleWall = np.linspace(0, 1, 10), nozzleNearWallMachNumber = np.ones(10),
                                         allXPoints = [np.zeros((3, 3))], xChannel = np.array([]),
                                         channelWallTemperature = np.array([]), nozzlePlumeStructure = None,
                                         # Both volutes asked for, none built: there are no channels to grow them on
                                         makeInletVolute = 'on', makeOutletVolute = 'on', inletVolute = None,
                                         outletVolute = None)
-    available = availableViews(contourOnly, {'figures': {}})
+    available = availableViews(contourOnly)
     assert {'contour', 'nearWall', 'mach', 'pressure', 'temperature', 'revolved'} <= available
     cooling = {'wallMap', 'jacketTemperatures', 'coolantFlow', 'coolantProperties', 'heatFlux', 'film', 'extension'}
     assert not available & ({'plume', 'channelMesh', 'volute'} | cooling)
@@ -115,7 +115,7 @@ def testTheViewsOfferOnlyWhatARunProduced():
                                       'regenSectionFilmEffectiveness': np.ones(60),
                                       'radiativeExtensionSolution': object(),
                                       'extensionWallTemperature': np.ones(40)})
-    available = availableViews(cooled, {'figures': {}})
+    available = availableViews(cooled)
     assert {'plume', 'channelMesh', 'volute'} | cooling <= available
 
 def testACircuitChoiceExplainsEveryOption():

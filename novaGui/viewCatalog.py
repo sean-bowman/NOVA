@@ -6,9 +6,9 @@
 Every view a run can produce, in the order the view menu lists them, and the test of which ones a
 finished run produced.
 
-Each view names the Matplotlib drawer's source line, the plotly builder that renders it
-interactively (`plotting.interactiveBuilders`), and the HTML file the run writes for it
-(`runner.htmlFiles`), where it has them. The plume sweep view has none of the three: the browser
+Each view names the Matplotlib drawer's source line and the plotly builder that renders it
+interactively (`plotting.interactiveBuilders`), where it has them. The plume sweep view has
+neither: the browser
 draws it from the run's plume sweeps (novaGui.plumeSweeps), and it is there for any run whose
 contour the plume march can continue. The five jacket views (`passViews`) draw one pass of the
 coolant at a time, picked beside the view.
@@ -34,7 +34,6 @@ class ViewSpec:
     label        what the sidebar shows
     source       a line under the title saying where the picture comes from
     builderKey   plotting.interactiveBuilders key that renders it with plotly, or None
-    htmlKey      runner.htmlFiles key of an HTML file the run writes for it, or None
 
     '''
 
@@ -43,7 +42,6 @@ class ViewSpec:
     label: str
     source: str
     builderKey: str = None
-    htmlKey: str = None
 
 fieldSource = 'one-dimensional chamber, characteristic mesh to the exit plane'
 jacketSource = 'drawn from the jacket solve'
@@ -55,25 +53,25 @@ passViews = frozenset({'wallMap', 'jacketTemperatures', 'coolantFlow', 'coolantP
 views = (
     ViewSpec('contour', 'Contour', 'Computed contour', 'drawn from the run', 'contour'),
     ViewSpec('nearWall', 'Flow', 'Near-wall state', 'drawn from the run', 'nearWall'),
-    ViewSpec('mach', 'Flow', 'Mach field', fieldSource, 'mach', 'machField'),
-    ViewSpec('pressure', 'Flow', 'Pressure field', fieldSource, 'pressure', 'pressureField'),
-    ViewSpec('temperature', 'Flow', 'Temperature field', fieldSource, 'temperature', 'temperatureField'),
-    ViewSpec('plume', 'Plume', 'Plume', 'chamber, nozzle and marched plume as one field', 'plume', 'plume'),
+    ViewSpec('mach', 'Flow', 'Mach field', fieldSource, 'mach'),
+    ViewSpec('pressure', 'Flow', 'Pressure field', fieldSource, 'pressure'),
+    ViewSpec('temperature', 'Flow', 'Temperature field', fieldSource, 'temperature'),
+    ViewSpec('plume', 'Plume', 'Plume', 'chamber, nozzle and marched plume as one field', 'plume'),
     ViewSpec('plumeSweep', 'Plume', 'Plume sweep', 'the plume marched at each ambient or power level on this run\'s nozzle'),
     ViewSpec('circuit', 'Cooling', 'Coolant circuit', 'drawn from the jacket, extension and film solves'),
     ViewSpec('passes', 'Cooling', 'Coolant per pass', 'drawn from the coupled passes'),
     ViewSpec('circuitIterations', 'Cooling', 'Circuit iterations', 'every pass of the outer iteration, earlier ones fading'),
-    ViewSpec('wallMap', 'Cooling', 'Jacket on the wall', jacketSource, None, 'heatTransfer'),
-    ViewSpec('jacketTemperatures', 'Cooling', 'Temperatures', jacketSource, None, 'heatTransfer'),
-    ViewSpec('coolantFlow', 'Cooling', 'Coolant flow', jacketSource, None, 'heatTransfer'),
-    ViewSpec('coolantProperties', 'Cooling', 'Coolant properties', jacketSource, None, 'heatTransfer'),
-    ViewSpec('heatFlux', 'Cooling', 'Heat flux', jacketSource, None, 'heatTransfer'),
+    ViewSpec('wallMap', 'Cooling', 'Jacket on the wall', jacketSource),
+    ViewSpec('jacketTemperatures', 'Cooling', 'Temperatures', jacketSource),
+    ViewSpec('coolantFlow', 'Cooling', 'Coolant flow', jacketSource),
+    ViewSpec('coolantProperties', 'Cooling', 'Coolant properties', jacketSource),
+    ViewSpec('heatFlux', 'Cooling', 'Heat flux', jacketSource),
     ViewSpec('film', 'Cooling', 'Film cooling', 'drawn from the film solve'),
     ViewSpec('extension', 'Cooling', 'Radiative extension', 'drawn from the extension solve'),
     ViewSpec('channelMesh', 'Cooling', 'Channel mesh', '3D assembly, decimated for the inline view',
-             'channelMesh', 'channelMesh'),
+             'channelMesh'),
     ViewSpec('revolved', '3D', 'Revolved contour', 'drawn from the run', 'revolved'),
-    ViewSpec('volute', '3D', 'Volutes', '3D assembly, decimated for the inline view', 'volute', 'volute'),
+    ViewSpec('volute', '3D', 'Volutes', '3D assembly, decimated for the inline view', 'volute'),
 )
 
 def _attributeSize(nozzle, name: str) -> int:
@@ -84,7 +82,7 @@ def _attributeSize(nozzle, name: str) -> int:
     except Exception:                                      # noqa: BLE001
         return 0
 
-def availableViews(nozzle, outputs: dict) -> set:
+def availableViews(nozzle) -> set:
 
     '''
 
@@ -95,8 +93,6 @@ def availableViews(nozzle, outputs: dict) -> set:
     -----------
     nozzle : Nozzle or None
         The run's nozzle.
-    outputs : dict
-        runner.findOutputs for the run's folder.
 
     Returns:
     --------
