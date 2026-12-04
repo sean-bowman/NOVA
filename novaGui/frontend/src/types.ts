@@ -440,6 +440,59 @@ export interface ViewIndex {
     defaultPass: string | null;   // the pass the jacket reports, which they draw unless another is picked
 }
 
+/** What the Fluids workspace offers (novaGui.fluids catalog). */
+export interface FluidCatalog {
+    backend: 'REFPROP' | 'CoolProp';
+    fluids: { name: string; label: string; common: boolean }[];
+    quantities: { code: string; label: string; input: boolean }[];
+    units: Schema['units'];
+    pairs: string[];              // the input pairs that fix a state, as two codes run together
+    maxAxisCount: number;
+    maxLineCount: number;
+    maxOutputs: number;
+}
+
+/** A fluid's limits, critical point and the ranges its diagrams open on, SI units. */
+export interface FluidInfo {
+    name: string;
+    limits: { minTemperature: number; maxTemperature: number; maxPressure: number };
+    critical: Record<string, number>;
+    ranges: Record<string, [number, number]>;
+}
+
+export interface FluidRequest {
+    fluid: string;
+    inputs: ({ quantity: string; value: number } | { quantity: string; low: number; high: number; count: number; log: boolean })[];
+    outputs: string[];
+    units: Record<string, string>;
+    run: number | null;           // a kept run whose coolant is drawn over a map
+}
+
+export interface FluidFigure {
+    key: string;
+    data: object[];
+    layout: Record<string, unknown>;
+}
+
+export interface FluidResult {
+    kind: 'point' | 'line' | 'map';
+    fluid: string;
+    backend: string;
+    phase: string;                // of a single state
+    figures: FluidFigure[];
+    table: { code: string; label: string; value: number | null; unit: string }[];
+    notes: string[];
+    validation: ValidationBadgeInfo | null;
+}
+
+/** The fluid a run's coolant is and the states it runs between, SI units. */
+export interface RunCoolant {
+    runId: number;
+    fluid: string;
+    passes: string[];
+    ranges: Record<string, [number, number]>;
+}
+
 export interface Settings {
     themeMode: Mode;
     formWidth: number | null;     // [px] the Design form's width beside the result pane

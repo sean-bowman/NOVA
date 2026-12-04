@@ -66,6 +66,15 @@ Routes, all under /api:
 `pass` names the pass of the coolant a jacket view draws (novaGui.views.coolantPassIndex): a
 multi-pass jacket's down or up pass, or the extension circuit's. Without it the view draws the
 pass the jacket reports; the other views ignore it.
+    GET  /fluids                    what the Fluids workspace offers: the property backend, its fluids, the
+                                    quantities with their units (novaGui.fluids)
+    GET  /fluids/{name}             a fluid's limits, critical point and the ranges its diagrams open on
+    POST /fluids/states             solve a fluid's states and draw them, ?mode=&surface=: the request
+                                    novaGui.fluids reads, with 'units' {code: unit}; a 'run' draws that run's
+                                    coolant over a map
+    POST /fluids/csv                the same states as CSV
+    GET  /runs/{runId}/coolant      the fluid a run's coolant is, by the backend's name, its passes, and the
+                                    states they run between
     GET  /analysis                  a run's result table (novaGui.analysis), ?run=&baseline=, each headline
                                     number and section with its validation status (novaGui.validationStatus)
     GET  /validation/{model}        a model's validation status and the passages of its records that
@@ -129,6 +138,7 @@ from starlette.concurrency import run_in_threadpool
 from . import analysis
 from . import assetFolder
 from . import design
+from . import fluidFigures
 from . import outputs
 from . import plumeSweeps
 from . import report
@@ -140,6 +150,7 @@ from . import validationStatus
 from . import viewCatalog
 from . import views
 from . import settings as guiSettings
+from .fluids import FluidViewer
 from .runStore import RunStore
 from .session import RunSession, iterationView
 
@@ -186,9 +197,11 @@ def createApp(session: RunSession | None = None, warm: bool = True) -> FastAPI:
         if warm:
             asyncio.get_running_loop().run_in_executor(None, views.warmUp)
         yield
+        app.state.fluids.shutdown()
 
     app = FastAPI(title = 'NOVA', docs_url = '/api/docs', openapi_url = '/api/openapi.json', lifespan = lifespan)
     app.state.session = session if session is not None else RunSession(store = RunStore())
+    app.state.fluids = FluidViewer()
     # Level 5 compresses a field figure to about a quarter in a few tens of milliseconds; level 9
     # takes several times as long for a few percent more
     app.add_middleware(GZipMiddleware, minimum_size = 1000, compresslevel = 5)
@@ -604,6 +617,77 @@ def createApp(session: RunSession | None = None, warm: bool = True) -> FastAPI:
                 'elapsedSec': record.elapsedSec if finished else None,
                 'config': record.config if finished else None, 'partial': False,
                 'loadError': record.loadError if finished else '', **passes}
+
+    # -- Fluids -- #
+    def _fluidJob(job, *arguments):
+
+        '''A fluid job's answer; 400 with its reason for a state or fluid it refuses, 503 if the worker died.'''
+
+        try:
+            return job(*arguments)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    def _coolantPasses(runId: int) -> list:
+
+        '''A kept run's coolant passes (novaGui.thermalPlots.coolantPasses); 404 when it cooled nothing.'''
+
+        passes = views.coolantPasses(_nozzle(runId))
+        if not passes:
+            raise HTTPException(404, f'run {runId} has no cooling channels')
+        return passes
+
+    def _passesOf(runId: int, fluid: str) -> list:
+
+        '''A run's passes of one fluid, as novaGui.fluids.coolantStates takes them.'''
+
+        return [{'label': entry.label, 'temperature': [float(value) for value in entry.results['temperature']],
+                 'pressure': [float(value) for value in entry.results['pressure']]}
+                for entry in _coolantPasses(runId) if app.state.fluids.match(entry.coolant) == fluid]
+
+    @app.get('/api/fluids')
+    def fluidCatalog() -> dict:
+
+        return _fluidJob(app.state.fluids.catalog)
+
+    @app.get('/api/fluids/{name}')
+    def fluidDescription(name: str) -> dict:
+
+        return _fluidJob(app.state.fluids.fluid, name)
+
+    async def _solvedFluid(request: Request) -> tuple:
+
+        body = await request.json()
+        result = await run_in_threadpool(_fluidJob, app.state.fluids.solve, body, _passesOf)
+        return result, body.get('units') if isinstance(body.get('units'), dict) else {}
+
+    @app.post('/api/fluids/states')
+    async def fluidStates(request: Request, mode: str = 'dark', surface: bool = False) -> dict:
+
+        result, units = await _solvedFluid(request)
+        drawn = await run_in_threadpool(fluidFigures.figures, result, units, _mode(mode), surface)
+        return {'kind': result['kind'], 'fluid': result['fluid'], 'backend': result['backend'], 'phase': result.get('phase', ''),
+                'figures': drawn, 'table': fluidFigures.table(result, units), 'notes': fluidFigures.notes(result),
+                'validation': validationStatus.badge(fluidFigures.validationModels(result))}
+
+    @app.post('/api/fluids/csv')
+    async def fluidCsv(request: Request) -> Response:
+
+        result, units = await _solvedFluid(request)
+        return Response(await run_in_threadpool(fluidFigures.csvText, result, units), media_type = 'text/csv')
+
+    @app.get('/api/runs/{runId}/coolant')
+    def runCoolant(runId: int) -> dict:
+
+        passes = _coolantPasses(runId)
+        named = _fluidJob(app.state.fluids.match, passes[0].coolant)
+        if named is None:
+            raise HTTPException(404, f'the property backend has no fluid named {passes[0].coolant}')
+        chosen = _passesOf(runId, named)
+        return {'runId': runId, 'fluid': named, 'passes': [entry['label'] for entry in chosen],
+                'ranges': _fluidJob(app.state.fluids.coolant, named, chosen)}
 
     # (runId, partial, key, mode, compare, baseline): (figure JSON as bytes, the same gzipped)
     figureCache = collections.OrderedDict()

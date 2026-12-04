@@ -9,7 +9,7 @@ a row that opens its figure, the section outline, a problem written under its fi
 of a run, the export previews, a figure popped out into its own window, compressed figure
 responses, a trade sweep's plot and table, the
 sweep dialog's request, the run queue, the runs a closed window left unrun, the About dialog's build
-line and update check, and a plume sweep over a kept run.
+line and update check, a plume sweep over a kept run, and the Fluids workspace with a run's coolant on it.
 
 The sweep view reads the showcase runs as the points of a sweep the test lays out; the sweep
 dialog's request and the update check are caught before they reach the server, and the queue
@@ -705,3 +705,26 @@ def testAThrottleSweepSolvesPowerLevelsAtOneAmbientAndMarksWhereTheNozzleSeparat
     window.locator('.sweep-confirm').get_by_role('button', name = 'Delete').click()
     window.locator('.plume-sweep-empty').wait_for()
     assert app.state.session.plumeSweeps.sweepsOf(3) == []
+
+def testTheFluidsWorkspaceDrawsARunsCoolant(window):
+
+    page = window
+    page.locator('.workspace-switch button', has_text = 'Fluids').click()
+    # The property backend starts with the workspace, in a process of its own
+    page.wait_for_selector('.fluid-form', timeout = drawMs)
+    assert page.locator('.design-pane[aria-label="Design"]').is_hidden() and page.locator('.run-bar').is_visible()
+
+    page.select_option('[aria-label="Run to draw the coolant of"]', '3')
+    page.wait_for_function("[...document.querySelectorAll('.legendtext')].some((text) => text.textContent.startsWith('Jacket'))",
+                           timeout = drawMs)
+    assert page.locator('select[aria-label="Fluid"] option:checked').inner_text().startswith('Hydrogen')
+
+    # A single state is a table, with the validation of its values beside the fluid's name
+    page.locator('[aria-label="Diagram"] button', has_text = 'State').click()
+    page.wait_for_selector('.fluid-table', timeout = drawMs)
+    assert page.locator('.fluid-table tr', has_text = 'Phase').locator('.result-value').inner_text() == 'supercritical'
+    assert page.locator('[aria-label="Fluid properties"] .validation-badge').is_visible()
+
+    # The nozzle's panes are as they were left
+    page.locator('.workspace-switch button', has_text = 'Nozzle').click()
+    assert page.locator('.run-select').is_visible() and page.locator('.fluid-form').is_hidden()

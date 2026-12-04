@@ -10,8 +10,7 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 
 | Item | What | Lines in `src/NOVA` | Action | Depends on |
 | --- | --- | --- | --- | --- |
-| [T2](#t2-fluid-property-viewer) | `fluidView`, the Streamlit-era property viewer | 541 | Remove | |
-| [T3](#t3-pandas-sympy-and-joblib) | The pandas, sympy and joblib dependencies | about 150 | Remove and replace | T2 |
+| [T3](#t3-pandas-and-sympy) | The pandas and sympy dependencies | about 150 | Remove and replace | |
 | [T4](#t4-figure-display-at-run-time) | Figure display at run time, `NOVA_HEADLESS` | about 75, and 15 files that set the variable | Decide | |
 | [T5](#t5-plume-solvers-off-the-product-path) | Plume solvers off the product path | 1,621 of `plume.py`'s 2,872; 38 in `stationMarch.py` | Remove one; decide the rest | |
 | [T6](#t6-re-exports-in-nozzlepy) | Re-exports in `Nozzle.py` | about 30 | Point importers at the home modules | T5 |
@@ -19,25 +18,20 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 | [T8](#t8-definitions-with-no-caller-anywhere) | Definitions with no caller anywhere | about 300 | Remove | |
 | [T9](#t9-cea-wrapper-compatibility-layer) | The CEA wrapper's compatibility layer | about 45 | Remove | |
 | [T11](#t11-two-matplotlib-renderers) | Two Matplotlib renderers of the same five views | about 150 | Decide | T4 |
-| [T12](#t12-commented-out-code) | Commented-out code and editor scaffolding | 93 | Remove | |
+| [T12](#t12-commented-out-code) | Commented-out code and editor scaffolding | 85 | Remove | |
 | [T13](#t13-repository-leftovers) | `dependencies.txt`; local build output | | Remove | T3 |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
 A new item takes the next number, T15.
 
-### T2. Fluid property viewer
+### T3. pandas and sympy
 
-`fluidProperties.fluidView` (lines 503 to 1043) builds carpet plots, phase diagrams, single-range plots and property CSVs for the `propulsionDesign` Streamlit app, with session ids and a two-user core allocator. Nothing in NOVA calls it; `propulsionDesign` keeps its own copy in its `utils.py`. It is the only user of joblib and one of three users of pandas. What goes: the class, its export from `NOVA/__init__.py`, and the sentence about it in the module docstring. `fluidProps`, `refWrap`, `coolWrap` and `checkREFPROPResult` stay.
-
-### T3. pandas, sympy and joblib
-
-Each dependency hangs on vestigial code once T2 is done:
+Each dependency hangs on vestigial code:
 
 - **pandas.** `regenThermal.regenHeatTransferModel` defines `dumpDebugInfo` (141 lines), which writes every local variable to `timeout_debug_regenHeatTransferModel_<time>.csv` when a station's wall solve raises, to a `timeout_debug_output` folder in the working directory when the run has no data folder, with a Windows-only separator in the path. The error it re-raises already names the station and channel. `chamber.solveConvergingSection` imports `read_csv` and never calls it, and imports `fsolve` and `brentq` a second time.
 - **sympy.** `characteristics.axisymmetricMethodOfCharacteristics` builds a `sympy.Matrix` and calls `rref()` to solve one 2-by-2 linear system for the flow angle and velocity at a point on the axis. Cramer's rule in floats replaces it.
-- **joblib.** `fluidView` alone (T2).
 
-`figures.py` imports `sample_colorscale` from `plotly.express.colors`; `plotly.colors` carries the same function without loading plotly express. After the changes, `pyproject.toml` and `packaging/constraints.txt` drop pandas, sympy and joblib. Installed, sympy is 77 MB (and mpmath 4.9 MB), pandas 71 MB and joblib 2.5 MB; in a local build of the desktop app pandas holds 16 MB of the 238 MB folder, and sympy goes into the archive as bytecode. A release build measures the saving.
+`figures.py` imports `sample_colorscale` from `plotly.express.colors`; `plotly.colors` carries the same function without loading plotly express. After the changes, `pyproject.toml` and `packaging/constraints.txt` drop pandas and sympy. Installed, sympy is 77 MB (and mpmath 4.9 MB) and pandas 71 MB; in a local build of the desktop app pandas holds 16 MB of the 238 MB folder, and sympy goes into the archive as bytecode. A release build measures the saving.
 
 Check: the sympy replacement is the one change on this list that can move a number. `python tests/regressionHarness.py --compare` must stay bit-identical; if the closed form differs in the last bits, the harness reports by how much.
 
@@ -101,7 +95,7 @@ The regression harness walks every public attribute of the nozzle, so `--compare
 
 ### T12. Commented-out code
 
-93 lines of commented-out code: 61 in `Volute.py` (seven debug plot blocks), 15 in `geometryTools.fillet` (its test plot), 8 in `fluidProperties.py` (goes with T2), 4 in `contour.py`, 3 in `chamber.py` (a disabled branch of the chamber diameter) and one each in `channelSizing.py` and `exports.py`. Two `if True:` blocks exist only to fold code in the editor: `channelSizing.py` line 1251 and `regenThermal.py` line 1388; dedent them.
+85 lines of commented-out code: 61 in `Volute.py` (seven debug plot blocks), 15 in `geometryTools.fillet` (its test plot), 4 in `contour.py`, 3 in `chamber.py` (a disabled branch of the chamber diameter) and one each in `channelSizing.py` and `exports.py`. Two `if True:` blocks exist only to fold code in the editor: `channelSizing.py` line 1251 and `regenThermal.py` line 1388; dedent them.
 
 ### T13. Repository leftovers
 
@@ -119,6 +113,7 @@ These are called by tests and nothing in the product. Some are verification orac
 | Item | What went |
 | --- | --- |
 | T1 | The plotly heat transfer dashboard: `figures.regenHeatTransferModelPlots`, `channelSizing.drawSizingFigure`, the per-pass draws of the coolant and extension circuits and their figure names, `Nozzle.regenHeatTransferModelPlots`, and the `heatTransferModelOutput*.html` files, about 1 s and 4.7 MB a pass. With nothing left to draw, `regenThermal.regenHeatTransferModel` always returns its results, and `RegenThermalContext` carries the wall alloy and the data folder alone, so the copies of the context made to switch the figure off go too. The GUI's jacket views draw the same station arrays from `channelThermalResults`, and the model comparison showcase reads them there |
+| T2 | `fluidProperties.fluidView`, the property viewer of a Streamlit app, and joblib, which it alone used. The GUI's Fluids workspace replaces it ([guiRoadmap.md](guiRoadmap.md), G27) |
 | T10 | `novaGui.runner.findOutputs`, `figureFiles` and `htmlFiles`; `viewCatalog.ViewSpec.htmlKey` and the unread `outputs` argument of `viewCatalog.availableViews`; `configSchema.Field.choiceLabels` and `labelToValue`, the Tkinter form's combobox helpers |
 
 ---

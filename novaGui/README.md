@@ -48,7 +48,7 @@ cd novaGui/frontend && npm run dev     # Vite on http://localhost:5173, proxying
 
 ## Architecture
 
-Three processes take part in a run:
+Three processes take part in a run, and the Fluids workspace solves in one of its own (`fluids.FluidWorker`), which starts when the workspace first opens:
 
 | Process | Role |
 | --- | --- |
@@ -68,6 +68,7 @@ Run events (log lines, progress, status, a running run's settled figures, its wa
 | `runStore` | The run folders kept between launches: claiming a run id, saving and reading a run's record, the limits on unnamed runs, collecting runs that never finished, and the sweep files |
 | `sweeps` | Trade sweeps: a sweep checked against the form's fields and laid out as points, a point's config, the sweep's table of points and headline numbers, and its plot |
 | `plumeSweeps`, `plumeQueue` | Plume sweeps over a kept run, over a list of ambients or a list of power levels at one ambient: the request checked, each point's plume and delivered performance solved on the run's nozzle, a throttle sweep's separation limit, the worker process that solves them, the table and the plot; and the queue that keeps a run's plume sweeps in its folder and solves them one at a time |
+| `fluids`, `fluidFigures` | The Fluids workspace: a request checked, the worker process that solves its states with `NOVA.fluidStates`, what was solved kept for drawing again; and the plots, the table and the CSV |
 | `report` | A run's report, alone or against its baseline, and a sweep's, each as one HTML file in the report palette |
 | `configSchema` | The Design form: sections, fields, selectors, folds, defaults, examples, dependency predicates |
 | `schemaJson` | The schema as JSON for the browser, and the predicates evaluated on a posted config |

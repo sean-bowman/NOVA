@@ -227,6 +227,14 @@ A throttle sweep holds the ambient and varies the engine, to find how far it thr
 
 ![A throttle sweep over the shipped nozzle](docs/images/novaGui/plumeThrottle.png)
 
+### Fluids
+
+**Fluids** in the header opens a workspace for the properties of a pure fluid, from REFPROP where it is installed and CoolProp where it is not; a nozzle run goes on while it is open. A state takes two inputs, each a value or a range: two values give a table of every property, one range a plot of each property chosen, and two a contour map of each, or a surface in 3D. **P-h**, **T-s**, **P-T**, **Isobar** and **State** set the form up for the usual diagrams, with ranges from the fluid. The saturation line, the critical point and the pseudo-critical line are drawn over a map, and **Save CSV** writes the states drawn.
+
+**Coolant path** draws a finished run's coolant over the diagram of its own fluid, one line a pass, which shows how near the critical point a jacket runs and where its coolant crosses from liquid-like to gas-like.
+
+![The shipped nozzle's hydrogen on a pressure-enthalpy diagram](docs/images/novaGui/fluids.png)
+
 ### Export
 
 A run writes its outputs into its own folder in the run store, not to the output folder. **Export** in the result pane's header opens a dialog that lists the shown run's outputs by category, each with a check: figures, interactive HTML, contour coordinates, STL geometry, the channel size profile, the pickled `Nozzle` and the run configuration. The figures carry thumbnails, and the eye on a row previews the file beside the list: an image as itself, an STL surface in the 3D viewer, a text or JSON file as its first lines. **Export** copies the checked files to `<output folder>/<output name>Outputs/`.
@@ -631,6 +639,7 @@ Program option flags (`plotsEnabled`, `export`, `makeCoolingChannels`, `makeInle
 | `plume.py`                                                | Plume correlations, the TN D-2327 free-jet lattice, and the characteristics march past the lip                                                                                                                                                                 |
 | `ceaInterface.py`                                         | Thermochemistry through rocketcea                                                                                                                                                                                                                              |
 | `fluidProperties.py`                                      | One equation-of-state accessor over two backends: REFPROP when installed, CoolProp as the automatic fallback                                                                                                                                                    |
+| `fluidStates.py`                                          | A pure fluid's properties over a line or a grid of states, with its saturation and pseudo-critical lines, for the GUI's Fluids workspace                                                                                                                        |
 | `figures.py`                                              | One figure description per view and the styled renderer for each backend: the interactive plotly HTML, the Matplotlib PNGs a run writes and the feature showcase draws for documentation, and the 3D assembly views that have no static twin                  |
 | `regenThermal.py`                                          | The regenerative jacket thermal model: Bartz on the gas side, Gnielinski on the hydraulic diameter on the coolant side, the wall as the sector each channel owns and the rib as a fin |
 | `ablative.py`                                             | The charring ablator response: CMA in-depth conduction with a receding surface, Arrhenius pyrolysis, surface thermochemistry, and the station march that applies them along a contour                                                                          |

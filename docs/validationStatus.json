@@ -233,6 +233,25 @@
             "sources": [
                 {"path": "validation/openFoam/plume.md", "quote": "each is a fit to measurements or simulations, which NOVA applies outside the conditions they were fitted to"}
             ]
+        },
+        "fluidStates": {
+            "name": "Fluid states (REFPROP, CoolProp)",
+            "status": "validated",
+            "reference": "NIST Chemistry WebBook (SRD 69); IAPWS R7-97(2012) for the saturation line; Pioro and Mokry (2011) for the pseudo-critical line",
+            "result": "Density, specific heats, speed of sound, enthalpy and entropy within 0.001 percent of the WebBook at 28 states of seven fluids; water's saturation pressure within 0.012 percent and its pseudo-critical temperature within 0.04 K.",
+            "sources": [
+                {"path": "src/NOVA/fluidStates.py", "quote": "fluids, on REFPROP and on CoolProp."}
+            ]
+        },
+        "fluidTransport": {
+            "name": "Viscosity and conductivity (CoolProp)",
+            "status": "compared",
+            "reference": "NIST Chemistry WebBook (SRD 69)",
+            "result": "CoolProp's transport correlations lie up to 2.2 percent from the WebBook in viscosity and 0.6 percent in conductivity, against a criterion of 0.5 percent. REFPROP's lie on it.",
+            "gap": "REFPROP, where it is installed, carries the WebBook's own correlations.",
+            "sources": [
+                {"path": "src/NOVA/fluidStates.py", "quote": "correlations put viscosity up to 2.2 percent and conductivity up to 0.6 percent from them."}
+            ]
         }
     }
 }

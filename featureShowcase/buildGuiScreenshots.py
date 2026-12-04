@@ -8,7 +8,7 @@ The GUI's server starts in this process on a free port, and Playwright's Chromiu
 front end at the desktop window's size. The script presses Generate on the form the window opens
 with, which is the shipped nozzle, photographs the stage stepper and the stage list while the
 coolant circuit iterates, with the run's contour already in the result pane, and once the run ends
-steps the result pane through its views, solves the run's plume over the plume sweep dialog's first
+steps the result pane through its views, draws the run's coolant in the Fluids workspace, solves the run's plume over the plume sweep dialog's first
 range of ambients and then over its first range of power levels, and photographs the results table,
 the validation of its peak hot wall and the export dialog with a preview.
 It then makes that run the baseline, raises the chamber pressure and runs again, for the pictures
@@ -205,6 +205,21 @@ def finished(page: Page) -> None:
     for close in page.locator('.toast-close').all():
         close.click()
 
+def photographFluids(page: Page, runId: int) -> None:
+
+    '''The Fluids workspace with a kept run's coolant on the pressure-enthalpy diagram of its fluid.'''
+
+    page.locator('.workspace-switch button', has_text = 'Fluids').click()
+    page.wait_for_selector('.fluid-form', timeout = figureTimeoutMs)
+    page.select_option('[aria-label="Run to draw the coolant of"]', str(runId))
+    page.wait_for_function("[...document.querySelectorAll('.legendtext')].some((text) => text.textContent.startsWith('Jacket'))",
+                           timeout = figureTimeoutMs)
+    page.wait_for_selector('.fluid-solving', state = 'detached', timeout = figureTimeoutMs)
+    page.wait_for_timeout(1500)
+    capture(page, 'fluids')
+    page.locator('.workspace-switch button', has_text = 'Nozzle').click()
+    page.wait_for_timeout(500)
+
 def photograph(page: Page, base: str, storeFolder: str) -> None:
 
     '''Drive the window through the run and every picture. `storeFolder` is the temporary run store.'''
@@ -250,6 +265,9 @@ def photograph(page: Page, base: str, storeFolder: str) -> None:
     for key, name, settleMs in viewShots:
         showView(page, key, settleMs)
         capture(page, name)
+
+    # -- The run's coolant on a diagram of its fluid -- #
+    photographFluids(page, 1)
 
     # -- The run's plume over the dialog's first range of ambients, solved on its nozzle -- #
     page.select_option('.figure-toolbar > .view-select', 'plumeSweep')

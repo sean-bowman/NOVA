@@ -95,7 +95,7 @@ from .ceaInterface import CEA, getAvailableFuels, getAvailableOxidizers
 
 from .units import (Quantity, convert, convertAltitudeToPressure, convertPressureToAltitude,
                     fromSI, toSI, ureg)
-from .fluidProperties import fluidProps, fluidView
+from .fluidProperties import fluidProps
 
 # -- Geometry -- #
 
@@ -165,7 +165,7 @@ __all__ = [
     # Thermochemistry
     'CEA', 'getAvailableFuels', 'getAvailableOxidizers',
     # Fluid properties, atmosphere and the unit registry
-    'convertAltitudeToPressure', 'convertPressureToAltitude', 'fluidProps', 'fluidView',
+    'convertAltitudeToPressure', 'convertPressureToAltitude', 'fluidProps',
     'isentropicValues', 'Quantity', 'ureg', 'convert', 'toSI', 'fromSI',
     # Geometry
     'Volute',
