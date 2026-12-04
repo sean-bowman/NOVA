@@ -173,6 +173,22 @@ def _plumeSweep(client: Client, runId: int) -> tuple:
         time.sleep(1.0)
     return [], f'not solved in {plumeTimeoutSec:.0f} s'
 
+def _fluidState(client: Client) -> tuple:
+
+    '''
+
+    Nitrogen at 300 K and 10 MPa from the Fluids workspace, solved in its own worker process: the density
+    [kg/m^3], which the NIST WebBook gives as 111.7254, and the backend it came from.
+
+    '''
+
+    offered = client.json('/fluids')
+    fluid = next(entry['name'] for entry in offered['fluids'] if entry['label'].lower() == 'nitrogen')
+    state = client.json('/fluids/states', {'fluid': fluid, 'inputs': [{'quantity': 'T', 'value': 300.0}, {'quantity': 'P', 'value': 1.0e7}]})
+    density = next(row['value'] for row in state['table'] if row['code'] == 'D')
+
+    return density, offered['backend']
+
 def main(argv: list) -> int:
 
     exe = os.path.abspath(argv[0] if argv else os.path.join(root, 'dist', 'NOVA', 'NOVA.exe'))
@@ -198,6 +214,9 @@ def main(argv: list) -> int:
 
         schema = client.json('/schema')
         _check(bool(schema), 'the Design form schema loads')
+
+        density, backend = _fluidState(client)
+        _check(abs(density - 111.7254) < 0.002, f'the Fluids workspace solves a state in a worker of its own ({backend}: {density} kg/m^3)')
 
         summary = validationStatus.load()
         models = list(summary['models'])

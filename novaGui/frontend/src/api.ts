@@ -7,9 +7,9 @@
    ======================================== */
 
 import type {
-    Config, ExportIndex, ExportResult, ExportTarget, ExtensionEntry, FormState, Health, MeshPreview, Mode, PlumeSweep,
-    PlumeSweepList, PlumeSweepRequest, ResultTable, RunEntry, RunEvent, RunList, Schema, Settings, Submitted, Sweep, SweepList,
-    SweepRequest, UpdateCheck, ValidationDetail, ViewIndex, WallSample,
+    Config, ExportIndex, ExportResult, ExportTarget, ExtensionEntry, FluidCatalog, FluidInfo, FluidRequest, FluidResult, FormState,
+    Health, MeshPreview, Mode, PlumeSweep, PlumeSweepList, PlumeSweepRequest, ResultTable, RunCoolant, RunEntry, RunEvent, RunList,
+    Schema, Settings, Submitted, Sweep, SweepList, SweepRequest, UpdateCheck, ValidationDetail, ViewIndex, WallSample,
 } from './types';
 
 export class ApiError extends Error {
@@ -21,7 +21,8 @@ export class ApiError extends Error {
     }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** A route's answer, or its own reason as an error. */
+async function answered(path: string, init?: RequestInit): Promise<Response> {
     const response = await fetch(path, init);
     if (!response.ok) {
         let message = `${response.status} ${response.statusText}`;
@@ -35,7 +36,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         }
         throw new ApiError(response.status, message);
     }
-    return response.json() as Promise<T>;
+    return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    return (await answered(path, init)).json() as Promise<T>;
 }
 
 function jsonBody(method: string, body: unknown): RequestInit {
@@ -94,6 +99,12 @@ export const api = {
                         pass?: string | null) =>
         request<{ data: object[]; layout: Record<string, unknown> }>(
             `/api/views/${key}/interactive${query({ mode, run, compare, rev: revision, pass })}`),
+    fluids: () => request<FluidCatalog>('/api/fluids'),
+    fluid: (name: string) => request<FluidInfo>(`/api/fluids/${encodeURIComponent(name)}`),
+    fluidStates: (states: FluidRequest, mode: Mode, surface: boolean) =>
+        request<FluidResult>(`/api/fluids/states${query({ mode, surface: String(surface) })}`, jsonBody('POST', states)),
+    fluidCsv: async (states: FluidRequest) => (await answered('/api/fluids/csv', jsonBody('POST', states))).blob(),
+    runCoolant: (runId: number) => request<RunCoolant>(`/api/runs/${runId}/coolant`),
     analysis: (run: number | null, baseline: number | null) => request<ResultTable>(`/api/analysis${query({ run, baseline })}`),
     validationModel: (model: string) => request<ValidationDetail>(`/api/validation/${encodeURIComponent(model)}`),
     exportIndex: (run: number | null) => request<ExportIndex>(`/api/export${query({ run })}`),

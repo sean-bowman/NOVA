@@ -27,6 +27,9 @@ import { CloseIcon, MoonIcon, SunIcon } from './components/Icons';
 import { UpdateCheck } from './components/UpdateCheck';
 import { DesignForm } from './design/DesignForm';
 import { ExportPanel } from './export/ExportPanel';
+import { FluidForm } from './fluids/FluidForm';
+import { FluidPane } from './fluids/FluidPane';
+import { useFluids } from './fluids/useFluids';
 import { ResultPane } from './result/ResultPane';
 import { LogDrawer, RunBar } from './run/RunBar';
 import { useRunEvents } from './run/useRunEvents';
@@ -65,6 +68,7 @@ export function App() {
     const [aboutOpen, setAboutOpen] = useState(false);
     const [build, setBuild] = useState<Health | null>(null);
     const [sweepOpen, setSweepOpen] = useState(false);
+    const [fluidsShown, setFluidsShown] = useState(false);
     const [focusSweep, setFocusSweep] = useState<{ sweepId: number; at: number } | null>(null);
     const [confirmProblems, setConfirmProblems] = useState<string[] | null>(null);
     const [toasts, setToasts] = useState<Toast[]>([]);
@@ -141,6 +145,10 @@ export function App() {
             notify('error', 'Run failed', `${result.error}\nThe run log carries the full traceback.`);
         }
     }, [notify]);
+
+    const reportFailure = useCallback((title: string, message: string) => notify('error', title, message), [notify]);
+    const fluids = useFluids(fluidsShown, mode, reportFailure);
+    const fluidsOpened = fluidsShown || fluids.catalog !== null;
 
     const run = useRunEvents(onResult);
     const runs = useRuns(run, 'latest', (title, message) => notify('error', title, message));
@@ -394,6 +402,12 @@ export function App() {
                 <img className="brand-mark" src={`/api/brand/${mode === 'light' ? 'bannerLight' : 'bannerDark'}`} alt="" />
                 <span className="wordmark">NOVA</span>
                 <span className="subtitle">Nozzle Optimization for Variable Applications</span>
+                <div className="segmented workspace-switch" role="group" aria-label="Workspace">
+                    <button type="button" aria-pressed={!fluidsShown} className={fluidsShown ? '' : 'is-selected'}
+                            onClick={() => setFluidsShown(false)}>Nozzle</button>
+                    <button type="button" aria-pressed={fluidsShown} className={fluidsShown ? 'is-selected' : ''}
+                            onClick={() => setFluidsShown(true)}>Fluids</button>
+                </div>
                 <span className="toolbar-spacer" />
                 <button type="button" className="button button-header" onClick={openFile} title="Load a JSON config  Ctrl+O">
                     Load config
@@ -414,7 +428,7 @@ export function App() {
             </header>
 
             <main ref={workspace} className="workspace" style={{ '--form-width': `${formWidth}px` } as CSSProperties}>
-                <section className="design-pane" aria-label="Design">
+                <section className="design-pane" aria-label="Design" hidden={fluidsShown}>
                     {loadError && <div className="empty">The NOVA server did not answer: {loadError}</div>}
                     {!schema && !loadError && <div className="empty"><span className="spinner" /> Loading</div>}
                     {schema && (
@@ -423,13 +437,26 @@ export function App() {
                                     onLoadExample={loadExample} onSave={saveConfig} />
                     )}
                 </section>
+                {fluidsOpened && (
+                    <section className="design-pane" aria-label="Fluid form" hidden={!fluidsShown}>
+                        <FluidForm fluids={fluids} runs={runs.list?.runs ?? []} />
+                    </section>
+                )}
                 <div className="splitter" role="separator" aria-orientation="vertical" aria-label="Form width"
                      aria-valuenow={formWidth} aria-valuemin={minFormWidth} tabIndex={0}
                      title="Drag to resize the form; double-click for the default width"
                      onPointerDown={onSplitterDown} onPointerMove={onSplitterMove} onPointerUp={onSplitterUp}
                      onPointerCancel={onSplitterUp} onKeyDown={onSplitterKey} onDoubleClick={resetWidth} />
-                <ResultPane runs={runs} mode={mode} run={run} schema={schema} config={config} sweeps={sweeps} focusSweep={focusSweep}
-                            onExport={() => setExportOpen(true)} onEditFrom={editFrom} onNotify={notify} />
+                {/* Once opened, each pane stays mounted and keeps what it shows while the other is up */}
+                <div className="pane-slot" hidden={fluidsShown}>
+                    <ResultPane runs={runs} mode={mode} run={run} schema={schema} config={config} sweeps={sweeps} focusSweep={focusSweep}
+                                onExport={() => setExportOpen(true)} onEditFrom={editFrom} onNotify={notify} />
+                </div>
+                {fluidsOpened && (
+                    <div className="pane-slot" hidden={!fluidsShown}>
+                        <FluidPane fluids={fluids} />
+                    </div>
+                )}
             </main>
 
             {logOpen && <LogDrawer lines={run.log} />}

@@ -173,7 +173,8 @@ h2 {
         display: none;
     }
 
-    .result-pane {
+    .result-pane,
+    .fluid-pane {
         margin: 0 10px 10px;
     }
 }
@@ -943,7 +944,8 @@ select.input option {
 }
 
 /* -- Result pane -- */
-.result-pane {
+.result-pane,
+.fluid-pane {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -2858,4 +2860,90 @@ select.input option {
     margin: 0;
     padding-left: 66px;
     font-size: 12px;
+}
+
+/* -- The workspace switch, and the Fluids workspace -- */
+.workspace-switch {
+    margin-left: 14px;
+}
+
+/* Holds a pane without taking a place of its own in the workspace's grid */
+.pane-slot {
+    display: contents;
+}
+
+.fluid-backend {
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.fluid-card {
+    padding: 12px 14px;
+}
+
+.fluid-card .eyebrow {
+    margin: 0;
+    padding: 0 0 8px;
+}
+
+.fluid-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 96px;
+    gap: 10px;
+    align-items: center;
+}
+
+.fluid-range {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    gap: 10px;
+    align-items: end;
+    padding-top: 10px;
+}
+
+.fluid-range label:not(.check) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.fluid-range .check {
+    min-height: 30px;
+}
+
+.fluid-problem {
+    margin: 0 4px;
+    font-size: 12.5px;
+}
+
+.fluid-outputs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.fluid-output {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 116px;
+    gap: 10px;
+    align-items: center;
+    min-height: 30px;
+}
+
+.fluid-hint {
+    margin: 8px 0 0;
+    font-size: 12px;
+}
+
+.fluid-solving {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+}
+
+.fluid-table {
+    max-width: 640px;
 }

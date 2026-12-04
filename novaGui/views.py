@@ -201,6 +201,12 @@ def coolantPassIndex(nozzle) -> dict:
     return {'passes': [{'key': entry.key, 'label': entry.label} for entry in passes],
             'defaultPass': chosen.key if chosen is not None else None}
 
+def coolantPasses(nozzle) -> list:
+
+    '''Every pass of a run's coolant (novaGui.thermalPlots.coolantPasses), or an empty list.'''
+
+    return _module('thermalPlots').coolantPasses(nozzle) if nozzle is not None else []
+
 def _overlay(figure, other, runLabel: str, otherLabel: str) -> None:
 
     '''
