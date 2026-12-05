@@ -13,7 +13,7 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 | [T4](#t4-figure-display-at-run-time) | Figure display at run time, `NOVA_HEADLESS` | about 75, and 15 files that set the variable | Decide | |
 | [T5](#t5-plume-solvers-off-the-product-path) | Plume solvers off the product path | 1,621 of `plume.py`'s 2,872; 38 in `stationMarch.py` | Remove one; decide the rest | |
 | [T6](#t6-re-exports-in-nozzlepy) | Re-exports in `Nozzle.py` | about 30 | Point importers at the home modules | T5 |
-| [T7](#t7-configuration-fields-no-solver-reads) | Configuration fields no solver reads | about 10, and 45 JSON files | Remove four; decide one | |
+| [T7](#t7-configuration-fields-no-solver-reads) | Configuration fields no solver reads | about 10, and 45 JSON files | Remove four | |
 | [T11](#t11-two-matplotlib-renderers) | Two Matplotlib renderers of the same five views | about 150 | Decide | T4 |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
@@ -44,8 +44,7 @@ In `stationMarch.py`, `conicalStation` (29 lines) is reached only from `experime
 
 ### T7. Configuration fields no solver reads
 
-- `maxWallTempUpperBound`, `maxWallTempLowerBound`, `nChannelUpperBound`, `nChannelLowerBound`: bounds for searches that do not exist. `config.py` copies them onto the nozzle, the GUI carries four advanced rows for them, and the README and the GUI's help both say no solver reads them. They go from `config.py`, `novaGui/configSchema.py`, the README's table, the shipped `NOVANozzle.json`, the five examples and about 40 showcase and validation configurations. `config.py` does not check for keys it does not read, so an old configuration that still carries them loads.
-- `fuelInitialTemperature`: read onto the nozzle and never used. Both CEA calls in `config.py` have `fuelTemperature = nozzle.fuelInitialTemperature` commented out, while the oxidizer's inlet temperature does reach CEA. The GUI labels it "Fuel inlet temperature", with the help "Fuel temperature at the injector" and a default of 20.27 K, so a user who changes it changes nothing. The decision is to wire it into the fuel card as the oxidizer's is, or remove it.
+`maxWallTempUpperBound`, `maxWallTempLowerBound`, `nChannelUpperBound` and `nChannelLowerBound` are bounds for searches that do not exist. `config.py` copies them onto the nozzle, the GUI carries four advanced rows for them, and the README and the GUI's help both say no solver reads them. They go from `config.py`, `novaGui/configSchema.py`, the README's table, the shipped `NOVANozzle.json`, the five examples and about 40 showcase and validation configurations. `config.py` does not check for keys it does not read, so an old configuration that still carries them loads.
 
 The regression harness walks every public attribute of the nozzle, so `--compare` reports these attributes missing; once that is the only difference, record the baselines again.
 

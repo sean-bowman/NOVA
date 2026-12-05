@@ -293,7 +293,7 @@ Grouped by section, matching the order in the config file.
 | `Fuel`, `Oxidizer`                                     | --   | Propellant names; see the[CEA interface docs](docs/ceaInterface.md#propellant-names)                                                |
 | `OFRatio`                                                | --   | Mixture ratio, or`"maxisp"` to optimize                                                                                          |
 | `chamberPressure`                                        | Pa   |                                                                                                                                    |
-| `fuelInitialTemperature`, `oxidizerInitialTemperature` | K    |                                                                                                                                    |
+| `fuelInitialTemperature`, `oxidizerInitialTemperature` | K    | Propellant temperatures at the injector; see [inlet temperatures](docs/ceaInterface.md#inlet-temperatures)                         |
 | `thrust`                                                 | N    | Mutually exclusive with`engineMassFlow`                                                                                          |
 | `engineMassFlow`                                         | kg/s | Mutually exclusive with`thrust`                                                                                                  |
 | `expansionRatio`                                         | --   | Mutually exclusive with`targetExitPressure`                                                                                      |

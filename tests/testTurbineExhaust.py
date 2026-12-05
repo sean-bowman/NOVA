@@ -32,7 +32,7 @@ class TestTheTurbineIdentities:
 
     def testAPerfectTurbineIsCeasFrozenExpansion(self, ideal):
 
-        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None)
+        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None, None)
 
         assert ideal.temperature == cea['exitTemperature']
         assert ideal.specificHeat == cea['exitHeatCapacity']
@@ -64,7 +64,7 @@ class TestTheTurbineIdentities:
 
         # The efficiency that puts the exhaust exactly at the throat enthalpy, approached from
         # either side: both interpolations land on CEA's throat state
-        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None)
+        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None, None)
         atThroat = ((cea['combustionChamberEnthalpy'] - cea['throatEnthalpy'])
                     / (cea['combustionChamberEnthalpy'] - cea['exitEnthalpy']))
         below = turbineExhaustState(efficiency = atThroat * (1.0 - 1e-7), **HYDROGEN)
@@ -79,7 +79,7 @@ class TestTheTurbineIdentities:
 
         # Two percent more work than the throat leaves the exhaust on the supersonic expansion,
         # and the temperature it is found at is the throat's less the enthalpy over cp
-        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None)
+        cea = _frozenCase('LH2', 'LOX', 0.9, 10.0e6, 16.0, None, None)
         atThroat = ((cea['combustionChamberEnthalpy'] - cea['throatEnthalpy'])
                     / (cea['combustionChamberEnthalpy'] - cea['exitEnthalpy']))
         past = turbineExhaustState(efficiency = 1.02 * atThroat, **HYDROGEN)
@@ -106,6 +106,17 @@ class TestTheFilmState:
         half = real.filmState(30.0e3, 0.01, 0.5, massFlow = 5.0)
 
         assert half.velocity == pytest.approx(0.5 * whole.velocity, rel = 1e-14)
+
+    def testTheInletTemperaturesReachTheGasGenerator(self, real):
+
+        # Within half a kelvin of the cards' temperatures the cards stand; warmer hydrogen carries
+        # more enthalpy into the gas generator and its gas runs hotter
+        atCards = turbineExhaustState(efficiency = 0.6, fuelInitialTemperature = 20.27,
+                                      oxidizerInitialTemperature = 90.17, **HYDROGEN)
+        warmFuel = turbineExhaustState(efficiency = 0.6, fuelInitialTemperature = 40.0, **HYDROGEN)
+
+        assert atCards.temperature == real.temperature
+        assert warmFuel.gasGeneratorTemperature > real.gasGeneratorTemperature
 
 class TestTheCondensedPhase:
 

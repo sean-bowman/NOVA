@@ -80,6 +80,7 @@ class RegenStationState:
 
     # -- The contour and the propellants the stations are sampled from -- #
     Fuel:                                        Any = None
+    fuelInitialTemperature:                      Any = None
     chamberGamma:                                Any = None
     engineMassFlow:                              Any = None
     filmCooling:                                 Any = None
@@ -400,12 +401,14 @@ def stationGasProperties(state, areaRatios, section: str) -> tuple:
 
         if section == 'converging':
             ceaOutput = CEA(fuelName = state.Fuel, oxidizerName = state.Oxidizer,
+                            fuelInitialTemperature = state.fuelInitialTemperature,
                             oxidizerInitialTemperature = state.oxidizerInitialTemperature,
                             chamberPressure = state.chamberPressure, contractionRatio = ratio,
                             pressureUnits = 'Pa', OFRatio = state.OFRatio)
             group = 'combustionChamber'
         else:
             ceaOutput = CEA(fuelName = state.Fuel, oxidizerName = state.Oxidizer,
+                            fuelInitialTemperature = state.fuelInitialTemperature,
                             oxidizerInitialTemperature = state.oxidizerInitialTemperature,
                             chamberPressure = state.chamberPressure, expansionRatio = ratio,
                             pressureUnits = 'Pa', OFRatio = state.OFRatio)

@@ -431,12 +431,12 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
 
     # Run CEA after all values have been read in
     if not np.isnan(nozzle.targetExitPressure):
-        ceaOutput = CEA(fuelName = nozzle.Fuel, # fuelTemperature = nozzle.fuelInitialTemperature,
+        ceaOutput = CEA(fuelName = nozzle.Fuel, fuelInitialTemperature = nozzle.fuelInitialTemperature,
                     oxidizerName = nozzle.Oxidizer, oxidizerInitialTemperature = nozzle.oxidizerInitialTemperature,
                     chamberPressure = nozzle.chamberPressure, nozzleExitPressure = nozzle.targetExitPressure,
                     pressureUnits = 'Pa', OFRatio = nozzle.OFRatio)
     elif not np.isnan(nozzle.expansionRatio):
-        ceaOutput = CEA(fuelName = nozzle.Fuel, # fuelTemperature = nozzle.fuelInitialTemperature,
+        ceaOutput = CEA(fuelName = nozzle.Fuel, fuelInitialTemperature = nozzle.fuelInitialTemperature,
                     oxidizerName = nozzle.Oxidizer, oxidizerInitialTemperature = nozzle.oxidizerInitialTemperature,
                     chamberPressure = nozzle.chamberPressure, expansionRatio = nozzle.expansionRatio,
                     pressureUnits = 'Pa', OFRatio = nozzle.OFRatio)

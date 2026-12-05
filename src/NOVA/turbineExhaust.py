@@ -292,7 +292,7 @@ def condensedSpecies(massFractions: dict, station: str = 'chamber', floor: float
     return found
 
 def _frozenCase(fuel: str, oxidizer: str, mixtureRatio: float, pressure: float,
-                pressureRatio: float, oxidizerInitialTemperature) -> dict:
+                pressureRatio: float, fuelInitialTemperature, oxidizerInitialTemperature) -> dict:
 
     '''One frozen CEA expansion to a pressure ratio, with every result group read.'''
 
@@ -302,6 +302,7 @@ def _frozenCase(fuel: str, oxidizer: str, mixtureRatio: float, pressure: float,
         warnings.simplefilter('ignore')
         case = CEA(fuel, oxidizer, chamberPressure = pressure, OFRatio = mixtureRatio,
                    pressureRatio = pressureRatio, frozen = True,
+                   fuelInitialTemperature = fuelInitialTemperature,
                    oxidizerInitialTemperature = oxidizerInitialTemperature)
         results = {key: case.ceaResults[key] for key in (
             'combustionChamberTemperature', 'combustionChamberEnthalpy',
@@ -348,6 +349,7 @@ def _frozenCase(fuel: str, oxidizer: str, mixtureRatio: float, pressure: float,
 def turbineExhaustState(fuel: str, oxidizer: str, mixtureRatio: float,
                         gasGeneratorPressure: float, pressureRatio: float,
                         efficiency: float, massFlow: float,
+                        fuelInitialTemperature: float = None,
                         oxidizerInitialTemperature: float = None) -> TurbineExhaustState:
 
     '''
@@ -368,8 +370,9 @@ def turbineExhaustState(fuel: str, oxidizer: str, mixtureRatio: float,
         Turbine efficiency, actual over isentropic enthalpy drop, in (0, 1] [-].
     massFlow : float
         Exhaust flow [kg/s].
-    oxidizerInitialTemperature : float | None
-        Oxidizer temperature at the gas generator injector [K]; CEA's default card when unset.
+    fuelInitialTemperature, oxidizerInitialTemperature : float | None
+        Propellant temperatures at the gas generator injector [K]; CEA's card temperatures when
+        unset.
 
     Returns:
     --------
@@ -399,7 +402,7 @@ def turbineExhaustState(fuel: str, oxidizer: str, mixtureRatio: float,
                               'turbineEfficiency': '(0, 1]'}.get(name, 'above 0'))
 
     ideal = _frozenCase(fuel, oxidizer, mixtureRatio, gasGeneratorPressure, pressureRatio,
-                        oxidizerInitialTemperature)
+                        fuelInitialTemperature, oxidizerInitialTemperature)
     sonicRatio = gasGeneratorPressure / float(ideal['throatPressure'])
     if pressureRatio < sonicRatio:
         raise InvalidInputError(
@@ -440,13 +443,14 @@ def turbineExhaustState(fuel: str, oxidizer: str, mixtureRatio: float,
         # from the throat; below it, the root find runs on the frozen expansion.
         firstRatio = sonicRatio * (1.0 + 1.0e-6)
         first = _frozenCase(fuel, oxidizer, mixtureRatio, gasGeneratorPressure, firstRatio,
-                            oxidizerInitialTemperature)
+                            fuelInitialTemperature, oxidizerInitialTemperature)
         if float(first['exitEnthalpy']) < exhaustEnthalpy:
             exhaust = interpolated(throatPoint, (float(first['exitEnthalpy']), first, 'exit'))
             source = 'chamberThroatInterpolation'
         else:
             def residual(ratio: float) -> float:
                 return float(_frozenCase(fuel, oxidizer, mixtureRatio, gasGeneratorPressure, ratio,
+                                         fuelInitialTemperature,
                                          oxidizerInitialTemperature)['exitEnthalpy']) - exhaustEnthalpy
             try:
                 matched = brentq(residual, firstRatio, pressureRatio, xtol = 1.0e-10, rtol = 1.0e-12)
@@ -458,7 +462,7 @@ def turbineExhaustState(fuel: str, oxidizer: str, mixtureRatio: float,
                     context = createErrorContext(efficiency = efficiency,
                                                  pressureRatio = pressureRatio)) from error
             state = _frozenCase(fuel, oxidizer, mixtureRatio, gasGeneratorPressure, matched,
-                                oxidizerInitialTemperature)
+                                fuelInitialTemperature, oxidizerInitialTemperature)
             exhaust = {name: float(state['exit' + name]) for name in properties}
             source = 'frozenExpansion'
 

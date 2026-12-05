@@ -10,7 +10,7 @@
   "Fuel": "RP-1",
   "Oxidizer": "LOX",
   "OFRatio": 2.27,
-  "fuelInitialTemperature": 20.27,
+  "fuelInitialTemperature": 298.15,
   "oxidizerInitialTemperature": 90.17,
   "chamberPressure": 7000000.0,
   "engineMassFlow": null,
