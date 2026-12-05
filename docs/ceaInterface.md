@@ -3,8 +3,8 @@
 
 # CEA Interface
 
-`ceaInterface.py` supplies NOVA's combustion thermochemistry. It is a drop-in
-replacement for the legacy f2py `CEAWrapper`, backed by the pip-installable
+`ceaInterface.py` supplies NOVA's combustion thermochemistry. It replaces the
+legacy f2py `CEAWrapper` and is backed by the pip-installable
 [`rocketcea`](https://rocketcea.readthedocs.io/) package.
 
 ## Contents
@@ -84,24 +84,23 @@ the returned numbers must be real rather than NaN.
 ## Result keys and units
 
 Everything is SI. The key names and the `nozzlePerformance` sub-dictionary are
-unchanged from the legacy wrapper, including the misspelled `'injectonGamma'`,
-which is preserved deliberately for compatibility.
+the legacy wrapper's.
 
 | Quantity | Unit | Stations |
 |---|---|---|
-| Temperature | K | injection, combustionChamber, throat, exit |
+| Temperature | K | combustionChamber, throat, exit |
 | Pressure | Pa | injection, combustionChamber, throat, exit |
-| MolecularWeight | g/mol | injector, combustionChamber, throat, exit |
+| MolecularWeight | g/mol | combustionChamber, throat, exit |
 | GasConstant | J/kg-K | combustionChamber, throat, exit |
-| Gamma | -- | injecton *(sic)*, combustionChamber, throat, exit |
-| HeatCapacity | J/kg-K | injection, combustionChamber, throat, exit |
+| Gamma | -- | combustionChamber, throat, exit |
+| HeatCapacity | J/kg-K | combustionChamber, throat, exit |
 | ThermalConductivity | W/m-K | combustionChamber, throat, exit |
 | Viscosity | Pa-s | combustionChamber, throat, exit |
 | PrandtlNumber | -- | combustionChamber, throat, exit |
-| Enthalpy | J/kg | injection, combustionChamber, throat, exit |
-| Entropy | J/kg-K | injector, combustionChamber, throat, exit |
+| Enthalpy | J/kg | combustionChamber, throat, exit |
+| Entropy | J/kg-K | combustionChamber, throat, exit |
 | Density | kg/m3 | combustionChamber, throat, exit |
-| SonicVelocity | m/s | injector, combustionChamber, throat, exit |
+| SonicVelocity | m/s | combustionChamber, throat, exit |
 
 Scalars: `characteristicVelocity` (m/s), `exitVelocity` (m/s), `exitMach`,
 `throatMach` (always 1.0 by construction), `expansionRatio`,
@@ -212,8 +211,8 @@ about 14 ms:
    index. This was verified bit-identical to calling the three separate getters.
 2. **Results are grouped and computed on first access.** `ceaResults` is a
    `LazyResults` mapping. NOVA's sweeps read only transport and molecular-weight
-   keys, so they never pay for thermodynamic state, species concentrations,
-   performance or injector-face properties.
+   keys, so they never pay for thermodynamic state, species concentrations or
+   performance.
 
 `LazyResults` behaves like an ordinary dict: `in`, `.get()`, `.keys()`,
 `.items()`, iteration and `len()` all work, with enumeration materializing

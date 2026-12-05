@@ -288,13 +288,6 @@ class ExtensionFilmResult:
 
         return self.alternateDrivingTemperature[self.jointIndex:]
 
-    @property
-    def extraMassFlow(self) -> float:
-
-        '''Film flow that does not pass through the chamber [kg/s].'''
-
-        return float(sum(layer.massFlow for layer in self.layers if layer.extraDraw))
-
     def report(self) -> str:
 
         '''A text summary of each film and the drive it leaves on the extension.'''

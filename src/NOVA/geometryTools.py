@@ -273,23 +273,6 @@ def fillet(xCurve1: np.ndarray | list, yCurve1: np.ndarray | list, xCurve2: np.n
     xFillet = intersectionPoints[intersectionIndex[0]][0][0] + radiusOfCurvature * np.cos(thetaFillet)
     yFillet = intersectionPoints[intersectionIndex[0]][1][0] + radiusOfCurvature * np.sin(thetaFillet)
 
-    # Plots for testing
-    # plt.style.use('dark_background')
-    # fig, ax = plt.subplots(1, 1)
-    # plt.plot(xCurve1, yCurve1, 'b')
-    # plt.plot(xCurve2, yCurve2, 'r')
-    # plt.plot(xCurve1Offset1,yCurve1Offset1,'--w')
-    # plt.plot(xCurve1Offset2,yCurve1Offset2,'--w')
-    # plt.plot(xCurve2Offset1,yCurve2Offset1,'--w')
-    # plt.plot(xCurve2Offset2,yCurve2Offset2,'--w')
-    # plt.plot(x1CircleIntersect,y1CircleIntersect,'*m')
-    # plt.plot(x2CircleIntersect,y2CircleIntersect,'*m')
-    # plt.plot(x3CircleIntersect,y3CircleIntersect,'*m')
-    # plt.plot(x4CircleIntersect,y3CircleIntersect,'*m')
-    # plt.plot(xFillet,yFillet,'c')
-    # ax.set_aspect(aspect = 'equal')
-    # plt.show(block = False)
-
     return xFillet, yFillet
 
 def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None = None,

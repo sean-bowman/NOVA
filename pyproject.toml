@@ -11,8 +11,8 @@ requires-python = '>=3.10'
 authors = [{ name = 'Sean Bowman', email = 'seanbowman9@gmail.com' }]
 keywords = ['rocket', 'nozzle', 'propulsion', 'method of characteristics', 'regenerative cooling']
 
-# Mirrors dependencies.txt. ctREFPROP is deliberately absent: it needs a licensed
-# REFPROP installation, and CoolProp covers the same accessor when it is missing.
+# ctREFPROP is deliberately absent: it needs a licensed REFPROP installation, and CoolProp
+# covers the same accessor when it is missing.
 dependencies = [
     'numpy>=2.2',
     'scipy>=1.15',

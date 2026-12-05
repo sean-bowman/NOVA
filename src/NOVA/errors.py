@@ -71,19 +71,6 @@ class RegenGeometryError(Exception):
 
         super().__init__(fullMessage)
 
-    def getContext(self) -> Dict[str, Any]:
-
-        '''
-
-        Retrieve the error context dictionary.
-
-        Returns:
-            Dictionary containing error context information
-
-        '''
-
-        return self.context
-
 class ConvergenceFailureError(RegenGeometryError):
 
     '''

@@ -208,7 +208,11 @@ class TestStateObjectsAreComplete:
 
         assert reached <= declared, sorted(reached - declared)
 
-    @pytest.mark.parametrize('name, stateName', sorted(stateModules.items()))
+    # ChannelSizingState is built by regenChannels._sizingState rather than by the nozzle, and
+    # testTheSizingStateBuilderPassesEveryInputField checks that builder.
+    @pytest.mark.parametrize('name, stateName', [(name, stateName) for name, stateName
+                                                 in sorted(stateModules.items())
+                                                 if stateName != 'ChannelSizingState'])
     def testTheNozzleSeedsEveryField(self, name, stateName):
 
         import matplotlib
@@ -217,7 +221,6 @@ class TestStateObjectsAreComplete:
 
         module = packageModule(name)
         builder = {'RegenChannelState':      'regenChannelState',
-                   'ChannelSizingState':     'channelSizingState',
                    'RegenVoluteState':       'regenVoluteState',
                    'ConvergingSectionState': 'convergingSectionState',
                    'RegenStationState':      'regenStationState',

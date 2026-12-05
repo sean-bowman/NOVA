@@ -2,7 +2,8 @@
 
 '''
 
-An animation of `Nozzle.throttledPlumeField` walking the engine down from rated power.
+An animation of the plume as the engine throttles down from rated power: `plume.throttledContour`
+scales the contour to each power level and the station march solves it.
 
 This is the counterpart of `buildPlumeSweep.py`. That one holds the engine and varies the
 altitude; this one holds the altitude and varies the engine. The two are not independent: the

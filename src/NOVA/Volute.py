@@ -241,34 +241,10 @@ def dynamicEggShell(yInnerCS, zInnerCS,
             [xNewClosure,yNewClosure] = intersection([xBackward1,xBackward2],[yBackward1,yBackward2],
                                                      [xForward1 ,xForward2 ],[yForward1 ,yForward2 ])
 
-            # # Dubug plot
-            # plt.figure()
-            # plt.plot   ( yInnerCS[i,:],   zInnerCS[i,:],                       'b')
-            # plt.scatter([yInnerCS[i,0]], [zInnerCS[i,0]], 100,marker='*',color='b')
-            # plt.scatter([yInnerCS[i,-1]],[zInnerCS[i,-1]],100,marker='*',color='c')
-            # plt.plot   ( yShellCS[i,:],   zShellCS[i,:],                       'r')
-            # plt.scatter([yShellCS[i,0]], [zShellCS[i,0]], 100,marker='*',color='r')
-            # plt.scatter([yShellCS[i,-1]],[zShellCS[i,-1]],100,marker='*',color='m')
-            # plt.plot   ([xBackward1,xBackward2],[yBackward1,yBackward2],       'y'   )
-            # plt.plot   ([xForward1 ,xForward2 ],[yForward1 ,yForward2 ],       'lime')
-            # plt.axis('equal')
-            # plt.show(block = True)
-
             yShellCS[i, 0] = xNewClosure[0][0]
             zShellCS[i, 0] = yNewClosure[0][0]
             yShellCS[i,-1] = xNewClosure[0][0]
             zShellCS[i,-1] = yNewClosure[0][0]
-
-        # # Dubug plot
-        # plt.figure()
-        # plt.plot   ( yInnerCS[i,:],   zInnerCS[i,:],                       'b')
-        # plt.scatter([yInnerCS[i,0]], [zInnerCS[i,0]], 100,marker='*',color='b')
-        # plt.scatter([yInnerCS[i,-1]],[zInnerCS[i,-1]],100,marker='*',color='c')
-        # plt.plot   ( yShellCS[i,:],   zShellCS[i,:],                       'r')
-        # plt.scatter([yShellCS[i,0]], [zShellCS[i,0]], 100,marker='*',color='r')
-        # plt.scatter([yShellCS[i,-1]],[zShellCS[i,-1]],100,marker='*',color='m')
-        # plt.axis('equal')
-        # plt.show(block = True)
 
         y1Prime[i] = yShellCS[i,0]
         z1Prime[i] = zShellCS[i,0]
@@ -500,10 +476,7 @@ class Volute:
         outputDirectory = self.outputDirectory or os.getcwd()
         os.makedirs(outputDirectory, exist_ok = True)
 
-        # # Step 1: Make the diffuser
-        # self.generateDiffuser()
-
-        # Step 2: Determine the type of volute to create and generate it. A name the generator
+        # Step 1: Determine the type of volute to create and generate it. A name the generator
         # does not build has to be refused here: returning empty arrays looks like a volute with
         # no geometry in it rather than a cross section that was never drawn.
         family = str(self.crossSectionType).lower()
@@ -535,14 +508,14 @@ class Volute:
             case 'squarc':
                 self.generateSquarcVolute()
 
-        # Step 3: Record what the swept surface encloses, which is not what the area law asked
+        # Step 2: Record what the swept surface encloses, which is not what the area law asked
         # for: a section is drawn as a polygon inscribed in its own profile, and a support inside
         # the duct takes area back out of it.
         self.drawnArea = sweptSectionAreas(self.xVolute, self.yVolute, self.zVolute)
         self.flowArea = self.drawnArea - np.asarray(self.supportArea, dtype = float) \
             if np.size(self.supportArea) else self.drawnArea
 
-        # Step 4: Export geometry (if user specified)
+        # Step 3: Export geometry (if user specified)
         if self.export == 'on':
 
             py2cad(os.path.join(outputDirectory, self.filename + '.stl'), self.xVolute, self.yVolute, self.zVolute)
@@ -752,20 +725,6 @@ class Volute:
                 abs(np.trapezoid(zTransitionBodyUpperNoOverlap,yTransitionBodyUpperNoOverlap)) + \
                     abs(np.trapezoid(zLatticeWallNoOverlap,yLatticeWallNoOverlap))
 
-            # # Debug plot
-            # plt.figure()
-            # plt.plot(yCircleWall,zCircleWall,'k',linewidth=2)
-            # plt.plot([0,0],
-            #          [0.5*D, 0.5*D],'dimgrey',linestyle=':')
-            # plt.plot(yTransitionBodyUpper,zTransitionBodyUpper,'m',linewidth=2)
-            # plt.plot(yTransitionBodyLower,zTransitionBodyLower,'m',linewidth=2)
-            # plt.plot(yLatticeWall,zLatticeWall,'c',linewidth=2)
-            # plt.plot(yTransitionBodyUpperNoOverlap,zTransitionBodyUpperNoOverlap,'r',linewidth=2)
-            # plt.plot(yTransitionBodyLowerNoOverlap,zTransitionBodyLowerNoOverlap,'r',linewidth=2)
-            # plt.plot(yLatticeWallNoOverlap,zLatticeWallNoOverlap,'r',linewidth=2)
-            # plt.axis('equal')
-            # plt.show(block = True)
-
             return xInternalSupportWallCS,       yInternalSupportWallCS,       zInternalSupportWallCS,\
                     xInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS,\
                     xInternalSupportFilletLowerCS,yInternalSupportFilletLowerCS,zInternalSupportFilletLowerCS,\
@@ -803,15 +762,6 @@ class Volute:
             xInternalSupportWallCS = [0,0]
             yInternalSupportWallCS = [0,0]
             zInternalSupportWallCS = [-R,triCenter[1]]
-
-            # # Debug plot
-            # plt.figure()
-            # plt.plot(yCircleWall,zCircleWall,'k',linewidth = 2)
-            # plt.plot(yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS,'c',linewidth = 3)
-            # plt.plot(yInternalSupportWallCS,zInternalSupportWallCS,'m',linewidth = 3)
-            # plt.axis('equal')
-            # plt.show(block = True)
-            # debug = 1
 
             supportArea = np.abs(np.trapezoid(zInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS)) + 0.002*abs(zInternalSupportWallCS[0]-zInternalSupportWallCS[1])
 
@@ -1294,26 +1244,6 @@ class Volute:
                 abs(np.trapezoid(zTransitionBodyUpperNoOverlap,yTransitionBodyUpperNoOverlap)) + \
                     abs(np.trapezoid(zLatticeWallNoOverlap,yLatticeWallNoOverlap))
 
-            # ySquarc = np.concatenate([[-R],R * np.cos(np.linspace(-np.pi/2,np.pi,self.crossSectionResolution)),[-R]])
-            # zSquarc = np.concatenate([[-R],R * np.sin(np.linspace(-np.pi/2,np.pi,self.crossSectionResolution)),[-R]])
-            # # Debug plot
-            # plt.figure()
-            # plt.plot(yCircleWall,zCircleWall,'grey',linestyle='--')
-            # plt.plot(ySquarc,zSquarc,'k',linewidth=2)
-            # plt.plot([0,0],
-            #          [0.5*D, 0.5*D],'grey',linestyle=':')
-            # plt.plot(yTransitionBodyUpper,zTransitionBodyUpper,'y',linewidth=2)
-            # plt.plot(yTransitionBodyLower,zTransitionBodyLower,'m',linewidth=2)
-            # plt.plot(yLatticeWall,zLatticeWall,'c',linewidth=2)
-            # # plt.plot(yTransitionBodyUpperNoOverlap,zTransitionBodyUpperNoOverlap,'r',linewidth=2)
-            # # plt.plot(yTransitionBodyLowerNoOverlap,zTransitionBodyLowerNoOverlap,'r',linewidth=2)
-            # # plt.plot(yLatticeWallNoOverlap,zLatticeWallNoOverlap,'r',linewidth=2)
-            # plt.plot(yFillet1,zFillet1,'m')
-            # plt.plot(yArcUpper,zArcUpper,'b',linewidth=2)
-            # plt.scatter([yWallIntersection1],[zWallIntersection1],50,color='m',marker='*')
-            # plt.axis('equal')
-            # plt.show(block = True)
-
             return xInternalSupportWallCS,       yInternalSupportWallCS,       zInternalSupportWallCS,\
                    xInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS,\
                    xInternalSupportFilletLowerCS,yInternalSupportFilletLowerCS,zInternalSupportFilletLowerCS,\
@@ -1351,15 +1281,6 @@ class Volute:
             xInternalSupportWallCS = np.array([0,0])
             yInternalSupportWallCS = np.array([0,0] )
             zInternalSupportWallCS = np.array([-R,triCenter[1]]).reshape(2)
-
-            # # Debug plot
-            # plt.figure()
-            # plt.plot(yCircleWall,zCircleWall,'k',linewidth = 2)
-            # plt.plot(yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS,'c',linewidth = 3)
-            # plt.plot(yInternalSupportWallCS,zInternalSupportWallCS,'m',linewidth = 3)
-            # plt.axis('equal')
-            # plt.show(block = True)
-            # debug = 1
 
             supportArea = abs(np.trapezoid(zInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS)) + 0.002*abs(zInternalSupportWallCS[0]-zInternalSupportWallCS[1])
 

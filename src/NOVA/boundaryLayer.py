@@ -314,8 +314,6 @@ COLESFRICTIONTABLE = ((2.51, 0.00590), (3.10, 0.00524), (3.97, 0.00464), (4.88, 
                       (16.36, 0.00290), (23.2, 0.00269), (29.6, 0.00255), (35.9, 0.00246),
                       (41.8, 0.00238), (53.6, 0.00227), (64.8, 0.00219))
 
-FRICTIONCLOSURES = ('referenceTemperature', 'colesAdiabatic', 'colesFilm')
-
 def colesLowSpeedFriction(lowSpeedReynolds: float) -> float:
 
     '''

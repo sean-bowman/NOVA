@@ -347,7 +347,7 @@ def testLazyResultsBehaveLikeADict(referenceCase):
     assert results.get('combustionChamberGamma') is not None
     # Enumerating must materialize everything
     assert len(list(results.keys())) > 40
-    assert 'injectionTemperature' in dict(results.items())
+    assert 'massFractions' in dict(results.items())
 
 def testExitKeysAbsentWithoutExitConditions():
     '''
@@ -359,16 +359,14 @@ def testExitKeysAbsentWithoutExitConditions():
     with pytest.raises(KeyError):
         case.ceaResults['exitTemperature']
 
-def testInjectorStationMatchesInfiniteAreaChamber(referenceCase):
+def testAnUnknownKeywordIsRefused():
     '''
-    With no finite area combustor, the injector face and chamber stations are
-    the same thermodynamic state.
+    The constructor takes only the keywords it names, so a misspelled one
+    fails rather than being dropped.
     '''
-    results = referenceCase.ceaResults
-    assert results['injectionTemperature'] == pytest.approx(
-        results['combustionChamberTemperature'], rel = 1e-6)
-    assert results['injectorMolecularWeight'] == pytest.approx(
-        results['combustionChamberMolecularWeight'], rel = 1e-6)
+    with pytest.raises(TypeError, match = 'fuelTemprature'):
+        CEA(fuelName = 'LH2', oxidizerName = 'LOX', chamberPressure = CHAMBERPRESSURE,
+            fuelTemprature = 20.0)
 
 def testSpeciesConcentrationsHaveStationStructure(referenceCase):
     '''

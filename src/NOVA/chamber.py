@@ -452,10 +452,6 @@ def solveConvergingSection(state, convergingSectionAngle: float = 'default', cha
         if chamberDiameter == 'default' and state.chamberDiameter is None:
             chamberDiameter          = 580e-3
         elif state.chamberDiameter is not None:
-            # if not np.isnan(state.contractionAreaRatio):
-            #     state.chamberDiameter = np.sqrt((4 * np.pi * min(state.rNozzleWall)**2) / np.pi) * 2
-            #     chamberDiameter = state.chamberDiameter
-            # else:
             chamberDiameter = state.chamberDiameter
 
         if inletVolute == 'default' and state.makeInletVolute == 'off':

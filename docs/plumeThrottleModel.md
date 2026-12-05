@@ -109,8 +109,6 @@ Every separation refusal in `solveStationField` and `solvePlumeStructure`, and t
 
 `plume.throttledContour(contour, throttleFraction)` returns the same nozzle at a different power level. It scales every absolute pressure the contour carries, named in `contourPressureFields`, and clears any structure solved at the old one. The gas is left alone deliberately: the plume is solved in the contour's chamber gas, which does not move at a frozen gas state, and `PlumeContour` carries nothing from the thermochemistry.
 
-`Nozzle.throttledPlumeField(throttleFraction, ambientPressure)` is `plumeField` with the engine as the variable. It returns the field rather than keeping it, because a sweep produces one per power level and none of them is the nozzle's own state.
-
 `featureShowcase/buildPlumeThrottle.py` is the sweep. It takes the ambient from the contour so that rated power lands at the top of the march's envelope, walks the power level down in 5 percent steps, and stops where the march refuses on the separation criterion. Each frame carries its power level, its exit pressure ratio, the mass continuity at two and six lip radii, and the one-dimensional ideal thrust and specific impulse against power level with the separation limit marked.
 
 Performance is analytic at a frozen gas state. Mass flow and every static pressure scale with the chamber while exit velocity does not, because the area ratio sets the exit Mach number, so

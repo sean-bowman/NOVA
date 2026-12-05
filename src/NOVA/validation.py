@@ -308,12 +308,6 @@ def textRule(fieldName: str, label: str = '', **options) -> Rule:
 
     return Rule(field = fieldName, label = label, kind = 'text', **options)
 
-def booleanRule(fieldName: str, label: str = '', **options) -> Rule:
-
-    '''A rule for a true or false field.'''
-
-    return Rule(field = fieldName, label = label, kind = 'boolean', **options)
-
 def presentRule(fieldName: str, label: str = '', **options) -> Rule:
 
     '''A rule that only requires a field to carry something.'''

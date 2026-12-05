@@ -599,69 +599,6 @@ def shockFromDeflection(gas: CharacteristicGas, mach: float, deflection: float,
     _, downstreamMach, stagnationRatio = obliqueShockState(mach, gas.gamma, pressureRatio)
     return float(pressureRatio), float(downstreamMach), float(stagnationRatio)
 
-def captureShock(gas: CharacteristicGas, march: dict) -> dict:
-
-    '''
-
-    Turn a march's crossings into a shock front and the stagnation pressure it costs.
-
-    The crossings arrive one per line, each the innermost point at which that line overtook the
-    one before it. Together they trace the front. Each carries the flow turning its two
-    characteristics represent between them, and those turnings ACCUMULATE along the front: a shock
-    that has absorbed ten characteristics has turned the flow through the sum of their ten
-    deflections rather than through the last one. That accumulation is what makes an over-turned
-    wall expensive and a gently turning one nearly free.
-
-    Parameters:
-    -----------
-    gas : CharacteristicGas
-        The gas the net was solved in.
-    march : dict
-        What `marchPrescribedWall` returned.
-
-    Returns:
-    --------
-    dict
-        The front as arrays, the cumulative deflection and stagnation ratio along it, and the
-        summary numbers a solution reports. None when no crossing was found.
-
-    '''
-
-    crossings = march.get('crossings') or []
-    if not crossings:
-        return None
-
-    order = np.argsort([point['x'] for point in crossings])
-    frontX = np.array([crossings[index]['x'] for index in order])
-    frontR = np.array([crossings[index]['r'] for index in order])
-    machAhead = np.array([crossings[index]['machAhead'] for index in order])
-    cumulativeDeflection = np.cumsum([crossings[index]['deflection'] for index in order])
-
-    pressureRatio, downstreamMach, stagnationRatio = [], [], []
-    for index in range(len(frontX)):
-        ratio, behind, stagnation = shockFromDeflection(gas, machAhead[index],
-                                                        cumulativeDeflection[index])
-        pressureRatio.append(ratio)
-        downstreamMach.append(behind)
-        stagnationRatio.append(stagnation)
-
-    stagnationRatio = np.array(stagnationRatio)
-
-    return {
-        'x':                      frontX,
-        'r':                      frontR,
-        'machAhead':              machAhead,
-        'deflection':             cumulativeDeflection,
-        'pressureRatio':          np.array(pressureRatio),
-        'downstreamMach':         np.array(downstreamMach),
-        'stagnationRatio':        stagnationRatio,
-        'onsetX':                 float(frontX[0]),
-        'peakDeflection':         float(cumulativeDeflection[-1]),
-        'minimumStagnationRatio': float(np.min(stagnationRatio)),
-        'isWeak':                 bool(np.min(stagnationRatio) > 0.99),
-        'numCrossings':           int(len(frontX)),
-    }
-
 def stagnationPressureField(chamberPressure: float, shock: dict, radius, axial):
 
     '''
@@ -678,7 +615,7 @@ def stagnationPressureField(chamberPressure: float, shock: dict, radius, axial):
     chamberPressure : float
         Stagnation pressure ahead of the shock [Pa].
     shock : dict
-        What `captureShock` returned. None gives the chamber value everywhere.
+        What `shockFromWallEnvelope` returned. None gives the chamber value everywhere.
     radius, axial : np.ndarray
         The points to evaluate at, non-dimensional.
 
