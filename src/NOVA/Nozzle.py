@@ -72,8 +72,7 @@ import numpy as np
 # block is the whole of what the module binds for its own use.
 try:
     from .figures import exportInteractiveFigures
-    from .channelSizing import ChannelSizingState
-    from .regenChannels import RegenChannelState, regenChannelOutputs, solveRegenChannels, valueOrDefault
+    from .regenChannels import RegenChannelState, regenChannelOutputs, solveRegenChannels
     from .nozzleVolutes import RegenVoluteState, regenVoluteOutputs, solveRegenVolutes
     from .chamber import (ConvergingSectionState, convergingSectionOutputs,
                           solveConvergingSection)
@@ -82,11 +81,8 @@ try:
     from .radiativeCooling import (RadiativeShell, radiativeExtensionOutputs,
                                    radiativeNozzleExtension)
     from .config import setInputs as readConfiguration
-    from .exports import (exportData as writeExportData,
-                          exportExhaustPropertiesFEA as writeExhaustPropertiesFEA,
-                          pickleNozzle as writePickledNozzle)
-    from .channelGeometry import ChannelGeometryInputs
-    from .regenThermal import RegenThermalContext, regenHeatTransferModel as solveRegenHeatTransfer
+    from .exports import exportData as writeExportData, pickleNozzle as writePickledNozzle
+    from .regenThermal import RegenThermalContext
     from .characteristics import CharacteristicGas
     from .contourKernel import ThroatGeometry
     from .contour import (ContourSolution, contourSolutionOutputs, throatScalingFactor,
@@ -124,7 +120,7 @@ from .turbineExhaust import turbineExhaustState
 from .validation import specified
 from . import progress
 from .plume import (PlumeContour, PlumeStructure, PlumeField, PlumeGas, PlumeNode,
-                    PlumeFlow, PlumePoint, solvePlumeStructure, throttledContour,
+                    PlumeFlow, PlumePoint, solvePlumeStructure,
                     plumeCharacteristicSeed,
                     fullyExpandedDiameter, shockCellLength, machDiskLocation, machDiskDiameter,
                     machReflectionOnset, supersonicMachDiskLocation, supersonicMachDiskDiameter,
@@ -281,7 +277,6 @@ class Nozzle:
     Cooling:
 
         generateRegenChannels               channels and the jacket around them
-        regenHeatTransferModel              coolant and wall thermal state along the jacket
         generateRegenVolutes                inlet and outlet volutes
         generateRadiativeExtension          wall temperature of the uncooled extension
 
@@ -295,15 +290,14 @@ class Nozzle:
     Configuration, export and the whole run:
 
         setInputs                           read a configuration and close the design point
-        exportData                          contours, geometry, exhaust properties and the pickle
-        exportExhaustPropertiesFEA          near-wall exhaust properties for a structural analysis
+        exportData                          contours, geometry, channel profile and performance
         pickleNozzle                        pickle the object
         generateNozzle                      the full pipeline, from configuration to export
 
     Each solver is fed by a state builder of the same name: `convergingSectionState`,
-    `regenStationState`, `regenChannelState`, `channelSizingState`, `channelGeometryInputs`,
-    `regenThermalContext`, `regenVoluteState` and `radiativeExtensionInputs`. They gather what
-    the solver reads off this object, so the solver itself never touches a `Nozzle`.
+    `regenStationState`, `regenChannelState`, `regenThermalContext`, `regenVoluteState` and
+    `radiativeExtensionInputs`. They gather what the solver reads off this object, so the solver
+    itself never touches a `Nozzle`.
 
     ----------------------------------------------------------------------
                                      Use
@@ -1169,19 +1163,6 @@ class Nozzle:
 
         self.regenStationSolution = state
 
-    def exportExhaustPropertiesFEA(self) -> None:
-
-        '''
-
-        Write the near-wall exhaust properties a structural or thermal analysis reads.
-
-        These are the one-dimensional station properties, which are not the near-wall state the
-        characteristics solve returns; see `regenStations` for the size of that difference.
-
-        '''
-
-        return writeExhaustPropertiesFEA(self)
-
     def conicalNozzle(self, conicalHalfAngle: float = 15) -> None:
 
         '''
@@ -1349,57 +1330,6 @@ class Nozzle:
             radialPoints = radialPoints, maxStations = maxStations)
 
         return self.nozzlePlumeField
-
-    def throttledPlumeField(self, throttleFraction: float, ambientPressure: float,
-                            reach: float = plumeFieldDefaultReach,
-                            radialPoints: int = plumeFieldRadialPoints,
-                            maxStations: int = 200000) -> 'PlumeField':
-
-        '''
-
-        Solve the plume at a fraction of rated chamber pressure, against a fixed ambient.
-
-        This is `plumeField` with the engine as the variable rather than the altitude. The nozzle
-        is fixed geometry, so throttling scales the pressure field and leaves the Mach field
-        alone, and `plume.throttledContour` is what applies that consistently.
-
-        **The field itself is a function of the pressure ratio and nothing else.** The march
-        carries one stagnation pressure and its relations are homogeneous in pressure, so this
-        returns the same field as `plumeField` at an ambient scaled by the same fraction. What
-        differs is the question: a throttle sweep at one altitude says how far an engine can be
-        throttled before its nozzle separates, which an ambient sweep at one power level cannot.
-
-        The gas state is held at its rated value. Chamber temperature, molecular weight and the
-        ratio of specific heats all move with chamber pressure through the equilibrium
-        composition, and none of that is represented here. See docs/plumeThrottleModel.md for the
-        size of what is left out and for why the throttle sweep is a sequence of steady solutions
-        rather than a transient.
-
-        Parameters:
-        -----------
-        throttleFraction : float
-            Chamber pressure as a fraction of its rated value.
-        ambientPressure : float
-            Pressure the plume expands into [Pa]. Held fixed across a throttle sweep.
-        reach : float
-            Axial distance to march, in lip radii.
-        radialPoints : int
-            Points across each station.
-        maxStations : int
-            Ceiling on the number of steps.
-
-        Returns:
-        --------
-        PlumeField
-            As `plumeField`. The result is returned rather than kept on the nozzle, because a
-            throttle sweep produces one per power level and none of them is this nozzle's state.
-
-        '''
-
-        return solveStationField(
-            throttledContour(self.plumeContour(), throttleFraction),
-            ambientPressure = ambientPressure, reach = reach,
-            radialPoints = radialPoints, maxStations = maxStations)
 
     def generateRegenChannels(self):
 
@@ -1716,56 +1646,6 @@ class Nozzle:
 
         return state
 
-    def channelSizingState(self):
-
-        '''
-
-        The engine, coolant and regen section the sizing solve reads off this object.
-
-        Filled by name rather than one line at a time, as the other state builders are. Written
-        out explicitly it read `self.maxWallTemperature` and eight other fields that only exist
-        once a configuration has been loaded, so it raised on a fresh object rather than handing
-        back a state with them unset.
-
-        Returns:
-        --------
-        ChannelSizingState
-            Inputs seeded, outputs left for the solve to fill.
-
-        '''
-
-        state = ChannelSizingState()
-        for name in ChannelSizingState.__dataclass_fields__:
-            setattr(state, name, getattr(self, name, None))
-
-        return state
-
-    def channelGeometryInputs(self):
-
-        '''
-
-        The channel definition the cross-section builder reads off this object.
-
-        Returns:
-        --------
-        ChannelGeometryInputs
-            Resolution, channel family and wall thicknesses.
-
-        '''
-
-        return ChannelGeometryInputs(
-            numCrossSections     = self.numCrossSections,
-            numCSPointsChannel   = self.numCSPointsChannel,
-            nChannel             = self.nChannel,
-            channelType          = self.channelType,
-            hotWallThickness     = self.hotWallThickness,
-            infillThickness      = self.infillThickness,
-            channelCornerRadius  = valueOrDefault(self.channelCornerRadius, 0.0),
-            maxChannelAspectRatio = valueOrDefault(self.maxChannelAspectRatio, 8.0),
-            maxChannelDepth      = valueOrDefault(self.maxChannelDepth, float('inf')),
-            channelHelixAngle    = valueOrDefault(self.channelHelixAngle, 0.0),
-            channelAspectRatio   = valueOrDefault(self.channelAspectRatio, 1.0))
-
     def regenThermalContext(self):
 
         '''
@@ -1781,43 +1661,13 @@ class Nozzle:
 
         return RegenThermalContext(material = self.material)
 
-    def regenHeatTransferModel(self, inputsDict: dict, constantColdWallTemperature: float = None):
-
-        '''
-
-        Solve the coolant and wall thermal state along the jacket.
-
-        The model itself is `regenThermal.regenHeatTransferModel`, which takes its geometry and gas
-        state through `inputsDict` and knows nothing about a Nozzle. This method supplies the few
-        run-level settings it needs.
-
-        Parameters:
-        -----------
-        inputsDict : dict
-            Geometry, gas state and coolant state, one entry per station. See
-            `regenThermal.regenThermalRules` for the keys it requires.
-        constantColdWallTemperature : float
-            Fixes the cold wall temperature rather than solving for it, which runs the adiabatic
-            comparison case [K].
-
-        Returns:
-        --------
-        tuple
-            (heatTransferOutputs, plotOutputs): the coolant and wall states, and every per-station
-            quantity the solve produced.
-
-        '''
-
-        return solveRegenHeatTransfer(self.regenThermalContext(), inputsDict,
-                                      constantColdWallTemperature = constantColdWallTemperature)
-
     # -- Data Exporting Methods -- #
 
     def exportData(self, filename: str = 'default'):
 
         '''
 
-        Write the contours, geometry, exhaust properties and pickled run to the output directory.
+        Write the contours, geometry, channel profile and performance summary to the output directory.
 
         The writers are in `exports`. Contour and geometry files are written in millimeters,
         which is what a CAD package expects; the object itself is meter-based.

@@ -3,7 +3,7 @@
 
 '''
 
-Thin, drop-in replacement for the legacy f2py CEAWrapper, backed by the
+Thin replacement for the legacy f2py CEAWrapper, backed by the
 pip-installable `rocketcea` package (Charlie Taylor / sonofeft).
 
 The public surface intentionally mirrors the old wrapper: construct a CEA
@@ -471,7 +471,7 @@ def _makeCeaObj(fuelName: str, oxidizerName: str, contractionRatioKey) -> CEA_Ob
 # only one transport run is issued. Second, results are grouped and each group
 # is computed on first access. Nozzle.py's converging and diverging sweeps read
 # only transport and molecular-weight keys, so they never pay for thermodynamic
-# state, species concentrations, performance or injector-face properties.
+# state, species concentrations or performance.
 
 _KEYGROUPS = {
 
@@ -510,12 +510,6 @@ _KEYGROUPS = {
 
     'species' : [
         'massFractions', 'molFractions', 'molWeights',
-    ],
-
-    'injector' : [
-        'injectionTemperature', 'injectorMolecularWeight', 'injectonGamma',
-        'injectionHeatCapacity', 'injectionEnthalpy', 'injectorEntropy',
-        'injectorSonicVelocity',
     ],
 
 }
@@ -625,13 +619,7 @@ class CEA:
                  expansionRatio: float = None, contractionRatio: float = None,
                  pressureRatio: float = None,
                  frozen: bool = False, frozenAtThroat: bool = False,
-                 pressureUnits: str = 'Pa', **legacyKwargs) -> None:
-
-        # Legacy keyword arguments (equivalenceRatioOF, outputTransportProperties,
-        # makeOutputFile, shortOutput, caseName, useCustomFuel, ...) are accepted
-        # and ignored so the constructor stays drop-in compatible with call sites
-        # written against the old wrapper.
-        self.legacyKwargs = legacyKwargs
+                 pressureUnits: str = 'Pa') -> None:
 
         self.fuelName                   = fuelName
         self.oxidizerName               = oxidizerName
@@ -642,7 +630,6 @@ class CEA:
         self.pressureRatio              = pressureRatio
         self.pressureUnits              = pressureUnits
         self.gravity                    = GRAVITY
-        self.universalGasConstant       = R_UNIVERSAL / 1.0e3  # J/(mol-K), legacy attribute
         self.ceaFailed                  = False
 
         self.frozen         = int(bool(frozen))
@@ -698,12 +685,6 @@ class CEA:
             )
             self.facCR = None
         self.ceaObject = _makeCeaObj(self.fuelCanonical, self.oxidizerCanonical, self.facCR)
-        # Companion object with an infinite-area chamber. Without a finite
-        # combustor, CEA's chamber station IS the zero-velocity stagnation state
-        # at the reactant enthalpy, which is thermodynamically identical to the
-        # injector face. This is how the injector-station keys are recovered,
-        # since rocketcea exposes no injector-face accessor.
-        self.injectorObject = _makeCeaObj(self.fuelCanonical, self.oxidizerCanonical, None)
 
     def _resolveMixtureRatio(self, OFRatio) -> None:
         '''
@@ -963,36 +944,6 @@ class CEA:
             'massFractions' : massFractions,
             'molFractions'  : molFractions,
             'molWeights'    : molWeights,
-        }
-
-    def _computeInjector(self) -> dict:
-        '''
-        Injector-face station properties, from the infinite-area companion
-        object. Nozzle.py reads none of these, so they are only ever computed
-        when a caller asks for them explicitly.
-        '''
-        import rocketcea.py_cea as py_cea
-        pcPsia, mixtureRatio, eps = self.chamberPressurePsia, self.OFRatio, self.epsEff
-        frozen, frozenAtThroat = self.frozen, self.frozenAtThroat
-        with _CEAOBJLOCK:
-            temperatures    = self.injectorObject.get_Temperatures(pcPsia, mixtureRatio, eps, frozen, frozenAtThroat)
-            enthalpies      = self.injectorObject.get_Enthalpies(pcPsia, mixtureRatio, eps, frozen, frozenAtThroat)
-            entropies       = self.injectorObject.get_Entropies(pcPsia, mixtureRatio, eps, frozen, frozenAtThroat)
-            sonicVelocities = self.injectorObject.get_SonicVelocities(pcPsia, mixtureRatio, eps, frozen, frozenAtThroat)
-            molWtGamma      = self.injectorObject.get_Chamber_MolWt_gamma(pcPsia, mixtureRatio, eps)
-            self.injectorObject.get_Exit_Transport(pcPsia, mixtureRatio, eps, frozen, frozenAtThroat)
-            heatCapacityArray = py_cea.trpts.cpfro if frozen else py_cea.trpts.cpeql
-            heatCapacity = float(heatCapacityArray[self.injectorObject.i_chm])
-        return {
-            'injectionTemperature'    : temperatures[0] * DEGR_TO_K,
-            'injectorMolecularWeight' : molWtGamma[0],
-            # The 'injectonGamma' spelling is a typo carried over from the legacy
-            # wrapper and preserved for drop-in compatibility.
-            'injectonGamma'           : molWtGamma[1],
-            'injectionHeatCapacity'   : heatCapacity * CALPGK_TO_JPKGK,
-            'injectionEnthalpy'       : enthalpies[0] * BTUPLBM_TO_JPKG,
-            'injectorEntropy'         : entropies[0] * CALPGK_TO_JPKGK,
-            'injectorSonicVelocity'   : sonicVelocities[0] * FTPS_TO_MPS,
         }
 
     # -------------------------------------------------------------------------------------------------------------------------------- #

@@ -5,14 +5,12 @@
 
 Writing a finished nozzle out in the forms other tools read.
 
-Five kinds of thing come out of a run and each has its own consumer:
+Four kinds of thing come out of a run and each has its own consumer:
 
     contours      Text files of wall coordinates, in millimeters, which is what a CAD package
                   imports as a sketch.
     geometry      STL of the channels, the jacket, the shell and the volutes, for CAD and for
                   print preparation.
-    exhaust       Near-wall gas properties along the wall, which is what a structural or thermal
-                  analysis reads as a boundary condition.
     the profile   The channel size distribution as a JSON profile, which a later run reads back
                   to rebuild the same jacket without the sizing search.
     the run       The pickled nozzle, so a later session can reopen the result without re-solving.
@@ -28,11 +26,6 @@ Everything is written into the run's own output directory, which the nozzle reso
 consumer cannot read; it cannot get physics wrong, because it computes nothing. The unit
 conversions are the one thing worth checking and the tests check them: contours are written in
 millimeters, the object is meter-based, and the factor between them appears once per array.
-
-The exhaust property export writes what the one-dimensional station properties say, and those
-carry the disclosure recorded in `regenStations`: they are not the near-wall state the
-characteristics solve returns, and near the throat the two differ by up to 42 percent in Mach
-number. A structural analysis reading these files is reading the one-dimensional value.
 
 All units are mass base SI on the object. Contour and geometry files are written in
 millimeters, which is the convention CAD packages expect.
@@ -189,46 +182,6 @@ def writeChannelProfile(filename: str, nozzle) -> None:
     with io.open(filename, 'w', encoding = 'utf-8', newline = '\n') as handle:
         json.dump(document, handle, indent = 2)
 
-def exportExhaustPropertiesFEA(nozzle) -> None:
-
-    # -- Placeholder data processing -- #
-
-    # Generate a .csv that encapsulates the exhaust pressure field to be used in FEA
-
-    '''
-
-    Pressure field needs to be in 3D, but I'm making it only vary with nozzle axis.
-    Final format needs to be 
-    [x1 y1 z1 P1
-        x2 y1 z1 P1
-        x3 y1 z1 P1
-        ...
-        x1 y1 zn Pn
-        x2 y1 zn Pn
-        x3 y1 zn Pn
-        ...
-        xn yn zn Pn]
-
-    '''
-
-    planarGridSize = 20
-    maxRadiusValue = max(nozzle.rNozzleWall) + 25e-3
-    xBoundingBox, yBoundingBox = [np.linspace(-maxRadiusValue, maxRadiusValue, planarGridSize) for _ in range(2)]
-
-    truncationValue = 250e-3 # 250mm from beginning of converging section
-    truncationIndex = np.argmin(np.abs(nozzle.xNozzleWall - (np.min(nozzle.xNozzleWall) + truncationValue)))
-
-    pressureField = np.zeros((len(nozzle.xNozzleWall[:truncationIndex])*planarGridSize**2,4))
-
-    pressureField[:,0] = np.tile(xBoundingBox,                            len(nozzle.xNozzleWall[:truncationIndex])*planarGridSize)
-    pressureField[:,1] = np.tile(np.repeat(yBoundingBox, planarGridSize), len(nozzle.xNozzleWall[:truncationIndex]))
-    pressureField[:,2] = np.repeat(-np.flip(nozzle.xNozzleWall[:truncationIndex]), planarGridSize**2)
-    pressureField[:,3] = np.repeat(np.flip(nozzle.nozzleNearWallPressure[:truncationIndex]), planarGridSize**2)
-
-    writeFile('LDPRNozzleExhaustPressureFieldTruncated.csv', pressureField)
-
-    debug = 1
-
 def pickleNozzle(nozzle, filename: str):
 
     '''
@@ -321,9 +274,6 @@ def py2cad(filename: str, xData: np.ndarray | list, yData: np.ndarray | list, zD
         z = np.array(zData)
     else:
         z = zData
-
-    # Determine the size of the arrays and whether parallel processing is necessary
-    # numArrayElements = xData.size
 
     # Initialize facet counter to 0
     nFacets = 0

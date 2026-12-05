@@ -25,7 +25,7 @@ vanishes into the page.
 
 Figures are drawn in one mode at a time. It is dark unless `setFigureMode('light')` is called or
 the environment variable `NOVA_FIGURE_MODE` is `light`; the GUI sets it to match its own theme
-before every run. Matplotlib and plotly are imported only by the helpers that need them.
+before every run. Matplotlib is imported only by the helpers that need it.
 
 Author: Sean Bowman
 
@@ -112,12 +112,6 @@ def setFigureMode(mode: str) -> None:
     if mode not in modes:
         raise ValueError(f"Figure mode must be one of {', '.join(modes)}, not {mode!r}.")
     _figureMode = mode
-
-def figureMode() -> str:
-
-    '''The mode figures are drawn in.'''
-
-    return _figureMode
 
 def colors(mode: str = None) -> dict:
 
@@ -208,25 +202,4 @@ def matplotlibStyle(mode: str = None) -> dict:
         'legend.facecolor':  named['surface2'],
         'legend.edgecolor':  named['border'],
         'axes.prop_cycle':   cycler(color = categories(mode)),
-    }
-
-def plotlyLayout(mode: str = None) -> dict:
-
-    '''
-
-    Keyword arguments for a plotly `update_layout` call in a mode: backgrounds, font, grid and
-    the categorical colorway.
-
-    '''
-
-    named = colors(mode)
-    axis = {'gridcolor': named['border'], 'linecolor': named['border'], 'zerolinecolor': named['border']}
-
-    return {
-        'paper_bgcolor': named['bg'],
-        'plot_bgcolor':  named['surface'],
-        'font':          {'color': named['text']},
-        'colorway':      categories(mode),
-        'xaxis':         axis,
-        'yaxis':         dict(axis),
     }

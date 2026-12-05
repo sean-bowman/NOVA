@@ -14,11 +14,7 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 | [T5](#t5-plume-solvers-off-the-product-path) | Plume solvers off the product path | 1,621 of `plume.py`'s 2,872; 38 in `stationMarch.py` | Remove one; decide the rest | |
 | [T6](#t6-re-exports-in-nozzlepy) | Re-exports in `Nozzle.py` | about 30 | Point importers at the home modules | T5 |
 | [T7](#t7-configuration-fields-no-solver-reads) | Configuration fields no solver reads | about 10, and 45 JSON files | Remove four; decide one | |
-| [T8](#t8-definitions-with-no-caller-anywhere) | Definitions with no caller anywhere | about 300 | Remove | |
-| [T9](#t9-cea-wrapper-compatibility-layer) | The CEA wrapper's compatibility layer | about 45 | Remove | |
 | [T11](#t11-two-matplotlib-renderers) | Two Matplotlib renderers of the same five views | about 150 | Decide | T4 |
-| [T12](#t12-commented-out-code) | Commented-out code and editor scaffolding | 85 | Remove | |
-| [T13](#t13-repository-leftovers) | `dependencies.txt`; local build output | | Remove | |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
 A new item takes the next number, T15.
@@ -53,42 +49,9 @@ In `stationMarch.py`, `conicalStation` (29 lines) is reached only from `experime
 
 The regression harness walks every public attribute of the nozzle, so `--compare` reports these attributes missing; once that is the only difference, record the baselines again.
 
-### T8. Definitions with no caller anywhere
-
-| Definition | Lines | Note |
-| --- | --- | --- |
-| `directCharacteristics.captureShock` | 62 | |
-| `exports.exportExhaustPropertiesFEA` and `Nozzle.exportExhaustPropertiesFEA` | 51 | marked as a placeholder in its own body |
-| `Nozzle.regenHeatTransferModel` | 30 | the module function it wraps is called directly |
-| `Nozzle.throttledPlumeField` | 50 | documented in `docs/plumeThrottleModel.md`; the GUI's throttle sweeps call `plume.throttledContour` directly. Remove with its paragraph, or keep as API |
-| `Nozzle.channelSizingState`, `Nozzle.channelGeometryInputs` | 48 | the solve builds both states in `regenChannels`; `tests/testFacade.py` reaches the first through `getattr` |
-| `palette.figureMode`, `palette.plotlyLayout` | 25 | |
-| `errors.RegenGeometryError.getContext` | 10 | |
-| `extensionCircuit.ExtensionCircuitSolution.dumpedMassFlow`, `extensionFilm.ExtensionFilmResult.extraMassFlow` | 12 | properties nothing reads |
-| `validation.booleanRule` | 5 | |
-| `boundaryLayer.FRICTIONCLOSURES` | 1 | |
-| `regenThermal.taylorTemperatureRatioRange`, `taylorReynoldsRange`, `taylorHeatFluxRange` | 3 | the comment above them says the range is for the report, and nothing reports it. Report it or delete it |
-
-### T9. CEA wrapper compatibility layer
-
-`ceaInterface.CEA` was written as a drop-in for an older f2py wrapper, and three parts of that remain:
-
-- `**legacyKwargs` accepts and ignores any keyword the constructor does not name. No call site passes one, so its only effect is that a misspelled keyword is dropped without an error. Removed, a wrong keyword raises `TypeError`.
-- `universalGasConstant`, a legacy attribute nothing reads.
-- The `injector` result group (`_computeInjector`, 35 lines, which also keeps the old wrapper's misspelled `injectonGamma` key), read only by `tests/testCeaInterface.py`. It is solved lazily and costs nothing unless asked for; remove it with its tests, or keep it and fix the key.
-
 ### T11. Two Matplotlib renderers
 
 `figures.drawContourFigure`, `drawNearWallFigure` and `drawFieldFigure` (about 150 lines) draw the five PNGs a run writes, and `featureShowcase/buildShowcase.py` draws the documentation figures with them. `novaGui.plotting.drawContour`, `drawNearWall` and `drawField` draw the same figure descriptions (`figures.contourFigure` and the rest) for the GUI's static views and Save PNG, styled differently. Both read one description, so their data cannot drift; their styling can, and a fix to one is not a fix to the other. The decision is which renderer owns the static drawing: the GUI's drawers could write the run's PNGs and the showcase's, or the GUI could draw through the backend's. Settle it after T4, which decides whether the backend draws for display at all.
-
-### T12. Commented-out code
-
-85 lines of commented-out code: 61 in `Volute.py` (seven debug plot blocks), 15 in `geometryTools.fillet` (its test plot), 4 in `contour.py`, 3 in `chamber.py` (a disabled branch of the chamber diameter) and one each in `channelSizing.py` and `exports.py`. Two `if True:` blocks exist only to fold code in the editor: `channelSizing.py` line 1251 and `regenThermal.py` line 1388; dedent them.
-
-### T13. Repository leftovers
-
-- `dependencies.txt` repeats `pyproject.toml`'s dependency list, which says it mirrors the file. It still names `utils.py`, a module that no longer exists, and the README installs from `pyproject.toml`. It goes, with the comment that points at it.
-- Local, untracked and ignored: `build/` (8.3 MB of setuptools output holding an old copy of `novaGui`, which shows up in searches of the checkout) and `dist/` (a 0.1.0 desktop build and its zip, 238 MB). Delete them.
 
 ### T14. Helpers only tests reach
 
@@ -103,7 +66,11 @@ These are called by tests and nothing in the product. Some are verification orac
 | T1 | The plotly heat transfer dashboard: `figures.regenHeatTransferModelPlots`, `channelSizing.drawSizingFigure`, the per-pass draws of the coolant and extension circuits and their figure names, `Nozzle.regenHeatTransferModelPlots`, and the `heatTransferModelOutput*.html` files, about 1 s and 4.7 MB a pass. With nothing left to draw, `regenThermal.regenHeatTransferModel` always returns its results, and `RegenThermalContext` carries no figure settings, so the copies of the context made to switch the figure off go too. The GUI's jacket views draw the same station arrays from `channelThermalResults`, and the model comparison showcase reads them there |
 | T2 | `fluidProperties.fluidView`, the property viewer of a Streamlit app, and joblib, which it alone used. The GUI's Fluids workspace replaces it ([guiRoadmap.md](guiRoadmap.md), G27) |
 | T3 | The pandas and sympy dependencies. `dumpDebugInfo` in `regenThermal.regenHeatTransferModel`, which wrote a failed station's local variables to a CSV, and `RegenThermalContext.dataFolder`, which it alone read; the error still names the station and channel. `characteristics.axisymmetricMethodOfCharacteristics` solves the point next to the axis by elimination in floats, to the same bits as `sympy.Matrix.rref`, and `tests/testCharacteristics.py` holds that point to exact source flow. The unused pandas and scipy imports of `chamber.py` |
+| T8 | Definitions nothing called: `directCharacteristics.captureShock`, which `shockFromWallEnvelope` replaced; `exports.exportExhaustPropertiesFEA` and its `Nozzle` wrapper, a placeholder; `Nozzle.regenHeatTransferModel`, `throttledPlumeField`, `channelSizingState` and `channelGeometryInputs`; `palette.figureMode` and `plotlyLayout`; `errors.RegenGeometryError.getContext`; `ExtensionCircuitSolution.dumpedMassFlow` and `ExtensionFilmResult.extraMassFlow`; `validation.booleanRule`; `boundaryLayer.FRICTIONCLOSURES`; and three of `regenThermal`'s four Taylor fit ranges, whose values the comment on the fourth carries. A throttle sweep, in the GUI or `featureShowcase/buildPlumeThrottle.py`, solves each power level through `plume.throttledContour` |
+| T9 | The CEA wrapper's compatibility layer: `**legacyKwargs`, so a keyword `CEA` does not name raises `TypeError`, which `tests/testCeaInterface.py` checks; the `universalGasConstant` attribute; and the `injector` result group with the infinite-area solver object it alone read |
 | T10 | `novaGui.runner.findOutputs`, `figureFiles` and `htmlFiles`; `viewCatalog.ViewSpec.htmlKey` and the unread `outputs` argument of `viewCatalog.availableViews`; `configSchema.Field.choiceLabels` and `labelToValue`, the Tkinter form's combobox helpers |
+| T12 | Commented-out code: seven debug plot blocks and a diffuser step in `Volute.py`, the test plot in `geometryTools.fillet`, four progress prints in `contour.py`, a disabled branch of the chamber diameter in `chamber.py` and an array size in `exports.py`. The `if True:` blocks that folded code in the editor, in `channelSizing.solveChannelRadii` and `regenThermal.regenHeatTransferModel`, are dedented |
+| T13 | `dependencies.txt`, which repeated `pyproject.toml`'s dependency list and named a module that no longer exists, and the comment in `pyproject.toml` that pointed at it; the local `build/` and `dist/` output |
 
 ---
 

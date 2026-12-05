@@ -249,13 +249,6 @@ class ExtensionCircuitSolution:
             return metal(self.sizing.channelThermalResults)
         return np.maximum(metal(self.circuit.down.results), metal(self.circuit.up.results))
 
-    @property
-    def dumpedMassFlow(self) -> float:
-
-        '''Flow that leaves the engine rather than returning to the feed [kg/s].'''
-
-        return 0.0 if self.outlet == 'return' else self.massFlow
-
     def report(self) -> str:
 
         '''A short text summary of the circuit.'''

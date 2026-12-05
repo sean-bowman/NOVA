@@ -443,8 +443,6 @@ def solveKernel(gas: CharacteristicGas, throat: ThroatGeometry, numCharacteristi
     # -- Generate Initial Characteristic (Sauer's Solution) -- #
     #-----------------------------------------------------------------------------------------------------------------------------------------#
 
-    # print(f'Generating Initial Characteristic via Sauer\'s Solution')
-
     # Define throat curvature using Rao throat assumption
     # Rao diverging throat ends, by definition, at an angle equal to (1/4) of the prandtl-meyer angle at the exit mach number
     throatWallAngles  = np.linspace(np.deg2rad(1e-5), inflectionAngle, numCharacteristics - 1)
@@ -479,8 +477,6 @@ def solveKernel(gas: CharacteristicGas, throat: ThroatGeometry, numCharacteristi
     #-----------------------------------------------------------------------------------------------------------------------------------------#
     # -- Generate Near-Throat Kernel -- #
     #-----------------------------------------------------------------------------------------------------------------------------------------#
-
-    # print(f'Generating Near-Throat Kernel')
 
     # Store initial values at first intersection on Limiting Characteristic
     throatKernelMach[1,0], throatKernelFlowAngle[1,0], \
@@ -538,8 +534,6 @@ def solveKernel(gas: CharacteristicGas, throat: ThroatGeometry, numCharacteristi
     #-----------------------------------------------------------------------------------------------------------------------------------------#
     # -- Generate Inner Expansion Kernel -- #
     #-----------------------------------------------------------------------------------------------------------------------------------------#
-
-    # print(f'Generating Inner Expansion Kernel')
 
     # Determine spacing between inner mesh elements by determining intersection
     # spacing with respect to the right running characteristic C-
@@ -1285,8 +1279,6 @@ def truncatedIdealContour(state: ContourSolution, targetExitMach: float, lengthF
     #-----------------------------------------------------------------------------------------------------------------------------------------#
     # -- Calculate Wall Points using Flow Straightening Section Kernel -- #
     #-----------------------------------------------------------------------------------------------------------------------------------------#
-
-    # print(f'Generating Flow Straightening Kernel and Calculating Wall Points')
 
     numContourElements = state.numCharacteristics + idealMeshSpacing
 

@@ -1248,25 +1248,24 @@ def solveChannelRadii(state, geometry, thermal):
     # Conductivity and CTE are on the thermal-strain solution path; yield strength and
     # elongation are carried for downstream margin checks. Values are clamped at the
     # ends of each property's temperature grid rather than extrapolated.
-    if True:
-        state.wallThermalConductivityInterpolator = np.empty(state.numCrossSections, dtype=object)
+    state.wallThermalConductivityInterpolator = np.empty(state.numCrossSections, dtype=object)
 
-        wallCurves                = wallMaterialCurves(state.material)
-        state.wallMaterialResolved = wallCurves['material']
-        wallTemperatureGrid       = wallCurves['temperatureK']
+    wallCurves                = wallMaterialCurves(state.material)
+    state.wallMaterialResolved = wallCurves['material']
+    wallTemperatureGrid       = wallCurves['temperatureK']
 
-        def _clampedCurve(propertyArray):
-            return interp1d(wallTemperatureGrid, propertyArray, kind='linear',
-                            bounds_error=False, fill_value=(propertyArray[0], propertyArray[-1]))
+    def _clampedCurve(propertyArray):
+        return interp1d(wallTemperatureGrid, propertyArray, kind='linear',
+                        bounds_error=False, fill_value=(propertyArray[0], propertyArray[-1]))
 
-        state.wallThermalConductivityInterpolator.fill(_clampedCurve(wallCurves['thermalConductivity']))
-        state.wallYieldStrengthInterpolator  = _clampedCurve(wallCurves['yieldStrength'])
-        state.wallFractureStrainInterpolator = _clampedCurve(wallCurves['elongation'])
-        state.wallCTEInterpolator            = _clampedCurve(wallCurves['cte'])
+    state.wallThermalConductivityInterpolator.fill(_clampedCurve(wallCurves['thermalConductivity']))
+    state.wallYieldStrengthInterpolator  = _clampedCurve(wallCurves['yieldStrength'])
+    state.wallFractureStrainInterpolator = _clampedCurve(wallCurves['elongation'])
+    state.wallCTEInterpolator            = _clampedCurve(wallCurves['cte'])
 
-        # Raw arrays retained for callers that plotted them directly.
-        state.tempRangeKelvin           = wallTemperatureGrid
-        state.wallThermalConductivityData = wallCurves['thermalConductivity']
+    # Raw arrays retained for callers that plotted them directly.
+    state.tempRangeKelvin           = wallTemperatureGrid
+    state.wallThermalConductivityData = wallCurves['thermalConductivity']
 
     def prepareChannelLayout(nChannel):
 

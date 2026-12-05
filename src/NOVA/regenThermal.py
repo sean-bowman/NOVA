@@ -175,13 +175,12 @@ COOLANTROUGHNESSMODELS = ('frictionOnly', 'dippreySabersky', 'fullCredit')
 #               can be reproduced.** See the validation note on taylorPropertyFactor.
 COOLANTPROPERTYCORRECTIONS = ('none', 'taylor')
 
-# Range Taylor's correlation was fitted over, from the summary of NASA TN D-4332. Outside it the
-# factor is still returned: the correlation is the best available and refusing a station over a
-# flux bound would refuse the throat of most real engines. What the range is for is the report.
-taylorTemperatureRatioRange = (1.1, 23.0)       # [-], surface over bulk
-taylorDiameterRatioRange    = (2.0, 252.0)      # [-], distance from entrance over diameter
-taylorReynoldsRange         = (7.5e3, 1.38e7)   # [-]
-taylorHeatFluxRange         = (0.059e6, 45.7e6) # [W/m^2]
+# Distance from the entrance over diameter that Taylor's correlation was fitted over, from the
+# summary of NASA TN D-4332. `taylorPropertyFactor` clamps x/D to its floor. The fit's other
+# ranges, surface-to-bulk temperature ratio 1.1 to 23, Reynolds number 7.5e3 to 1.38e7 and heat
+# flux 0.059 to 45.7 MW/m^2, are not enforced: the correlation is the best available, and refusing
+# a station over a flux bound would refuse the throat of most real engines.
+taylorDiameterRatioRange = (2.0, 252.0)        # [-]
 
 def taylorPropertyFactor(surfaceTemperature, bulkTemperature, diametersFromInlet):
 
@@ -1230,37 +1229,36 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     else:
         runAdiabaticColdWall = False
 
-    # Collapse array initializations
-    if True:
+    # Station arrays, one entry per cross section
 
-        # Cooling Channel Flow Properties
-        coolantTemperature, coolantPressure, coolantVelocity, \
-        coolantMachNumber, coolantReynoldsNumber, coolantNusseltNumber, \
-        coolantConvectiveHeatTransferCoef, exhaustConvectiveHeatTransferCoef, heatTransfer, wallConductivity, \
-        hotWallTemperature, coldWallTemperature, metalWallTemperature \
-        = [np.zeros(numCrossSections) for _ in range(13)]
+    # Cooling Channel Flow Properties
+    coolantTemperature, coolantPressure, coolantVelocity, \
+    coolantMachNumber, coolantReynoldsNumber, coolantNusseltNumber, \
+    coolantConvectiveHeatTransferCoef, exhaustConvectiveHeatTransferCoef, heatTransfer, wallConductivity, \
+    hotWallTemperature, coldWallTemperature, metalWallTemperature \
+    = [np.zeros(numCrossSections) for _ in range(13)]
 
-        coolantTemperature[-1] = coolantInitialTemperature
-        coolantPressure[-1]    = coolantInitialPressure
+    coolantTemperature[-1] = coolantInitialTemperature
+    coolantPressure[-1]    = coolantInitialPressure
 
-        # Cooling Channel Thermophysical Properties
-        coolantDensity, coolantViscosity, coolantSpecificHeat, \
-        coolantGamma, coolantThermalConductivity, coolantSpeedOfSound, \
-        coolantEnthalpy, coolantPrandtlNumber \
-        = [np.zeros(numCrossSections) for _ in range(8)]
+    # Cooling Channel Thermophysical Properties
+    coolantDensity, coolantViscosity, coolantSpecificHeat, \
+    coolantGamma, coolantThermalConductivity, coolantSpeedOfSound, \
+    coolantEnthalpy, coolantPrandtlNumber \
+    = [np.zeros(numCrossSections) for _ in range(8)]
 
-        coolantThermalConductivity[-1] = np.mean(wallThermalConductivityData)
+    coolantThermalConductivity[-1] = np.mean(wallThermalConductivityData)
 
-        # Radiation is reported separately from the total so a reader can see how
-        # much of the flux it actually is, and the blowing factor so a film-cooled run
-        # shows how much of the coefficient it removed. Inert values unless asked for.
-        radiativeHeatTransfer = np.zeros(numCrossSections)
-        blowingReduction      = np.ones(numCrossSections)
-        ribHeatTransfer       = np.zeros(numCrossSections)
+    # Radiation is reported separately from the total so a reader can see how
+    # much of the flux it actually is, and the blowing factor so a film-cooled run
+    # shows how much of the coefficient it removed. Inert values unless asked for.
+    radiativeHeatTransfer = np.zeros(numCrossSections)
+    blowingReduction      = np.ones(numCrossSections)
+    ribHeatTransfer       = np.zeros(numCrossSections)
 
-        # Adiabatic Cold Wall Properties
-        adiabaticConvectiveHeatTransferCoef, adiabaticHeatTransfer, \
-        = [np.zeros(numCrossSections) for _ in range(2)]
+    # Adiabatic Cold Wall Properties
+    adiabaticConvectiveHeatTransferCoef, adiabaticHeatTransfer, \
+    = [np.zeros(numCrossSections) for _ in range(2)]
 
     # -- Loop over channel sections and calculate heat transfer properties -- #
 
