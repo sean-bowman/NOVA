@@ -12,8 +12,8 @@ loop repeats until the two agree. The coolant state is then advanced to the next
 through the heat it absorbed and the pressure it lost.
 
 The model takes its geometry and its gas state through one dictionary and reads nothing off a
-Nozzle, so it can be driven directly. What it does need from the run around it -- where to
-write figures, which wall alloy, whether to draw anything -- arrives as a RegenThermalContext.
+Nozzle, so it can be driven directly. What it does need from the run around it, the wall alloy,
+arrives as a RegenThermalContext.
 
 One section family is solved per run, named by `channelType` in the input dictionary. The
 family's flow area, heated area, hydraulic diameter and rib are computed by `channelSections`
@@ -112,12 +112,9 @@ Author: Sean Bowman
 '''
 
 import math
-import os
 from dataclasses import dataclass, field
-from datetime import datetime
 
 import numpy as np
-import pandas as pd
 
 from . import progress
 from .fluidProperties import fluidProps
@@ -137,21 +134,17 @@ class RegenThermalContext:
 
     Everything the thermal model needs from the run around it.
 
-    This is the whole of the model's coupling to a Nozzle. Nothing here affects a number the
-    model computes: it decides where figures are written and whether they are drawn at all, and
-    names the wall alloy whose conductivity curve the conduction resistance is taken from.
+    This is the whole of the model's coupling to a Nozzle: the wall alloy whose conductivity curve
+    the conduction resistance is taken from.
 
     Attributes:
     -----------
     material : str
         Wall alloy name, resolved by materials.wallMaterialCurves.
-    dataFolder : str
-        The run's output directory.
 
     '''
 
-    material:     str  = 'GRCop-42'
-    dataFolder:   str  = ''
+    material: str = 'GRCop-42'
 
 # Surface roughness the coolant-side friction factor is built on [m]: a printed GRCop-42 channel,
 # from the Velo3D material datasheet
@@ -1076,7 +1069,7 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     Parameters:
     -----------
     context : RegenThermalContext
-        Which wall alloy the conductivity is read for, and the run's data folder.
+        Which wall alloy the conductivity is read for.
     inputsDict : dict
         Geometry, gas state and coolant state. `regenThermalRules` lists the keys. The station
         arrays are indexed along the nozzle, and the march runs from the last index to the first.
@@ -1095,155 +1088,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
 
     '''
 
-    import time
-    import traceback
-
-    start_time = time.time()
-
     # Validate all required inputs before expensive calculations
     validateRegenHeatTransferInputs(inputsDict)
-
-    def dumpDebugInfo(local_vars, iteration, elapsed_time):
-
-        '''
-
-        Dumps all local variables to a CSV file for debugging timeout issues.
-
-        Parameters:
-        - local_vars: dict of local variables from locals()
-        - iteration: current iteration number (or None if not in loop)
-        - elapsed_time: time elapsed since method start
-
-        '''
-
-        try:
-
-            # Determine output folder
-            if context.dataFolder:
-                output_folder = context.dataFolder
-            else:
-                output_folder = 'timeout_debug_output'
-
-            # Ensure output folder exists
-            os.makedirs(output_folder, exist_ok=True)
-
-            # Create timestamp
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"{output_folder}\\timeout_debug_regenHeatTransferModel_{timestamp}.csv"
-
-            # Collect debug information
-            debug_data = []
-
-            # Add metadata
-            debug_data.append({
-                'Variable': '__METADATA__',
-                'Type': 'metadata',
-                'Value': f'Timeout at iteration {iteration}',
-                'Shape': '',
-                'Dtype': '',
-                'Sample': f'Elapsed time: {elapsed_time:.2f}s'
-            })
-
-            debug_data.append({
-                'Variable': '__STACK_TRACE__',
-                'Type': 'traceback',
-                'Value': ''.join(traceback.format_stack()),
-                'Shape': '',
-                'Dtype': '',
-                'Sample': ''
-            })
-
-            # Process each variable
-            for var_name, var_value in local_vars.items():
-                # Skip internal variables and large objects
-                if var_name.startswith('_') or var_name in ['context', 'dumpDebugInfo', 'check_timeout']:
-                    continue
-
-                var_type = type(var_value).__name__
-
-                try:
-                    if isinstance(var_value, np.ndarray):
-                        # Handle numpy arrays
-                        shape_str = str(var_value.shape)
-                        dtype_str = str(var_value.dtype)
-
-                        # Sample values (first and last 3 elements for 1D, or summary for larger)
-                        if var_value.size > 0:
-                            if var_value.ndim == 1:
-                                if len(var_value) <= 6:
-                                    sample = str(var_value)
-                                else:
-                                    sample = f"[{var_value[0]}, {var_value[1]}, {var_value[2]}, ..., {var_value[-3]}, {var_value[-2]}, {var_value[-1]}]"
-                            else:
-                                sample = f"min={np.min(var_value)}, max={np.max(var_value)}, mean={np.mean(var_value)}"
-                        else:
-                            sample = "empty array"
-
-                        debug_data.append({
-                            'Variable': var_name,
-                            'Type': var_type,
-                            'Value': f'Array shape {shape_str}',
-                            'Shape': shape_str,
-                            'Dtype': dtype_str,
-                            'Sample': sample
-                        })
-                    elif isinstance(var_value, (int, float, str, bool)):
-                        # Handle simple scalar types
-                        debug_data.append({
-                            'Variable': var_name,
-                            'Type': var_type,
-                            'Value': str(var_value),
-                            'Shape': 'scalar',
-                            'Dtype': var_type,
-                            'Sample': str(var_value)
-                        })
-                    elif isinstance(var_value, (list, tuple)):
-                        # Handle lists and tuples
-                        length = len(var_value)
-                        if length <= 6:
-                            sample = str(var_value)
-                        else:
-                            sample = f"[{var_value[0]}, {var_value[1]}, ..., {var_value[-2]}, {var_value[-1]}]"
-
-                        debug_data.append({
-                            'Variable': var_name,
-                            'Type': var_type,
-                            'Value': f'{var_type} of length {length}',
-                            'Shape': f'({length},)',
-                            'Dtype': var_type,
-                            'Sample': sample
-                        })
-                    else:
-                        # Handle other types generically
-                        debug_data.append({
-                            'Variable': var_name,
-                            'Type': var_type,
-                            'Value': str(type(var_value)),
-                            'Shape': '',
-                            'Dtype': '',
-                            'Sample': str(var_value)[:100]  # First 100 chars
-                        })
-                except Exception as e:
-                    # If we can't process a variable, record the error
-                    debug_data.append({
-                        'Variable': var_name,
-                        'Type': var_type,
-                        'Value': f'ERROR: {str(e)}',
-                        'Shape': '',
-                        'Dtype': '',
-                        'Sample': ''
-                    })
-
-            # Create DataFrame and save to CSV
-            df = pd.DataFrame(debug_data)
-            df.to_csv(filename, index=False)
-
-            return filename
-
-        except Exception as e:
-            # If dumping fails, at least print the error
-            print(f"ERROR: Failed to dump debug info: {str(e)}")
-            return None
 
     # -- Local Scope the Inputs Dictionary -- #
 
@@ -1625,10 +1471,7 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                         finThickness               = finThickness[i],
                         tolerance                  = 0.01)
                 except ValueError as error:
-                    debugFile = dumpDebugInfo(locals(), i, time.time() - start_time)
-                    raise ValueError('{} Station {}, {} channel.{}'.format(
-                        error, i, channelType, ' Local state written to {}.'.format(debugFile)
-                        if debugFile else '')) from error
+                    raise ValueError(f'{error} Station {i}, {channelType} channel.') from error
 
                 wallConductivity[i]                  = solution.wallConductivity
                 coolantConvectiveHeatTransferCoef[i] = solution.coolantConvectiveCoefficient

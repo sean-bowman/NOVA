@@ -6,8 +6,6 @@
 # -- Core numerics -- #
 numpy>=2.2
 scipy>=1.15
-pandas>=2.3
-sympy>=1.14
 
 # -- Combustion -- #
 # NASA CEA, via the rocketcea bindings. Ships prebuilt win_amd64 wheels for

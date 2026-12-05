@@ -34,7 +34,6 @@ Date:   09/06/2026
 import warnings
 
 import numpy as np
-import sympy as sym
 from scipy.optimize import fsolve, least_squares
 
 from .gasDynamics import prandtlMeyerAngle
@@ -215,11 +214,19 @@ def axisymmetricMethodOfCharacteristics(gas: CharacteristicGas, kernel: tuple,
                 intermediateParam = (1 / (nonDimensionalVelocity1 + nonDimensionalVelocity2)) * \
                                     (localVelocity1*nonDimensionalVelocity1 + localVelocity2*nonDimensionalVelocity2 + \
                                     (rightRunningTerm / rPoint2) * (rIntersection - rPoint2) + flowAngle2)
-                A = sym.Matrix([[1, -nonDimensionalVelocity1/2,  -nonDimensionalVelocity1*localVelocity1/2], \
-                                [ -1/(nonDimensionalVelocity1+ nonDimensionalVelocity2),  1, intermediateParam]])
-                B = A.rref()
-                flowAngleIntersection = float(B[0][2])
-                velocityIntersection  = float(B[0][5])
+
+                # What is left is two linear equations in the flow angle theta and the velocity V:
+                #
+                #     theta             - (n1 / 2) V = -n1 V1 / 2
+                #     -theta / (n1 + n2)         + V = intermediateParam
+                #
+                # They are solved by elimination on the second, whose flow angle coefficient is the
+                # larger: n1 and n2 are near 1e-3 s/m.
+                angleCoefficient      = -1 / (nonDimensionalVelocity1 + nonDimensionalVelocity2)
+                determinant           = angleCoefficient * (-nonDimensionalVelocity1/2) - 1
+                eliminated            = angleCoefficient * (-nonDimensionalVelocity1*localVelocity1/2) - intermediateParam
+                flowAngleIntersection = (determinant * intermediateParam - eliminated) / (determinant * angleCoefficient)
+                velocityIntersection  = eliminated / determinant
             else:
                 # Calculate flow properties at intersection
                 velocityIntersection   = (1 / (nonDimensionalVelocity1 + nonDimensionalVelocity2)) * \

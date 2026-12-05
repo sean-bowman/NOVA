@@ -1770,16 +1770,16 @@ class Nozzle:
 
         '''
 
-        The run-level settings the thermal model reads off this object.
+        What the thermal model reads off this object.
 
         Returns:
         --------
         RegenThermalContext
-            Wall alloy and output location. Nothing that changes a computed number.
+            The wall alloy.
 
         '''
 
-        return RegenThermalContext(material = self.material, dataFolder = self.dataFolder)
+        return RegenThermalContext(material = self.material)
 
     def regenHeatTransferModel(self, inputsDict: dict, constantColdWallTemperature: float = None):
 

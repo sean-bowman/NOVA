@@ -49,13 +49,13 @@ def barrelState(direction: str, **overrides) -> ChannelSizingState:
     arguments.update(overrides)
     return ChannelSizingState(**arguments)
 
-def solveBarrel(direction: str, tmp_path, **overrides) -> ChannelSizingState:
+def solveBarrel(direction: str, **overrides) -> ChannelSizingState:
 
     state = barrelState(direction, **overrides)
     geometry = ChannelGeometryInputs(numCrossSections = STATIONS, numCSPointsChannel = 24,
                                      nChannel = 60, channelType = 'circle',
                                      hotWallThickness = 1.0e-3, infillThickness = 1.0e-3)
-    thermal = RegenThermalContext(material = 'GRCop-42', dataFolder = str(tmp_path))
+    thermal = RegenThermalContext(material = 'GRCop-42')
     return solveChannelRadii(state, geometry, thermal)
 
 class TestTheMarchOrder:
@@ -75,10 +75,9 @@ class TestTheMarchOrder:
             coolantMarchOrder(4, 'sideways')
 
 @pytest.fixture(scope = 'module')
-def bothDirections(tmp_path_factory):
+def bothDirections():
 
-    folder = tmp_path_factory.mktemp('barrel')
-    return solveBarrel('counterflow', folder), solveBarrel('coflow', folder)
+    return solveBarrel('counterflow'), solveBarrel('coflow')
 
 class TestAUniformBarrel:
 
@@ -108,21 +107,21 @@ class TestAUniformBarrel:
 
 class TestTheCoolantCeilings:
 
-    def testABulkCeilingPassedIsRefused(self, tmp_path):
+    def testABulkCeilingPassedIsRefused(self):
 
         with pytest.raises(ThermalConstraintError, match = 'bulk coolant'):
-            solveBarrel('counterflow', tmp_path, maxCoolantTemperature = 50.0)
+            solveBarrel('counterflow', maxCoolantTemperature = 50.0)
 
-    def testAColdWallCeilingPassedInTheManualModeIsRefused(self, tmp_path):
+    def testAColdWallCeilingPassedInTheManualModeIsRefused(self):
 
         with pytest.raises(ThermalConstraintError, match = 'coolant-side wall'):
-            solveBarrel('counterflow', tmp_path, maxColdWallTemperature = 100.0)
+            solveBarrel('counterflow', maxColdWallTemperature = 100.0)
 
-    def testTheThermalSizingHoldsTheColdWallAtItsCeiling(self, tmp_path):
+    def testTheThermalSizingHoldsTheColdWallAtItsCeiling(self):
 
         # Sized against an 800 K hot wall with a 200 K cold wall ceiling, the ceiling binds: the
         # channels shrink until the coolant face sits at it, and the hot wall is left below 800 K
-        state = solveBarrel('counterflow', tmp_path, channelSizingMode = 'thermal',
+        state = solveBarrel('counterflow', channelSizingMode = 'thermal',
                             maxWallTemperature = 800.0, maxColdWallTemperature = 200.0)
 
         coldWall = np.asarray(state.channelThermalResults['coldWallTemperature'])

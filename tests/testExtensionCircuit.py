@@ -34,7 +34,7 @@ def dumpCooled(tmp_path_factory):
 
 class TestADumpCooledExtension:
 
-    def testTheCircuitIsTheChamberMarchOnTheExtensionsStations(self, dumpCooled, tmp_path):
+    def testTheCircuitIsTheChamberMarchOnTheExtensionsStations(self, dumpCooled):
 
         from NOVA.regenThermal import RegenThermalContext
 
@@ -49,7 +49,7 @@ class TestADumpCooledExtension:
                                          nChannel = 90, channelType = 'circle',
                                          hotWallThickness = dumpCooled.hotWallThickness,
                                          infillThickness = dumpCooled.infillThickness)
-        thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
+        thermal = RegenThermalContext(material = dumpCooled.material)
         standalone = solveChannelRadii(_sizingState(state, solution.stations, 'coflow'), geometry, thermal)
 
         assert np.array_equal(standalone.channelThermalResults['temperature'],
@@ -98,7 +98,7 @@ class TestTheCircuitRefusals:
                                           'extensionCoolantMassFlow': 1.0, 'extensionFilmSlots': []})
 
 @pytest.mark.parametrize('family', ['rectangular', 'helical'])
-def testACircularCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, tmp_path, family):
+def testACircularCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, family):
 
     '''
 
@@ -111,7 +111,7 @@ def testACircularCircuitIsCircularWhateverTheChamberJacketsSection(dumpCooled, t
     from NOVA.extensionCircuit import solveExtensionCircuit
     from NOVA.regenThermal import RegenThermalContext
 
-    thermal = RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
+    thermal = RegenThermalContext(material = dumpCooled.material)
     state = dumpCooled.extensionCircuitState()
     circular = solveExtensionCircuit(state, thermal)
 
@@ -147,11 +147,11 @@ class TestTheCircuitsOwnSection:
     '''
 
     @staticmethod
-    def thermal(dumpCooled, tmp_path):
+    def thermal(dumpCooled):
 
         from NOVA.regenThermal import RegenThermalContext
 
-        return RegenThermalContext(material = dumpCooled.material, dataFolder = str(tmp_path))
+        return RegenThermalContext(material = dumpCooled.material)
 
     @staticmethod
     def circuitState(dumpCooled, family, **settings):
@@ -163,7 +163,7 @@ class TestTheCircuitsOwnSection:
         return state
 
     @pytest.mark.parametrize('family', ['rectangular', 'helical'])
-    def testEachSectionIsTheChamberMarchOfItsFamily(self, dumpCooled, tmp_path, family):
+    def testEachSectionIsTheChamberMarchOfItsFamily(self, dumpCooled, family):
 
         '''
 
@@ -176,7 +176,7 @@ class TestTheCircuitsOwnSection:
         from NOVA.extensionCircuit import EXTENSIONSECTIONSETTINGS, solveExtensionCircuit
         from NOVA.regenChannels import _geometryInputs
 
-        thermal = self.thermal(dumpCooled, tmp_path)
+        thermal = self.thermal(dumpCooled)
         circuit = solveExtensionCircuit(self.circuitState(dumpCooled, family, **FAMILYSETTINGS[family]), thermal)
 
         # The circular circuit's sizing state on the same stations, given the family and its
@@ -195,20 +195,20 @@ class TestTheCircuitsOwnSection:
         assert np.array_equal(circuit.sizing.channelWidth, standalone.channelWidth)
         assert circuit.sizing.channelType == family
 
-    def testTheSectionMovesTheCircuit(self, dumpCooled, tmp_path):
+    def testTheSectionMovesTheCircuit(self, dumpCooled):
 
         '''Each family is a different circuit on the same extension, not the circle relabelled.'''
 
         from NOVA.extensionCircuit import solveExtensionCircuit
 
-        thermal = self.thermal(dumpCooled, tmp_path)
+        thermal = self.thermal(dumpCooled)
         outlets = {family: solveExtensionCircuit(self.circuitState(dumpCooled, family, **FAMILYSETTINGS.get(family, {})),
                                                  thermal).outletPressure
                    for family in ('circle', 'rectangular', 'helical')}
 
         assert len(set(outlets.values())) == 3, outlets
 
-    def testAnUnsetSettingIsTheChamberJacketsOwn(self, dumpCooled, tmp_path):
+    def testAnUnsetSettingIsTheChamberJacketsOwn(self, dumpCooled):
 
         '''
 
@@ -219,7 +219,7 @@ class TestTheCircuitsOwnSection:
 
         from NOVA.extensionCircuit import EXTENSIONSECTIONSETTINGS, solveExtensionCircuit
 
-        thermal = self.thermal(dumpCooled, tmp_path)
+        thermal = self.thermal(dumpCooled)
         settings = FAMILYSETTINGS['helical']
         explicit = solveExtensionCircuit(self.circuitState(dumpCooled, 'helical', **settings), thermal)
 

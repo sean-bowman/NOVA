@@ -7,12 +7,12 @@ The reference nozzle, run through every part of the tool.
 
 `assets/NOVANozzle.json` reaches most of NOVA on its own: contour, chamber, a one-and-a-half-pass
 cooling jacket to the exit with its turnaround ring, film, the outlet volute, keep-out,
-printability and the correlated plume all run from `generateNozzle()`. The same engine with a
-single pass and a radiation-cooled extension is `assets/examples/novaSinglePass.json`, and the
-other examples there cover the remaining cooling architectures. Four capabilities have no configuration key and are driven here against the
-geometry that run produced: the characteristics plume march, the compressible boundary layer, an
-ablative liner as the alternative to a cooled wall, and the materials store the wall alloys come
-from.
+printability, wall friction and the plume, correlated and marched, all run from
+`generateNozzle()`. The same engine with a single pass and a radiation-cooled extension is
+`assets/examples/novaSinglePass.json`, and the other examples there cover the remaining cooling
+architectures. Three things are driven here against the geometry that run produced: the
+compressible boundary layer on a wall held at one temperature, an ablative liner as the
+alternative to a cooled wall, and the materials store the wall alloys come from.
 
 The engine is a 100 kN LOX/LH2 upper stage: Pc = 1000 psia, MR = 5.5, area ratio 40, a truncated
 ideal contour at an 80 percent length fraction. The operating point matches the CEA validation
@@ -36,11 +36,10 @@ One of the numbers printed below rests on an input chosen for this example rathe
 the ablative liner's char removal efficiency is a calibration fitted to nothing. It is called out
 where it prints.
 
-Two results come out negative on this engine, and each is the solver reporting rather than
-failing. The plume march reaches only the near-lip region and says so, because a truncated ideal
-contour leaves a 9 degree divergent exit and the march degrades with that angle. The ablative
-liner recedes the throat by a centimeter in eight seconds, which is what an uncooled liner does on
-a hydrogen engine and is the reason this one is regeneratively cooled.
+The plume march covers two lip radii past the exit, the reach it conserves mass over, and prints
+its mass continuity error. The ablative liner recedes the throat by a centimeter in eight seconds,
+which is what an uncooled liner does on a hydrogen engine and is the reason this one is
+regeneratively cooled.
 
 All units are mass base SI.
 
@@ -124,8 +123,8 @@ def reportConfiguredFeatures(nozzle):
         print('  circuit                      %s' % nozzle.coolantCircuit)
         circuit = getattr(nozzle, 'coolantCircuitSolution', None)
         if circuit is not None:
-            print('
-'.join('  ' + line for line in circuit.report().splitlines()))
+            for line in circuit.report().splitlines():
+                print('  ' + line)
     else:
         print('  not built on this run')
 
@@ -145,14 +144,11 @@ def reportConfiguredFeatures(nozzle):
     else:
         print('  not built on this run')
 
-def marchThePlume(nozzle):
+def reportThePlumeMarch(nozzle):
 
     '''
 
-    The plume interior, by continuing the characteristics march past the lip.
-
-    `generateNozzle` runs the correlated plume only. The march is the other model, and it has no
-    configuration key, so it is driven here.
+    The plume interior the run marched past the lip, over the distance `plumeFieldReach` names.
 
     Parameters:
     -----------
@@ -166,23 +162,18 @@ def marchThePlume(nozzle):
     print('Plume interior, method of characteristics')
     print(RULE)
 
-    ambient = float(nozzle.plumeAmbientPressure)
-    field = nozzle.plumeField(ambientPressure = ambient, numRays = 24, exitPoints = 60)
+    field = nozzle.nozzlePlumeField
 
-    print('  ambient                      %8.0f Pa' % ambient)
-
+    print('  ambient                      %8.0f Pa' % float(nozzle.plumeAmbientPressure))
     print('  solved                       %s' % field.solved)
-    print('  within the tested envelope   %s' % field.withinEnvelope)
+    print('  conserves mass               %s' % field.trustworthy)
     print('  exit Mach number             %8.3f' % field.exitMach)
     print('  exit pressure ratio          %8.3f' % field.exitPressureRatio)
-    print('  lip turn angle               %8.2f deg' % field.lipTurnAngle)
-    print('  points solved                %8d' % len(np.asarray(field.nodeX).ravel()))
-    print('  shock cells resolved         %8s' % field.cellsResolved)
-    print('  Mach disk present            %s' % field.machDiskPresent)
+    print('  lip turn angle               %8.2f deg' % np.degrees(field.lipTurnAngle))
+    print('  points solved                %8d' % field.nodeX.size)
 
-    if field.notes:
-        for note in field.notes:
-            print('  note: %s' % note)
+    for note in field.notes:
+        print('  note: %s' % note)
 
     return field
 
@@ -192,8 +183,9 @@ def solveTheBoundaryLayer(nozzle):
 
     Compressible turbulent boundary layer along the wall the contour produced.
 
-    The layer is what stands between the inviscid contour and the wall it is cut to. It has no
-    configuration key either.
+    The layer is what stands between the inviscid contour and the wall it is cut to. The run
+    marches it on the jacket's solved wall temperature and keeps the friction it costs; this is
+    the same march on a uniform 800 K wall, with the thicknesses it returns.
 
     Parameters:
     -----------
@@ -347,7 +339,7 @@ def main():
 
     nozzle = referenceNozzle()
     reportConfiguredFeatures(nozzle)
-    marchThePlume(nozzle)
+    reportThePlumeMarch(nozzle)
     solveTheBoundaryLayer(nozzle)
     ablativeAlternative(nozzle)
     reportTheMaterialsStore()

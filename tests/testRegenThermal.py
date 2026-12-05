@@ -275,20 +275,12 @@ class TestContext:
 
     '''The context is the whole of the model coupling to a Nozzle.'''
 
-    def testDefaultsAreInert(self):
+    def testItCarriesTheWallAlloyAlone(self):
 
-        context = RegenThermalContext()
-
-        assert context.material   == 'GRCop-42'
-        assert context.dataFolder == ''
-
-    def testItCarriesNothingThatChangesANumber(self):
-
-        # Every field is an output or material setting. If a field is added that feeds the
-        # arithmetic, this list has to change, which is the point of the test.
-        fields = set(RegenThermalContext.__dataclass_fields__)
-
-        assert fields == {'material', 'dataFolder'}
+        # If the model comes to need more of a Nozzle than its wall alloy, this list has to
+        # change, which is the point of the test.
+        assert set(RegenThermalContext.__dataclass_fields__) == {'material'}
+        assert RegenThermalContext().material == 'GRCop-42'
 
 class TestInputValidation:
 
@@ -788,6 +780,18 @@ class TestModelSafeguards:
         monkeypatch.setattr(regenThermal, 'fluidProps', poisoned)
 
         with pytest.raises(NumericalInstabilityError, match = 'NaN'):
+            regenHeatTransferModel(RegenThermalContext(), self.inputs())
+
+    def testAWallSolveThatFailsNamesItsStationAndChannel(self, monkeypatch):
+
+        from NOVA import regenThermal
+
+        def failing(*arguments, **keywords):
+            raise ValueError('The wall temperature has no root.')
+
+        monkeypatch.setattr(regenThermal, 'solveStationWallTemperature', failing)
+
+        with pytest.raises(ValueError, match = r'has no root\. Station 0, circle channel\.$'):
             regenHeatTransferModel(RegenThermalContext(), self.inputs())
 
     def testAStationThatSpendsMorePressureThanItHasStopsTheMarch(self):

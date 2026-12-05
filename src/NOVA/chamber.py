@@ -78,7 +78,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from scipy.optimize import brentq, fsolve
 
 from .geometryTools import arcSpline, parallelOffset
 from .errors import GeometricConstraintError, InvalidInputError
@@ -390,9 +389,7 @@ def solveConvergingSection(state, convergingSectionAngle: float = 'default', cha
     validateConvergingSectionInputs(state, convergingSectionAngle, chamberDiameter, inletVolute, outletVolute)
 
     # Locally scoped imports
-    from scipy.interpolate import UnivariateSpline, interp1d
-    from scipy.optimize import fsolve, brentq
-    from pandas import read_csv
+    from scipy.interpolate import UnivariateSpline
 
     # -- Helper Function(s) -- #
 
