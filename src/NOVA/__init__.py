@@ -34,7 +34,7 @@ solvers.
 
 '''
 
-__version__ = '0.1.3'
+__version__ = '0.1.4'
 
 # Import order runs from the modules with no siblings of their own outward to the facade, so a
 # circular import should surface here
