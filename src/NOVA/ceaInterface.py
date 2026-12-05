@@ -58,7 +58,7 @@ os.environ['PATH'] = ';'.join(
 from rocketcea.cea_obj import CEA_Obj, add_new_fuel, add_new_oxidizer
 from rocketcea.input_cards import oxCards, fuelCards
 
-__all__ = ['CEA', 'getAvailableFuels', 'getAvailableOxidizers']
+__all__ = ['CEA', 'cardTemperature', 'getAvailableFuels', 'getAvailableOxidizers']
 
 # ------------------------------------------------------------------------------------------------------------------------------------ #
 # -- Unit conversions -- #
@@ -360,6 +360,38 @@ def getAvailableOxidizers() -> list:
     Return every oxidizer name this interface accepts, including custom cards.
     '''
     return sorted(set(OXIDIZERALIASES.values()) | set(oxCards.keys()))
+
+def cardTemperature(name: str, kind: str) -> float | None:
+
+    '''
+
+    The temperature a propellant's CEA card fixes it at [K].
+
+    Parameters:
+    -----------
+    name : str
+        The propellant as a configuration names it: an alias or an exact rocketcea card key.
+    kind : str
+        'fuel' or 'oxidizer'.
+
+    Returns:
+    --------
+    float | None : the card's t(k); None for a name the interface does not take, or a card
+    that carries no temperature
+
+    '''
+
+    if kind == 'fuel':
+        aliases, customCards, builtinCards = FUELALIASES, CUSTOMFUELCARDS, fuelCards
+    else:
+        aliases, customCards, builtinCards = OXIDIZERALIASES, CUSTOMOXIDIZERCARDS, oxCards
+    canonicalName = aliases.get(normalizeName(name), name)
+    card = customCards.get(canonicalName, builtinCards.get(canonicalName))
+    if card is None:
+        return None
+    temperature = _cardTemperature(card)
+
+    return float(temperature) if np.isfinite(temperature) else None
 
 # ------------------------------------------------------------------------------------------------------------------------------------ #
 # -- Inlet temperature handling -- #

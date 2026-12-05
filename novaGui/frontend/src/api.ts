@@ -8,7 +8,8 @@
 
 import type {
     Config, ExportIndex, ExportResult, ExportTarget, ExtensionEntry, FluidCatalog, FluidInfo, FluidRequest, FluidResult, FormState,
-    Health, MeshPreview, Mode, PlumeSweep, PlumeSweepList, PlumeSweepRequest, ResultTable, RunCoolant, RunEntry, RunEvent, RunList,
+    Health, MeshPreview, Mode, PlumeSweep, PlumeSweepList, PlumeSweepRequest, PropellantEntry, ResultTable, RunCoolant, RunEntry,
+    RunEvent, RunList,
     Schema, Settings, Submitted, Sweep, SweepList, SweepRequest, UpdateCheck, ValidationDetail, ViewIndex, WallSample,
 } from './types';
 
@@ -64,6 +65,8 @@ export const api = {
     wallMaterial: (name: string, temperatureK: number) =>
         request<WallSample>(`/api/materials/wall${query({ name, temperatureK })}`),
     extensionMaterial: (name: string) => request<ExtensionEntry>(`/api/materials/extension${query({ name })}`),
+    propellant: (kind: 'fuel' | 'oxidizer', name: string) =>
+        request<PropellantEntry>(`/api/propellant${query({ kind, name })}`),
     settings: () => request<Settings>('/api/settings'),
     saveSettings: (settings: Partial<Settings>) => request<Settings>('/api/settings', jsonBody('PUT', settings)),
     runs: () => request<RunList>('/api/runs'),

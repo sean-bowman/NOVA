@@ -7,15 +7,16 @@
    Sean Bowman [11/27/2026]
    ======================================== */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useCallback, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { api } from '../src/api';
 import { DesignForm } from '../src/design/DesignForm';
-import type { Config, FormState } from '../src/types';
-import { defaults, quietForm, schema } from './fixtures';
+import type { Config, FormState, Schema } from '../src/types';
+import { combustion, defaults, fuel, fuelInitialTemperature, quietForm, schema } from './fixtures';
 
-function Harness({ start = defaults, formState = quietForm }: { start?: Config; formState?: FormState }) {
+function Harness({ start = defaults, formState = quietForm, form = schema }: { start?: Config; formState?: FormState; form?: Schema }) {
     const [config, setConfig] = useState<Config>(start);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const onPatch = useCallback((patch: Config) => setConfig((previous) => ({ ...previous, ...patch })), []);
@@ -34,7 +35,7 @@ function Harness({ start = defaults, formState = quietForm }: { start?: Config; 
         });
     }, []);
     const ignore = () => undefined;
-    return <DesignForm schema={schema} config={config} formVersion={0} formState={formState} errors={errors}
+    return <DesignForm schema={form} config={config} formVersion={0} formState={formState} errors={errors}
                        onPatch={onPatch} onError={onError} onReset={ignore} onLoadExample={ignore} onSave={ignore} />;
 }
 
@@ -148,5 +149,21 @@ describe('the problems', () => {
         render(<Harness />);
         fireEvent.change(screen.getByLabelText('Thrust'), { target: { value: '' } });
         expect(within(sectionOf('Combustion')).getByText('1 to fix')).toBeTruthy();
+    });
+});
+
+describe('choosing a propellant', () => {
+    it('sets its inlet temperature to the one its card holds it at', async () => {
+        const propellant = vi.spyOn(api, 'propellant').mockResolvedValue({ fill: { fuelInitialTemperature: 298.15 } });
+        const start = { Fuel: 'LH2', fuelInitialTemperature: 20.27 };
+        const form = { ...schema, groups: [{ ...combustion, items: [fuel, fuelInitialTemperature] }], defaults: start };
+        render(<Harness form={form} start={start} />);
+        const input = screen.getByLabelText('Fuel') as HTMLInputElement;
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'RP-1' } });
+        fireEvent.blur(input);
+        expect(propellant).toHaveBeenCalledWith('fuel', 'RP_1');
+        await waitFor(() => expect((screen.getByLabelText('Fuel inlet temperature') as HTMLInputElement).value).toBe('298.15'));
+        propellant.mockRestore();
     });
 });

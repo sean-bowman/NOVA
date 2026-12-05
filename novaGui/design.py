@@ -3,9 +3,10 @@
 '''
 
 The Design form's pieces beyond the schema: the cross-field checks, the wall alloy's sampled
-properties and the radiative extension material's store entry.
+properties, the radiative extension material's store entry and the inlet temperature a chosen
+propellant starts at.
 
-The browser reaches them through `checks`, `wallSample` and `extensionEntry`. One check is left
+The browser reaches them through `checks`, `wallSample`, `extensionEntry` and `propellantEntry`. One check is left
 to the form itself, that a required selector option has a value, because it reads the selector
 rows themselves; the browser's selector row blocks the run on it.
 
@@ -262,6 +263,34 @@ def wallSample(name: str, temperatureK: float) -> dict:
     result['measured'] = {key: bool(value) for key, value in dict(sample.get('measured') or {}).items()}
 
     return result
+
+def propellantEntry(kind: str, name: str) -> dict:
+
+    '''
+
+    The inlet temperature choosing a propellant sets: the temperature its CEA card holds it at.
+
+    A temperature away from the card's moves the card's enthalpy where the propellant has an
+    equation of state and warns where it has none, so a newly chosen propellant starts at the
+    card's own temperature: CEA's standard result, with no warning.
+
+    Parameters:
+    -----------
+    kind : str
+        'fuel' or 'oxidizer'.
+    name : str
+        The propellant as the config names it.
+
+    Returns:
+    --------
+    dict : {'fill': {config key: value}}; the fill is empty for a name CEA does not take
+
+    '''
+
+    temperature = backend.ceaModule().cardTemperature(name, kind)
+    key = 'fuelInitialTemperature' if kind == 'fuel' else 'oxidizerInitialTemperature'
+
+    return {'fill': {} if temperature is None else {key: temperature}}
 
 def extensionEntry(name: str) -> dict:
 

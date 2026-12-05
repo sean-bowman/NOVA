@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FieldRow } from '../src/design/FieldRow';
 import { sameValue, toSI } from '../src/design/units';
 import type { Config, ConfigValue, FieldSpec } from '../src/types';
-import { chamberPressure, divergingSectionType, makeCoolingChannels, maxWallTemperature, nChannel, units } from './fixtures';
+import { chamberPressure, divergingSectionType, fuel, makeCoolingChannels, maxWallTemperature, nChannel, units } from './fixtures';
 
 interface HarnessProps {
     spec: FieldSpec;
@@ -22,9 +22,10 @@ interface HarnessProps {
     notes?: string[];
     flagged?: boolean;
     spy?: (patch: Config) => void;
+    choose?: (value: ConfigValue) => void;
 }
 
-function Harness({ spec, start, notes, flagged, spy }: HarnessProps) {
+function Harness({ spec, start, notes, flagged, spy, choose }: HarnessProps) {
     const [value, setValue] = useState<ConfigValue>(start);
     const [error, setError] = useState<string | null>(null);
     const onChange = useCallback((patch: Config) => {
@@ -36,7 +37,7 @@ function Harness({ spec, start, notes, flagged, spy }: HarnessProps) {
         <>
             <FieldRow spec={spec} value={value} defaultValue={spec.default} units={units} visible
                       changed={!sameValue(value, spec.default)} error={error} flagged={flagged} notes={notes}
-                      onChange={onChange} onError={onError} />
+                      onChange={onChange} onError={onError} onChoose={choose} />
             <output data-testid="value">{JSON.stringify(value)}</output>
         </>
     );
@@ -192,5 +193,37 @@ describe('the other editors', () => {
         expect(select.value).toBe('bell');
         fireEvent.change(select, { target: { value: 'Conical (cone)' } });
         expect(held()).toBe('cone');
+    });
+});
+
+describe('an editable choice', () => {
+    it('chooses a listed name once, when it is typed or picked in full', () => {
+        const choose = vi.fn();
+        render(<Harness spec={fuel} start="LH2" choose={choose} />);
+        type(entry('Fuel'), 'RP');
+        expect(choose).not.toHaveBeenCalled();
+        fireEvent.change(entry('Fuel'), { target: { value: 'RP-1' } });
+        fireEvent.blur(entry('Fuel'));
+        expect(choose).toHaveBeenCalledTimes(1);
+        expect(choose).toHaveBeenCalledWith('RP_1');
+        expect(held()).toBe('RP_1');
+    });
+
+    it('chooses a name typed outside the list when the entry is left', () => {
+        const choose = vi.fn();
+        render(<Harness spec={fuel} start="LH2" choose={choose} />);
+        type(entry('Fuel'), 'LCH4');
+        expect(choose).not.toHaveBeenCalled();
+        fireEvent.blur(entry('Fuel'));
+        expect(choose).toHaveBeenCalledTimes(1);
+        expect(choose).toHaveBeenCalledWith('LCH4');
+    });
+
+    it('chooses nothing when the entry is left as it was', () => {
+        const choose = vi.fn();
+        render(<Harness spec={fuel} start="LCH4" choose={choose} />);
+        fireEvent.focus(entry('Fuel'));
+        fireEvent.blur(entry('Fuel'));
+        expect(choose).not.toHaveBeenCalled();
     });
 });

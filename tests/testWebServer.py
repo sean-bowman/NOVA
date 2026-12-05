@@ -965,6 +965,30 @@ def testTheExtensionMaterialRouteFillsWhatTheStoreCarries(client, name, filled):
     else:
         assert entry['note'].startswith('Limit ')
 
+@pytest.mark.parametrize('kind, name, filled', [
+    ('fuel', 'RP-1', {'fuelInitialTemperature': 298.15}),
+    ('fuel', 'LCH4', {'fuelInitialTemperature': 111.66}),
+    ('fuel', 'HDPE', {'fuelInitialTemperature': 1010.0}),
+    ('oxidizer', 'LOX', {'oxidizerInitialTemperature': 90.18}),
+    ('oxidizer', 'N2O', {'oxidizerInitialTemperature': 298.15}),
+    ('fuel', 'Unobtainium', {}),
+])
+def testThePropellantRouteFillsTheCardTemperature(client, kind, name, filled):
+    '''A chosen propellant's inlet temperature is the t(k) its CEA card holds it at; an unknown name fills nothing.'''
+    entry = client.get('/api/propellant', params = {'kind': kind, 'name': name}).json()
+    assert entry['fill'] == filled
+
+def testThePropellantRouteRefusesAnotherKind(client):
+    assert client.get('/api/propellant', params = {'kind': 'monopropellant', 'name': 'N2H4'}).status_code == 422
+
+@pytest.mark.parametrize('kind, choices', [('fuel', 'fuelChoices'), ('oxidizer', 'oxidizerChoices')])
+def testEveryListedPropellantHasACardTemperature(kind, choices):
+    '''Every propellant the form lists fills its inlet temperature when chosen.'''
+    from novaGui import configSchema, design
+    missing = [value for _, value in getattr(configSchema, choices)
+               if not design.propellantEntry(kind, value)['fill']]
+    assert missing == []
+
 #--------------------------------------------------------------------------------------------------------------------------#
 # -- Cooling figures -- #
 #--------------------------------------------------------------------------------------------------------------------------#

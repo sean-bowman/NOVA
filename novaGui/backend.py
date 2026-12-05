@@ -24,6 +24,18 @@ def figuresModule():
     from NOVA import figures
     return figures
 
+def ceaModule():
+
+    '''
+
+    The NOVA CEA interface, for the propellant cards' temperatures. The first call loads
+    rocketcea's Fortran library; a request thread makes it, never the main thread.
+
+    '''
+
+    from NOVA import ceaInterface
+    return ceaInterface
+
 def materialsModule():
 
     '''

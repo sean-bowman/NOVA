@@ -118,6 +118,11 @@ export interface ExtensionEntry {
     fill: Record<string, number>;
 }
 
+/** The inlet temperature a chosen propellant starts at: empty for a name CEA does not take */
+export interface PropellantEntry {
+    fill: Record<string, number>;
+}
+
 export type RunStateName = 'idle' | 'running' | 'done' | 'error' | 'cancelled';
 
 export interface RunSummary {
