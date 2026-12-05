@@ -27,7 +27,7 @@ import pytest
 
 from NOVA.characteristics import (CharacteristicGas, axisymmetricMethodOfCharacteristics,
                              wallCharacteristicProjection)
-from NOVA.gasDynamics import prandtlMeyerAngle
+from NOVA.gasDynamics import areaMachRelation, machFromAreaRatio, prandtlMeyerAngle
 from NOVA.plume import PlumeFlow, PlumePoint, plumeInteriorPoint
 
 GAMMA, GAS_CONSTANT, STAGNATION_TEMPERATURE = 1.22, 480.0, 3500.0
@@ -207,6 +207,29 @@ def testTheSchemeIsSecondOrderInTheStateJump():
     orders = [np.log2(earlier / later) for earlier, later in zip(residuals, residuals[1:])]
     assert min(orders) > 1.8, f'observed orders {orders}'
     assert max(orders) < 2.2, f'observed orders {orders}'
+
+def testThePointNextToTheAxisConvergesToSourceFlow(gas):
+    '''
+    With its first point on the axis the solver drops the term that is singular there and solves
+    what is left as a pair of linear equations. Source flow, the radial flow of a cone, is an
+    exact solution to hold it to: the Mach number depends on the distance from the apex alone,
+    through the area ratio, and the flow angle is the polar angle.
+
+    Both upstream points sit on one sphere, at Mach 3, and the next point lies downstream of it.
+    Halving the angle between them quarters the error in Mach number and in flow angle.
+    '''
+    startArea = areaMachRelation(3.0, gas.gamma)
+    errors = []
+    for angle in [0.02, 0.01, 0.005, 0.0025]:
+        kernel = (3.0, 0.0, 1.0, 0.0, 3.0, angle, math.cos(angle), math.sin(angle))
+        mach, flowAngle, x, r = axisymmetricMethodOfCharacteristics(gas, kernel, numPoints = 1)
+        exactMach = machFromAreaRatio(startArea * (x ** 2 + r ** 2), gas.gamma)
+        errors.append((abs(mach - exactMach), abs(flowAngle - math.atan2(r, x))))
+
+    errors = np.array(errors)
+    orders = np.log2(errors[:-1] / errors[1:])
+    assert errors[0].max() < 1e-4
+    assert orders.min() > 1.9 and orders.max() < 2.1, f'observed orders {orders}'
 
 def testIntersectionLiesOnTheLeftRunningCharacteristic(gas):
     '''

@@ -90,12 +90,11 @@ def jacket(tmp_path_factory):
                               regenTruncationValue = 10.0, makeRadiativeExtension = False,
                               makeInletVolute = False, makeOutletVolute = False, filmCooling = False,
                               numCrossSections = 30, nChannel = 30)
-    folder = str(tmp_path_factory.mktemp('circuitThermal'))
     geometry = ChannelGeometryInputs(numCrossSections = 30, numCSPointsChannel = 24,
                                      nChannel = nozzle.nChannel, channelType = 'circle',
                                      hotWallThickness = nozzle.hotWallThickness,
                                      infillThickness = nozzle.infillThickness)
-    thermal = RegenThermalContext(material = nozzle.material, dataFolder = folder)
+    thermal = RegenThermalContext(material = nozzle.material)
     return nozzle, copy.deepcopy(nozzle.channelSizingSolution), geometry, thermal
 
 @pytest.fixture(scope = 'module')

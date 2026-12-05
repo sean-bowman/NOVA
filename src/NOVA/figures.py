@@ -71,7 +71,7 @@ if headlessPlots():
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 import plotly.graph_objects as go
-from plotly.express.colors import sample_colorscale
+from plotly.colors import sample_colorscale
 from plotly.offline import plot as _writePlotlyFigure
 
 from . import palette as figurePalette

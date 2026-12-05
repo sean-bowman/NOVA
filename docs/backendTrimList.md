@@ -10,7 +10,6 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 
 | Item | What | Lines in `src/NOVA` | Action | Depends on |
 | --- | --- | --- | --- | --- |
-| [T3](#t3-pandas-and-sympy) | The pandas and sympy dependencies | about 150 | Remove and replace | |
 | [T4](#t4-figure-display-at-run-time) | Figure display at run time, `NOVA_HEADLESS` | about 75, and 15 files that set the variable | Decide | |
 | [T5](#t5-plume-solvers-off-the-product-path) | Plume solvers off the product path | 1,621 of `plume.py`'s 2,872; 38 in `stationMarch.py` | Remove one; decide the rest | |
 | [T6](#t6-re-exports-in-nozzlepy) | Re-exports in `Nozzle.py` | about 30 | Point importers at the home modules | T5 |
@@ -19,21 +18,10 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 | [T9](#t9-cea-wrapper-compatibility-layer) | The CEA wrapper's compatibility layer | about 45 | Remove | |
 | [T11](#t11-two-matplotlib-renderers) | Two Matplotlib renderers of the same five views | about 150 | Decide | T4 |
 | [T12](#t12-commented-out-code) | Commented-out code and editor scaffolding | 85 | Remove | |
-| [T13](#t13-repository-leftovers) | `dependencies.txt`; local build output | | Remove | T3 |
+| [T13](#t13-repository-leftovers) | `dependencies.txt`; local build output | | Remove | |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
 A new item takes the next number, T15.
-
-### T3. pandas and sympy
-
-Each dependency hangs on vestigial code:
-
-- **pandas.** `regenThermal.regenHeatTransferModel` defines `dumpDebugInfo` (141 lines), which writes every local variable to `timeout_debug_regenHeatTransferModel_<time>.csv` when a station's wall solve raises, to a `timeout_debug_output` folder in the working directory when the run has no data folder, with a Windows-only separator in the path. The error it re-raises already names the station and channel. `chamber.solveConvergingSection` imports `read_csv` and never calls it, and imports `fsolve` and `brentq` a second time.
-- **sympy.** `characteristics.axisymmetricMethodOfCharacteristics` builds a `sympy.Matrix` and calls `rref()` to solve one 2-by-2 linear system for the flow angle and velocity at a point on the axis. Cramer's rule in floats replaces it.
-
-`figures.py` imports `sample_colorscale` from `plotly.express.colors`; `plotly.colors` carries the same function without loading plotly express. After the changes, `pyproject.toml` and `packaging/constraints.txt` drop pandas and sympy. Installed, sympy is 77 MB (and mpmath 4.9 MB) and pandas 71 MB; in a local build of the desktop app pandas holds 16 MB of the 238 MB folder, and sympy goes into the archive as bytecode. A release build measures the saving.
-
-Check: the sympy replacement is the one change on this list that can move a number. `python tests/regressionHarness.py --compare` must stay bit-identical; if the closed form differs in the last bits, the harness reports by how much.
 
 ### T4. Figure display at run time
 
@@ -112,21 +100,16 @@ These are called by tests and nothing in the product. Some are verification orac
 
 | Item | What went |
 | --- | --- |
-| T1 | The plotly heat transfer dashboard: `figures.regenHeatTransferModelPlots`, `channelSizing.drawSizingFigure`, the per-pass draws of the coolant and extension circuits and their figure names, `Nozzle.regenHeatTransferModelPlots`, and the `heatTransferModelOutput*.html` files, about 1 s and 4.7 MB a pass. With nothing left to draw, `regenThermal.regenHeatTransferModel` always returns its results, and `RegenThermalContext` carries the wall alloy and the data folder alone, so the copies of the context made to switch the figure off go too. The GUI's jacket views draw the same station arrays from `channelThermalResults`, and the model comparison showcase reads them there |
+| T1 | The plotly heat transfer dashboard: `figures.regenHeatTransferModelPlots`, `channelSizing.drawSizingFigure`, the per-pass draws of the coolant and extension circuits and their figure names, `Nozzle.regenHeatTransferModelPlots`, and the `heatTransferModelOutput*.html` files, about 1 s and 4.7 MB a pass. With nothing left to draw, `regenThermal.regenHeatTransferModel` always returns its results, and `RegenThermalContext` carries no figure settings, so the copies of the context made to switch the figure off go too. The GUI's jacket views draw the same station arrays from `channelThermalResults`, and the model comparison showcase reads them there |
 | T2 | `fluidProperties.fluidView`, the property viewer of a Streamlit app, and joblib, which it alone used. The GUI's Fluids workspace replaces it ([guiRoadmap.md](guiRoadmap.md), G27) |
+| T3 | The pandas and sympy dependencies. `dumpDebugInfo` in `regenThermal.regenHeatTransferModel`, which wrote a failed station's local variables to a CSV, and `RegenThermalContext.dataFolder`, which it alone read; the error still names the station and channel. `characteristics.axisymmetricMethodOfCharacteristics` solves the point next to the axis by elimination in floats, to the same bits as `sympy.Matrix.rref`, and `tests/testCharacteristics.py` holds that point to exact source flow. The unused pandas and scipy imports of `chamber.py` |
 | T10 | `novaGui.runner.findOutputs`, `figureFiles` and `htmlFiles`; `viewCatalog.ViewSpec.htmlKey` and the unread `outputs` argument of `viewCatalog.availableViews`; `configSchema.Field.choiceLabels` and `labelToValue`, the Tkinter form's combobox helpers |
-
----
-
-## Defect found
-
-`examples/novaNozzle.py` does not parse: at lines 126 and 127 a `'\n'` in `print('\n'.join(...))` is a literal line break, which ends the string. Python raises `SyntaxError` before the example runs. The suite never imports the examples, so nothing catches it; a test that compiles every file under `examples/` would.
 
 ---
 
 ## Checking a removal
 
-Every item: the full suite (the Tests workflow on its pull request) and `python tests/regressionHarness.py --compare`, which holds the nozzle's public state at exact equality. T3, T5 and T6 change what the desktop app bundles, and their pull request runs the release build and smoke test because it touches `pyproject.toml` or the bundled modules.
+Every item: the full suite (the Tests workflow on its pull request) and `python tests/regressionHarness.py --compare`, which holds the nozzle's public state at exact equality. T5 and T6 change what the desktop app bundles. The release build and smoke test run on a pull request that touches `pyproject.toml` or `packaging/`.
 
 ## Method
 
