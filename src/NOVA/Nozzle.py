@@ -1444,6 +1444,7 @@ class Nozzle:
             self.Fuel, self.Oxidizer, float(self.gasGeneratorMixtureRatio),
             float(self.gasGeneratorPressure), float(self.turbinePressureRatio),
             float(self.turbineEfficiency), float(self.turbineExhaustMassFlow),
+            fuelInitialTemperature = self.fuelInitialTemperature,
             oxidizerInitialTemperature = self.oxidizerInitialTemperature)
         print(self.turbineExhaust.report())
 

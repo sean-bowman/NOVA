@@ -23,12 +23,22 @@ held across threads in this process and, through a lock file in that same
 directory, across processes on the machine. Parallel work that calls CEA
 runs at the speed of one solver however it is launched.
 
+INLET TEMPERATURES: a card fixes its propellant at one temperature. `_resolveInletCard` takes a
+propellant at another by moving the card's enthalpy by the REFPROP or CoolProp enthalpy difference
+between the card's state and the inlet temperature at chamber pressure; docs/ceaInterface.md
+describes the states. Validation (tests/testInletTemperature.py): in the ideal-gas limit the gas
+shifts match CEA's thermo.lib (the NASA Glenn polynomials, NASA/TP-2002-211556) within 0.18
+percent for O2, H2, CH4 and N2O from 200 to 600 K, and each liquid card matches REFPROP's saturated
+liquid at its temperature within 2 percent (LOX, para-hydrogen, CH4, ethanol). The propane card is
+4.7 percent off REFPROP's liquid, an offset of the card's own.
+
 Sean Bowman
 
 '''
 
 import functools
 import os
+import re
 import threading
 import warnings
 
@@ -352,91 +362,198 @@ def getAvailableOxidizers() -> list:
     return sorted(set(OXIDIZERALIASES.values()) | set(oxCards.keys()))
 
 # ------------------------------------------------------------------------------------------------------------------------------------ #
-# -- Oxidizer temperature handling -- #
+# -- Inlet temperature handling -- #
 # ------------------------------------------------------------------------------------------------------------------------------------ #
 
+# The cards whose enthalpy can follow an inlet temperature, with the fluid that carries them in
+# REFPROP (CoolProp resolves the same names) and the phase the card's enthalpy describes: a liquid
+# card the liquid at its temperature, a gas card the ideal gas at its temperature, which is CEA's
+# standard state. The rest of the card set (RP-1, Jet-A, the hydrazines, N2O4, peroxide, the
+# polymers) has no equation of state in either backend, so those cards keep their own temperature.
+INLETFLUIDS = {
+    'LOX'     : ('OXYGEN',   'liquid'),
+    'GOX'     : ('OXYGEN',   'gas'),
+    # The card's 19467 cal/mol is the gas's heat of formation at 298.15 K.
+    'N2O'     : ('N2O',      'gas'),
+    # Stored liquid hydrogen is para-hydrogen. The gas card is the normal ortho-para mixture.
+    'LH2'     : ('PARAHYD',  'liquid'),
+    'GH2'     : ('HYDROGEN', 'gas'),
+    'CH4'     : ('METHANE',  'liquid'),
+    'GCH4'    : ('METHANE',  'gas'),
+    'Propane' : ('PROPANE',  'liquid'),
+    'C3H8'    : ('PROPANE',  'liquid'),
+    'C2H5OH'  : ('ETHANOL',  'liquid'),
+    'Ethanol' : ('ETHANOL',  'liquid'),
+}
+
+# A gas card's state is evaluated at this pressure, where every gas above departs from the ideal
+# gas by well under 1 J/mol.
+IDEALGASPRESSURE = 1.0e3            # [Pa]
+
+# A liquid card within this of the inlet temperature is used unchanged, so a configuration at a
+# card's own temperature reproduces CEA's standard result. The shift skipped is the liquid's heat
+# capacity over half a kelvin: under 30 J/mol for every liquid above.
+CARDTEMPERATURETOLERANCE = 0.5      # [K]
+
+# A card's enthalpy and temperature keywords. A number may follow the '=' after a space, as it does
+# on the N2O card.
+NUMBER = r'([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)'
+ENTHALPYKEYWORD = re.compile(r'h,(kcal|cal|kj|j)\s*=\s*' + NUMBER, re.IGNORECASE)
+TEMPERATUREKEYWORD = re.compile(r't\(k\)\s*=\s*' + NUMBER, re.IGNORECASE)
+
+# What one unit of each card enthalpy keyword is in J/mol. CEA's calorie is the thermochemical one.
+JOULESPERMOLE = {'cal': units.J_PER_CAL, 'kcal': 1.0e3 * units.J_PER_CAL, 'j': 1.0, 'kj': 1.0e3}
+
+# Derived card keys that could not be shifted, with the reason, so a station sweep at one inlet
+# temperature asks the property backend once.
+_UNSHIFTEDCARDS = {}
+
+class _CardNotShifted(ValueError):
+
+    '''A card cannot follow the inlet temperature asked of it; the message says why.'''
+
+def _cardText(cardEntry) -> str:
+
+    '''A card as one string. rocketcea stores its built-in cards as a list of lines.'''
+
+    return cardEntry if isinstance(cardEntry, str) else '\n'.join(cardEntry)
+
 def _cardTemperature(cardEntry) -> float:
-    '''
-    Pull the t(k)= assigned-state temperature out of a CEA propellant card.
-    Returns np.nan when the card carries no explicit temperature.
-    '''
-    cardText = cardEntry if isinstance(cardEntry, str) else ' '.join(cardEntry)
-    for token in cardText.split():
-        if token.startswith('t(k)='):
-            try:
-                return float(token[5:])
-            except ValueError:
-                return np.nan
-    return np.nan
 
-def _resolveOxidizerCard(canonicalName: str, oxidizerTemperature, chamberPressure: float) -> str:
-    '''
-    Return the rocketcea oxidizer key to use for a requested initial
-    temperature.
+    '''The t(k)= temperature of a CEA propellant card [K], or NaN when the card carries none.'''
 
-    Fast path (the overwhelmingly common case): when no temperature is given,
-    or it already matches the card's assigned state, the built-in card is used
-    unchanged. This matters for performance as much as correctness, since
-    registering a card invalidates rocketcea's run cache.
+    match = TEMPERATUREKEYWORD.search(_cardText(cardEntry))
+    return float(match.group(1)) if match else np.nan
 
-    Slow path: a temperature-shifted card is registered once under a derived
-    name. The enthalpy correction follows the legacy wrapper's formula
-    (h_formation + h(T) * molarMass). Note this mixes CEA's assigned-state
-    reference with CoolProp/REFPROP's reference state, so it is approximate;
-    it is preserved for continuity with prior NOVA results. If no property
-    backend is available the default card is used with a warning rather than
-    failing the run: a few kelvin of oxidizer temperature error is worth far
-    less than a crashed design sweep.
+def _inletShift(fluid: str, phase: str, cardTemperature: float, temperature: float,
+                chamberPressure: float) -> float:
+
     '''
-    if oxidizerTemperature is None or not np.isfinite(oxidizerTemperature):
+
+    The fluid's enthalpy at the inlet state less its enthalpy at the card's state [J/mol].
+
+    The inlet state is the inlet temperature at chamber pressure, so its phase follows the two: N2O
+    at 280 K is a vapor at 3 MPa and a liquid at 5 MPa. A liquid card's state is the liquid at the
+    card's temperature and the same pressure, which keeps CEA's convention that a liquid's enthalpy
+    does not depend on pressure; below the card's saturation pressure it is the saturated liquid. A
+    gas card's state is the ideal gas at the card's temperature, so the shift carries the gas's
+    departure from the ideal gas at chamber pressure.
+
+    '''
+
+    # fluidProps is NOVA's REFPROP/CoolProp accessor, imported here so this module loads on a
+    # machine with neither backend
+    from .fluidProperties import fluidProps
+
+    inletEnthalpy, molarMass = fluidProps(fluid, 'TP', 'H M', temperature, chamberPressure)
+    if phase == 'gas':
+        cardEnthalpy = fluidProps(fluid, 'TP', 'H', cardTemperature, IDEALGASPRESSURE)
+    elif chamberPressure > fluidProps(fluid, 'TQ', 'P', cardTemperature, 0.0):
+        cardEnthalpy = fluidProps(fluid, 'TP', 'H', cardTemperature, chamberPressure)
+    else:
+        cardEnthalpy = fluidProps(fluid, 'TQ', 'H', cardTemperature, 0.0)
+
+    return molarMass * (inletEnthalpy - cardEnthalpy)
+
+def _shiftedCard(canonicalName: str, cardText: str, temperature: float,
+                 chamberPressure: float) -> str:
+
+    '''
+
+    A copy of a single-species card at the inlet temperature, its enthalpy moved by `_inletShift`.
+
+    The density on the card is left at the card's value. CEA reads it only for the density of the
+    propellant pair, which NOVA does not use.
+
+    Raises:
+    -------
+    _CardNotShifted
+        If the propellant has no property fluid, the card is not one species with one enthalpy and
+        one temperature, or the property backend has no state at the inlet.
+
+    '''
+
+    if canonicalName not in INLETFLUIDS:
+        raise _CardNotShifted(f'{canonicalName} has no equation of state in REFPROP or CoolProp')
+    fluid, phase = INLETFLUIDS[canonicalName]
+
+    species = [line for line in cardText.splitlines()
+               if line.strip().lower().startswith(('oxid', 'fuel', 'name'))]
+    enthalpies = ENTHALPYKEYWORD.findall(cardText)
+    temperatures = TEMPERATUREKEYWORD.findall(cardText)
+    if len(species) != 1 or len(enthalpies) != 1 or len(temperatures) != 1:
+        raise _CardNotShifted(f'the {canonicalName} card is not one species with one enthalpy and '
+                              f'one temperature')
+
+    unit, value = enthalpies[0]
+    cardEnthalpy = float(value) * JOULESPERMOLE[unit.lower()]      # [J/mol]
+    try:
+        shift = _inletShift(fluid, phase, float(temperatures[0]), temperature, chamberPressure)
+    except Exception as error:
+        # A solid, or a state past the equation of state's range: methane at liquid hydrogen
+        # temperatures is the usual one, from a configuration that kept the hydrogen default
+        raise _CardNotShifted(f'{fluid} has no state at {temperature:g} K and '
+                              f'{1.0e-6 * chamberPressure:.4g} MPa in the property backend') from error
+
+    shiftedText = ENTHALPYKEYWORD.sub(f'h,j={cardEnthalpy + shift:.4f}', cardText, count = 1)
+    return TEMPERATUREKEYWORD.sub(f't(k)={temperature:.4f}', shiftedText, count = 1)
+
+def _resolveInletCard(canonicalName: str, temperature, chamberPressure: float, kind: str) -> str:
+
+    '''
+
+    The rocketcea card key that puts a propellant into CEA at its inlet temperature.
+
+    The built-in key comes back when no temperature is given, or when a liquid card's own
+    temperature is within CARDTEMPERATURETOLERANCE of it. Otherwise a copy of the card at the inlet
+    temperature is registered once per process, under a key naming the temperature and chamber
+    pressure, and that key comes back. A card that cannot follow the temperature warns and comes
+    back unchanged.
+
+    Parameters:
+    -----------
+    canonicalName : str
+        The rocketcea card key, as `resolvePropellantName` returns it.
+    temperature : float | None
+        Propellant temperature at the injector [K].
+    chamberPressure : float
+        Chamber pressure [Pa], at which the inlet state is evaluated.
+    kind : str
+        'fuel' or 'oxidizer'.
+
+    '''
+
+    if temperature is None or not np.isfinite(temperature):
         return canonicalName
-    baseCard = oxCards.get(canonicalName)
+    cards = fuelCards if kind == 'fuel' else oxCards
+    baseCard = cards.get(canonicalName)
     if baseCard is None:
         return canonicalName
+
     cardTemperature = _cardTemperature(baseCard)
-    if np.isfinite(cardTemperature) and abs(cardTemperature - oxidizerTemperature) <= 0.5:
+    _, phase = INLETFLUIDS.get(canonicalName, (None, None))
+    if phase != 'gas' and abs(cardTemperature - temperature) <= CARDTEMPERATURETOLERANCE:
         return canonicalName
-    derivedName = f'{canonicalName}_T{int(round(oxidizerTemperature))}'
-    if derivedName in _REGISTEREDPROPELLANTS:
-        return derivedName
-    # fluidProps is NOVA's own unified REFPROP/CoolProp accessor; import lazily
-    # so this module stays importable when neither backend is installed.
-    try:
-        from .fluidProperties import fluidProps
-        enthalpy, molarMass = fluidProps(
-            canonicalName, 'TP', 'H M', oxidizerTemperature, chamberPressure)
-    except Exception as error:
-        warnings.warn(
-            f'Could not correct the {canonicalName} card to '
-            f'{oxidizerTemperature} K ({error}). Falling back to the default '
-            f'card at {cardTemperature} K.'
-        )
+
+    derivedName = f'{canonicalName}_T{temperature:.3f}_P{chamberPressure:.0f}'
+    if derivedName not in _REGISTEREDPROPELLANTS and derivedName not in _UNSHIFTEDCARDS:
+        try:
+            cardText = _shiftedCard(canonicalName, _cardText(baseCard), temperature, chamberPressure)
+        except _CardNotShifted as reason:
+            _UNSHIFTEDCARDS[derivedName] = str(reason)
+        else:
+            with _CEAOBJLOCK:
+                if derivedName not in _REGISTEREDPROPELLANTS:
+                    register = add_new_fuel if kind == 'fuel' else add_new_oxidizer
+                    register(derivedName, cardText)
+                    _REGISTEREDPROPELLANTS.add(derivedName)
+
+    if derivedName in _UNSHIFTEDCARDS:
+        warnings.warn(f'The {kind} inlet temperature of {temperature:g} K is not applied: '
+                      f'{_UNSHIFTEDCARDS[derivedName]}. CEA uses the {canonicalName} card at '
+                      f'{cardTemperature:g} K.')
         return canonicalName
-    cardText = baseCard if isinstance(baseCard, str) else ''.join(baseCard)
-    cardTokens = cardText.split()
-    formationEnthalpy = 0.0
-    temperatureIndex, heatIndex = None, None
-    for index, token in enumerate(cardTokens):
-        if token.startswith('t(k)='):
-            temperatureIndex = index
-        elif token.startswith('h,cal=') or token.startswith('h,j='):
-            heatIndex = index
-            try:
-                formationEnthalpy = float(token.split('=', 1)[1])
-            except ValueError:
-                formationEnthalpy = 0.0
-    if temperatureIndex is None or heatIndex is None:
-        warnings.warn(
-            f'The {canonicalName} card has no editable t(k)/h field; using it '
-            f'unchanged at {cardTemperature} K.'
-        )
-        return canonicalName
-    cardTokens[temperatureIndex] = f't(k)={oxidizerTemperature}'
-    cardTokens[heatIndex] = f'h,j={formationEnthalpy + enthalpy * molarMass}'
-    with _CEAOBJLOCK:
-        if derivedName not in _REGISTEREDPROPELLANTS:
-            add_new_oxidizer(derivedName, (' ' * 4).join(cardTokens))
-            _REGISTEREDPROPELLANTS.add(derivedName)
+
     return derivedName
 
 # ------------------------------------------------------------------------------------------------------------------------------------ #
@@ -613,7 +730,7 @@ class CEA:
     '''
 
     def __init__(self, fuelName: str = '', oxidizerName: str = '', monopropellantName: str = '',
-                 oxidizerInitialTemperature: float = None,
+                 oxidizerInitialTemperature: float = None, fuelInitialTemperature: float = None,
                  chamberPressure: float = None, ambientPressure: float = 101325,
                  nozzleExitPressure: float = None, OFRatio = 'maxisp',
                  expansionRatio: float = None, contractionRatio: float = None,
@@ -625,6 +742,7 @@ class CEA:
         self.oxidizerName               = oxidizerName
         self.monopropellantName         = monopropellantName
         self.oxidizerInitialTemperature = oxidizerInitialTemperature
+        self.fuelInitialTemperature     = fuelInitialTemperature
         self.expansionRatio             = expansionRatio
         self.contractionRatio           = contractionRatio
         self.pressureRatio              = pressureRatio
@@ -645,12 +763,15 @@ class CEA:
         self.nozzleExitPressure = None if nozzleExitPressure is None \
                                   else nozzleExitPressure * self.pressureScale
 
-        self.fuelCanonical = resolvePropellantName(
+        # Each card moves to its propellant's inlet temperature when one is given
+        fuelCanonical = resolvePropellantName(
             fuelName, FUELALIASES, CUSTOMFUELCARDS, fuelCards, 'fuel')
+        self.fuelCanonical = _resolveInletCard(
+            fuelCanonical, self.fuelInitialTemperature, self.chamberPressure, 'fuel')
         oxidizerCanonical = resolvePropellantName(
             oxidizerName, OXIDIZERALIASES, CUSTOMOXIDIZERCARDS, oxCards, 'oxidizer')
-        self.oxidizerCanonical = _resolveOxidizerCard(
-            oxidizerCanonical, self.oxidizerInitialTemperature, self.chamberPressure)
+        self.oxidizerCanonical = _resolveInletCard(
+            oxidizerCanonical, self.oxidizerInitialTemperature, self.chamberPressure, 'oxidizer')
 
         self.chamberPressurePsia = self.chamberPressure / PA_PER_PSIA
 

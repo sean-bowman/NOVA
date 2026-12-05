@@ -517,10 +517,14 @@ groups = [
                    'that expands to a design exit pressure.'),
         Field('fuelInitialTemperature', 'Fuel inlet temperature', 'float', advanced = True,
               default = 20.27, unit = 'K',
-              help = 'Fuel temperature at the injector.'),
+              help = 'Fuel temperature at the injector. CEA takes the fuel at this temperature and '
+                     'the chamber pressure. RP-1, Jet-A, the hydrazines and the polymers have no '
+                     'equation of state and keep their card\'s temperature.'),
         Field('oxidizerInitialTemperature', 'Oxidizer inlet temperature', 'float', advanced = True,
               default = 90.17, unit = 'K',
-              help = 'Oxidizer temperature at the injector.'),
+              help = 'Oxidizer temperature at the injector. CEA takes the oxidizer at this '
+                     'temperature and the chamber pressure. N2O4, peroxide and nitric acid have no '
+                     'equation of state and keep their card\'s temperature.'),
     ]),
 
     Group('Plume', [

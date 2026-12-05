@@ -109,6 +109,7 @@ DEGC_OFFSET = Quantity(0.0, 'degC').to('kelvin').magnitude
 # cal/(g-K) are numerically identical, which is the classic way to be wrong here by exactly that
 # factor. A validation discrepancy near 1.8, 4.184 or 9.81 is a unit error in this block.
 BTU_IT                    = _factor('Btu_it', 'J')
+J_PER_CAL                 = _factor('cal', 'J')
 J_PER_KG_PER_BTU_PER_LBM  = _factor('Btu_it / pound', 'J / kg')
 J_PER_KG_K_PER_CAL_PER_GK = _factor('cal / (gram * kelvin)', 'J / (kg * kelvin)')
 KG_PER_M3_PER_LBM_PER_FT3 = _factor('pound / foot ** 3', 'kg / m ** 3')
@@ -412,7 +413,7 @@ __all__ = [
     # Temperature
     'K_PER_DEGR', 'DEGC_OFFSET',
     # Thermochemistry
-    'BTU_IT', 'J_PER_KG_PER_BTU_PER_LBM', 'J_PER_KG_K_PER_CAL_PER_GK',
+    'BTU_IT', 'J_PER_CAL', 'J_PER_KG_PER_BTU_PER_LBM', 'J_PER_KG_K_PER_CAL_PER_GK',
     'KG_PER_M3_PER_LBM_PER_FT3', 'PA_S_PER_MILLIPOISE', 'W_PER_M_K_PER_MCAL_CM_S_K',
     'M_PER_S_PER_FT_PER_S',
     # Constants

@@ -149,16 +149,33 @@ not "correct" it.
 Custom cards are registered once per process, because `add_new_fuel` mutates
 `rocketcea`'s global tables and invalidates its run cache.
 
-### Oxidizer temperature
+### Inlet temperatures
 
-If `oxidizerInitialTemperature` is omitted or already matches the card's
-assigned state, the built-in card is used unchanged. Otherwise a
-temperature-shifted card is registered once, with the enthalpy correction
-following the legacy formula `h_formation + h(T) * molarMass` through NOVA's
-own `fluidProps()` accessor. That formula mixes CEA's assigned-state reference
-with the CoolProp/REFPROP reference state, so it is approximate; it is kept for
-continuity with prior NOVA results. If no property backend is available the
-default card is used with a warning rather than failing the run.
+`fuelInitialTemperature` and `oxidizerInitialTemperature` are the propellant temperatures at the injector. A CEA card fixes its propellant at one temperature: LOX at 90.18 K, LH2 at 20.27 K, CH4 at 111.66 K, N2O and RP-1 at 298.15 K. To take a propellant at another temperature, `_resolveInletCard` registers a copy of its card at that temperature, with the card's enthalpy moved by the property backend's enthalpy difference (REFPROP, or CoolProp where REFPROP is not installed) between the card's state and the inlet state:
+
+```
+h_inlet = h_card + M * [h(T_inlet, Pc) - h(card state)]        [J/mol]
+```
+
+- The inlet state is the inlet temperature at chamber pressure, so its phase follows the two. N2O at 280 K is a vapor at 3 MPa and a liquid at 5 MPa. NOVA has no injector pressure, so a propellant that is liquid in the feed line but vapor at chamber conditions enters as vapor, carrying its latent heat above the liquid's enthalpy.
+- A liquid card's state is the liquid at its temperature and chamber pressure, which keeps CEA's convention that a liquid's enthalpy does not depend on pressure. A liquid within 0.5 K of its card's temperature uses the card unchanged, so LOX at 90.17 K, LH2 at 20.27 K and CH4 at 111.7 K give CEA's standard result; the shift skipped is under 30 J/mol.
+- A gas card's state is the ideal gas at its temperature, CEA's standard state. The shift carries the gas's departure from the ideal gas at chamber pressure and applies at every temperature, the card's own included: N2O at 298.15 K and 3 MPa sits 1.5 kJ/mol below its card and gives a c* 0.15 percent lower.
+
+| Card | Property fluid | Card state |
+| --- | --- | --- |
+| `LOX` | oxygen | liquid at 90.18 K |
+| `GOX` | oxygen | ideal gas at 298.15 K |
+| `N2O` | nitrous oxide | ideal gas at 298.15 K |
+| `LH2` | para-hydrogen | liquid at 20.27 K |
+| `GH2` | normal hydrogen | ideal gas at 298.15 K |
+| `CH4` | methane | liquid at 111.66 K |
+| `GCH4` | methane | ideal gas at 298.15 K |
+| `Propane` | propane | liquid at 231.08 K |
+| `C2H5OH` | ethanol | liquid at 298.15 K |
+
+The other cards (RP-1, Jet-A, the hydrazines, N2O4 and the MON blends, peroxide, nitric acid, HTPB and HDPE) have no equation of state in either backend. A temperature more than 0.5 K from such a card's warns, and the card runs unchanged; so does a temperature at which the backend has no state, such as methane at 20.27 K.
+
+Each shifted card is registered once per process, under a key naming the propellant, temperature and chamber pressure (`LOX_T100.000_P7000000`). Registering a name a second time empties `rocketcea`'s run cache, and every solver object built before it then fails its next solve.
 
 ## Two corrected bugs
 
@@ -273,3 +290,15 @@ strongest evidence the unit conversions are right:
   and thermal conductivity conversions simultaneously.
 - `rho * R * T` at the chamber station recovers the input chamber pressure
   exactly, validating density, molecular weight and temperature together.
+
+### Inlet temperature validation
+
+`tests/testInletTemperature.py` holds the shifted cards against references the shift does not use.
+
+| Check | Reference | Result |
+| --- | --- | --- |
+| The LOX card rewritten in J/mol at its own temperature | The built-in card | Identical c* and chamber temperature |
+| Gas enthalpy shift from 298.15 K in the ideal-gas limit: O2, H2 and CH4 at 200, 400 and 600 K; N2O at 250, 400 and 600 K | CEA's thermo.lib, the NASA Glenn polynomials (McBride, Zehe and Gordon, NASA/TP-2002-211556) | Within 0.18 percent and 17 J/mol |
+| Each liquid card less its gas at 298.15 K | REFPROP's saturated liquid at the card's temperature | LOX 0.24, LH2 as para-hydrogen 0.97, CH4 1.9, ethanol 0.63 percent |
+
+The largest gas difference is H2 at 200 K, where thermo.lib's equilibrium ortho-para mixture and REFPROP's normal hydrogen part. Normal hydrogen misses the LH2 card by 13.7 percent, which is why LH2 maps to para-hydrogen. The propane card misses REFPROP's saturated liquid at 231.08 K by 4.7 percent (1.1 kJ/mol); the offset is the card's, and the shift, measured from the card's temperature, carries it unchanged. The departure from the ideal gas at chamber pressure comes from REFPROP's equations of state and has no separate reference here.
