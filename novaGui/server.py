@@ -289,6 +289,12 @@ def createApp(session: RunSession | None = None, warm: bool = True) -> FastAPI:
 
         return design.extensionEntry(name)
 
+    # -- Propellants -- #
+    @app.get('/api/propellant')
+    def propellant(name: str, kind: str = Query(..., pattern = '^(fuel|oxidizer)$')) -> dict:
+
+        return design.propellantEntry(kind, name)
+
     # -- Runs -- #
     @app.get('/api/runs')
     def runList() -> dict:

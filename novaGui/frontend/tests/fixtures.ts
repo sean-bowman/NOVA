@@ -79,6 +79,16 @@ export const divergingSectionType = field({
 
 export const ofRatio = field({ key: 'OFRatio', label: 'O/F ratio', kind: 'floatText', default: 5.5 });
 
+export const fuel = field({
+    key: 'Fuel', label: 'Fuel', kind: 'choice', editable: true, default: 'LH2',
+    choices: [{ label: 'LH2', value: 'LH2' }, { label: 'CH4', value: 'CH4' }, { label: 'RP-1', value: 'RP_1' }],
+});
+
+export const fuelInitialTemperature = field({
+    key: 'fuelInitialTemperature', label: 'Fuel inlet temperature', kind: 'float', default: 20.27, unit: 'K',
+    dimension: 'temperature',
+});
+
 export const nChannel = field({ key: 'nChannel', label: 'Number of channels', kind: 'int', default: 60 });
 
 export const coolant = field({ key: 'coolant', label: 'Coolant species', kind: 'text', default: 'Hydrogen' });

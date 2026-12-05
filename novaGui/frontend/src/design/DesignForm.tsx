@@ -163,6 +163,20 @@ export function DesignForm({ schema, config, formVersion, formState, errors, onP
             .catch(() => undefined);
     };
 
+    // Choosing a propellant sets its inlet temperature to the one its CEA card holds it at
+    const fillPropellant = (kind: 'fuel' | 'oxidizer') => (value: ConfigValue) => {
+        if (typeof value !== 'string' || !value) {
+            return;
+        }
+        api.propellant(kind, value)
+            .then((entry) => Object.keys(entry.fill).length > 0 && onPatch(entry.fill))
+            .catch(() => undefined);
+    };
+
+    const choosers: Record<string, (value: ConfigValue) => void> = {
+        extensionMaterial: fillExtension, Fuel: fillPropellant('fuel'), Oxidizer: fillPropellant('oxidizer'),
+    };
+
     const renderItem = (item: ItemSpec) => {
         const visible = rowVisible(item);
         const changed = isChanged(item, config, schema.defaults);
@@ -175,7 +189,7 @@ export function DesignForm({ schema, config, formVersion, formState, errors, onP
             <FieldRow spec={item} value={config[item.key] ?? null} defaultValue={schema.defaults[item.key] ?? null}
                       units={schema.units} visible={visible} changed={changed} error={errors[item.id] ?? null}
                       flagged={flagged.has(item.id)} notes={formState.notes?.[item.id]} onChange={onPatch} onError={onError}
-                      onChoose={item.key === 'extensionMaterial' ? fillExtension : undefined} />
+                      onChoose={choosers[item.key]} />
         );
         if (item.key === 'material') {
             return (

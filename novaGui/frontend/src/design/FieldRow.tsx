@@ -26,7 +26,10 @@ interface FieldRowProps {
     notes?: string[];
     onChange: (patch: Config) => void;
     onError: (id: string, message: string | null) => void;
-    /** Called when the user picks from a fixed choice list, and not when the value changes otherwise */
+    /**
+     * Called when the user picks from a choice list, or types a listed choice in full, or leaves an
+     * editable choice holding a name typed outside the list; not when the value changes otherwise
+     */
     onChoose?: (value: ConfigValue) => void;
 }
 
@@ -34,6 +37,8 @@ export function FieldRow({ spec, value, defaultValue, units, visible, changed, e
                            onError, onChoose }: FieldRowProps) {
     const inputId = useId();
     const focused = useRef(false);
+    // An editable choice's value when the entry took the focus, so leaving it can tell a change
+    const focusedOn = useRef<ConfigValue>(null);
     const [unit, setUnit] = useState<string | null>(spec.dimension ? siUnit(units, spec.dimension) : null);
     const [text, setText] = useState(() => valueToText(spec, value, units, unit));
 
@@ -97,9 +102,24 @@ export function FieldRow({ spec, value, defaultValue, units, visible, changed, e
         editor = (
             <>
                 <input id={inputId} className="input" list={listId} value={focused.current ? text : choiceLabel(spec, value)}
-                       onFocus={(event) => { focused.current = true; setText(event.target.value); }}
-                       onBlur={() => { focused.current = false; }}
-                       onChange={(event) => { setText(event.target.value); onChange({ [spec.key]: choiceValue(spec, event.target.value) }); }} />
+                       onFocus={(event) => { focused.current = true; focusedOn.current = value; setText(event.target.value); }}
+                       onBlur={() => {
+                           focused.current = false;
+                           // A name typed outside the list is chosen when the entry is left
+                           if (!sameValue(value, focusedOn.current) && !spec.choices.some((choice) => choice.value === value)) {
+                               onChoose?.(value);
+                           }
+                       }}
+                       onChange={(event) => {
+                           const typed = event.target.value;
+                           setText(typed);
+                           const chosen = choiceValue(spec, typed);
+                           onChange({ [spec.key]: chosen });
+                           // A pick from the list, or a listed name typed in full, is chosen at once
+                           if (spec.choices.some((choice) => choice.label === typed)) {
+                               onChoose?.(chosen);
+                           }
+                       }} />
                 <datalist id={listId}>
                     {spec.choices.map((choice) => <option key={choice.label} value={choice.label} />)}
                 </datalist>
