@@ -93,8 +93,6 @@ class RegenStationState:
     OFRatio:                                     Any = None
     Oxidizer:                                    Any = None
     chamberPressure:                             Any = None
-    divergingSectionType:                        Any = None
-    idealMachNumber:                             Any = None
     nozzleNearWallMachNumber:                    Any = None
     nozzleNearWallPressure:                      Any = None
     nozzleNearWallRecoveryTemperature:           Any = None
@@ -105,7 +103,6 @@ class RegenStationState:
     numCrossSections:                            Any = None
     oxidizerInitialTemperature:                  Any = None
     rNozzleWall:                                 Any = None
-    targetExitPressure:                          Any = None
     regenTruncationType:                         Any = None
     regenTruncationValue:                        Any = None
     xNozzleWall:                                 Any = None

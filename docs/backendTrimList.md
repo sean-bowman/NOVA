@@ -12,7 +12,7 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 | --- | --- | --- | --- | --- |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
-A new item takes the next number, T15.
+A new item takes the next number, T16.
 
 ### T14. Helpers only tests reach
 
@@ -37,6 +37,7 @@ These are called by tests and nothing in the product. Some are verification orac
 | T11 | The second Matplotlib renderer of the contour, near-wall and field views. `NOVA.figures` draws them once, with the GUI's content: the field stitched from the one-dimensional chamber and the characteristic mesh with the seam marked and pressure on a logarithmic scale, the near-wall state as temperature, pressure and Mach number, the contour in meters with the throat and exit radii and its length. A renderer draws into the figure it is given in a palette mode, so the GUI passes its pane's figure and its static views are byte for byte what they were; `novaGui.plotting`'s three drawers are wrappers. The run writes the five PNGs from the `Nozzle` in its Outputs stage (`figures.exportStaticFigures`), so `regenStations` draws nothing, and its state loses the eight fields only the figures read. A view draws under Matplotlib's default style with the view style over it and pins its tick label size, so a script's rcParams do not change it. The near-wall description drops its velocity, which no renderer drew. `tests/testViewFigures.py` holds the GUI's view to the drawing a run writes, the view style to the GUI's and the drawing to any rcParams |
 | T12 | Commented-out code: seven debug plot blocks and a diffuser step in `Volute.py`, the test plot in `geometryTools.fillet`, four progress prints in `contour.py`, a disabled branch of the chamber diameter in `chamber.py` and an array size in `exports.py`. The `if True:` blocks that folded code in the editor, in `channelSizing.solveChannelRadii` and `regenThermal.regenHeatTransferModel`, are dedented |
 | T13 | `dependencies.txt`, which repeated `pyproject.toml`'s dependency list and named a module that no longer exists, and the comment in `pyproject.toml` that pointed at it; the local `build/` and `dist/` output |
+| T15 | `divergingSectionType`, `idealMachNumber` and `targetExitPressure` from `RegenStationState`: the station split never read them, and `tests/testFacade.py` checks only that every field read is declared |
 
 ---
 
