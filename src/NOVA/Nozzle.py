@@ -71,7 +71,7 @@ import numpy as np
 # The state objects and solvers each stage delegates to. Nothing arrives by wildcard, so this
 # block is the whole of what the module binds for its own use.
 try:
-    from .figures import exportInteractiveFigures
+    from .figures import exportInteractiveFigures, exportStaticFigures
     from .regenChannels import RegenChannelState, regenChannelOutputs, solveRegenChannels
     from .nozzleVolutes import RegenVoluteState, regenVoluteOutputs, solveRegenVolutes
     from .chamber import (ConvergingSectionState, convergingSectionOutputs,
@@ -1994,6 +1994,12 @@ class Nozzle:
 
                 with progress.stage('data', 'Data files and geometry'):
                     self.exportData()
+
+                # The contour, field and near-wall views as PNGs, drawn by the renderer the GUI's
+                # static views use
+                if self.plotsEnabled == 'on':
+                    with progress.stage('figures', 'Figures'):
+                        exportStaticFigures(self, self.dataFolder)
 
                 # Interactive plotly companions for the figures Matplotlib just wrote as PNGs, plus
                 # the 3D assembly views that have no static twin.

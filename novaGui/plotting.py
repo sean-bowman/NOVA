@@ -7,10 +7,12 @@ The Matplotlib drawers for the views: contour, near-wall state, the Mach, pressu
 fields, the revolved contour and the plume, and the table of plotly builders for the same views
 and the 3D assemblies, which draw only in plotly.
 
-The drawers take figure descriptions from NOVA.figures, which also carries a plotly renderer for
-the same descriptions, so the static and interactive renderings of a view cannot drift apart.
-Colors come from the active palette mode (themeColors), and fields use NOVA.palette's colormaps in
-the same mode.
+The contour, near-wall and field views are drawn by NOVA.figures' Matplotlib renderers, the ones
+that write a run's PNGs, into the pane's figure in the active palette mode. The revolved contour
+and the plume are drawn here. Every drawer takes its figure description from NOVA.figures, which
+also carries a plotly renderer for the same descriptions, so the static and interactive renderings
+of a view cannot drift apart. Colors come from the active palette mode (themeColors), and fields
+use NOVA.palette's colormaps in the same mode.
 
 A drawer draws into a pane: any object with `figure` (a Matplotlib Figure), `axes`, `_projection`,
 `clear(projection)`, `message(text)` and `redraw()`. The static renderer's pane renders to PNG with
@@ -60,104 +62,6 @@ def _colorbar(pane, mappable, ax, label: str) -> None:
         ticks = MaxNLocator(7).tick_values(low, high)
         bar.set_ticks(ticks[(ticks >= low) & (ticks <= high)])
 
-#--------------------------------------------------------------------------------------------------------------------------#
-# -- Matplotlib renderers -- #
-#--------------------------------------------------------------------------------------------------------------------------#
-
-def drawContour(pane, nozzle) -> None:
-
-    '''
-
-    Full nozzle contour: converging section, throat, diverging wall, and the regen / extension
-    split when the contour was truncated. Mirrored about the axis with key radii and the overall
-    length annotated.
-
-    '''
-
-    data = backend.figuresModule().contourFigure(nozzle)
-    if data is None:
-        pane.message('No contour was generated.')
-        return
-
-    pane.clear(projection = None)
-    ax = pane.axes
-
-    ax.plot(data.x, data.r, color = themeColors.accent, linewidth = 1.8, label = 'Wall contour')
-    ax.plot(data.x, -data.r, color = themeColors.accent, linewidth = 1.8)
-    ax.fill_between(data.x, data.r, -data.r, color = themeColors.accent, alpha = 0.06)
-
-    if data.xRegen.size:
-        ax.plot(data.xRegen, data.rRegen, color = themeColors.blue, linewidth = 2.2,
-                label = 'Regen-cooled portion')
-        ax.plot(data.xRegen, -data.rRegen, color = themeColors.blue, linewidth = 2.2)
-
-    ax.axvline(data.throatX, color = themeColors.textDim, linewidth = 0.8, linestyle = '--')
-    ax.annotate(f'throat r = {data.throatRadius * 1e3:.1f} mm',
-                xy = (data.throatX, data.throatRadius),
-                xytext = (10, 16), textcoords = 'offset points',
-                color = themeColors.textMuted, fontsize = 8)
-    ax.annotate(f'exit r = {data.exitRadius * 1e3:.1f} mm',
-                xy = (data.x[-1], data.exitRadius),
-                xytext = (-40, 12), textcoords = 'offset points',
-                color = themeColors.textMuted, fontsize = 8)
-
-    ax.set_title(f'{data.title}   (length {data.length * 1e3:.0f} mm)', color = themeColors.text)
-    ax.set_xlabel('Nozzle axis [m]')
-    ax.set_ylabel('Radius [m]')
-    ax.set_aspect('equal', adjustable = 'datalim')
-    _legend(ax)
-    pane.redraw()
-
-def drawNearWall(pane, nozzle) -> None:
-
-    '''
-
-    Near-wall exhaust state along the axis: static temperature, static pressure and Mach number
-    on a shared axis.
-
-    '''
-
-    data = backend.figuresModule().nearWallFigure(nozzle)
-    if data is None:
-        pane.message('Near-wall exhaust properties were not computed for this run.')
-        return
-
-    pane.figure.clear()
-    pane.figure.set_layout_engine('constrained')
-    pane._projection = None
-    grid = pane.figure.add_gridspec(3, 1, hspace = 0.06)
-    axT = pane.figure.add_subplot(grid[0])
-    axP = pane.figure.add_subplot(grid[1], sharex = axT)
-    axM = pane.figure.add_subplot(grid[2], sharex = axT)
-
-    for ax in (axT, axP, axM):
-        themeColors.styleAxes(ax)
-
-    axT.plot(data.axis, data.temperature, color = themeColors.accent)
-    axT.set_ylabel('T [K]')
-    axT.set_title(data.title, color = themeColors.text)
-
-    axP.plot(data.axis, data.pressure / 1e5, color = themeColors.blue)
-    axP.set_ylabel('P [bar]')
-
-    axM.plot(data.axis, data.mach, color = themeColors.cyan)
-    axM.set_ylabel('Mach [-]')
-    axM.set_xlabel('Nozzle axis [m]')
-
-    for ax in (axT, axP):
-        ax.tick_params(labelbottom = False)
-
-    pane.axes = axM
-    pane.redraw()
-
-def _outline(wallX, wallR):
-
-    '''The closed outline of an axisymmetric wall, upper side then lower, as (x, y) vertices.'''
-
-    wallX, wallR = np.asarray(wallX, dtype = float), np.asarray(wallR, dtype = float)
-
-    return np.column_stack([np.concatenate([wallX, wallX[::-1]]), np.concatenate([wallR, -wallR[::-1]])])
-
 def _clipTo(ax, artist, vertices) -> None:
 
     '''Clip a filled contour to a closed outline, so a triangulation cannot spill past a wall.'''
@@ -168,95 +72,48 @@ def _clipTo(ax, artist, vertices) -> None:
     ax.add_patch(clip)
     artist.set_clip_path(clip)
 
-def _mirrored(x, r, values):
+#--------------------------------------------------------------------------------------------------------------------------#
+# -- Matplotlib renderers -- #
+#--------------------------------------------------------------------------------------------------------------------------#
 
-    '''A structured half field mirrored about the axis, keeping the radial coordinate monotone.'''
+def _adopt(pane, figure, message: str) -> None:
 
-    return (np.concatenate([x[:, ::-1], x], axis = 1), np.concatenate([-r[:, ::-1], r], axis = 1),
-            np.concatenate([values[:, ::-1], values], axis = 1))
+    '''
+
+    Take a view NOVA.figures drew into the pane's figure, or the reason it drew nothing: the
+    renderers return None, with the figure untouched, when the run lacks the view's data.
+
+    '''
+
+    if figure is None:
+        pane.message(message)
+        return
+
+    pane._projection = None
+    pane.axes = figure.axes[0]
+    pane.redraw()
+
+def drawContour(pane, nozzle) -> None:
+
+    '''Full nozzle contour (NOVA.figures.drawContourFigure).'''
+
+    _adopt(pane, backend.figuresModule().drawContourFigure(nozzle, pane.figure, themeColors.mode),
+           'No contour was generated.')
+
+def drawNearWall(pane, nozzle) -> None:
+
+    '''Near-wall exhaust state along the axis (NOVA.figures.drawNearWallFigure).'''
+
+    _adopt(pane, backend.figuresModule().drawNearWallFigure(nozzle, pane.figure, themeColors.mode),
+           'Near-wall exhaust properties were not computed for this run.')
 
 def drawField(pane, nozzle, quantity: str) -> None:
 
-    '''
+    '''A flow field from the injector face to the exit plane (NOVA.figures.drawFieldFigure).'''
 
-    A flow field from the injector face to the exit plane, mirrored about the axis: the quasi
-    one-dimensional answer upstream of the throat, the characteristic mesh from the throat to the
-    exit plane of the wall that is built, and the seam between them marked, because the two are
-    different kinds of answer. Pressure falls three orders of magnitude, so its scale is logarithmic.
-
-    '''
-
-    from matplotlib.colors import LogNorm
-
-    data = backend.figuresModule().stitchedFieldFigure(nozzle, quantity)
-    if data is None:
-        pane.message('This run kept no characteristic mesh, so there is no field to draw. '
-                     'A conical diverging section never builds one.')
-        return
-
-    scale, label = {'mach': (1.0, 'Mach number [-]'), 'pressure': (1e-5, 'Static pressure [bar], logarithmic'),
-                    'temperature': (1.0, 'Static temperature [K]')}[quantity]
-    upstream = np.asarray(data.upstreamValues, dtype = float) * scale
-    mesh = np.asarray(data.meshValues, dtype = float) * scale
-    pieces = [mesh] + ([upstream.ravel()] if upstream.size else [])
-    lowest = min(float(np.nanmin(piece)) for piece in pieces)
-    highest = max(float(np.nanmax(piece)) for piece in pieces)
-    if data.logarithmic:
-        levels = np.geomspace(max(lowest, highest * 1e-4), highest, 80)
-        norm = LogNorm(vmin = levels[0], vmax = levels[-1])
-    else:
-        levels, norm = np.linspace(lowest, highest, 80), None
-    cmap = _palette().colormap(data.colorscale, themeColors.mode)
-
-    pane.clear(projection = None)
-    ax = pane.axes
-    ax.grid(False)
-    outline = _outline(data.wallX, data.wallR)
-    shading = None
-    if upstream.size:
-        shading = ax.contourf(*_mirrored(data.upstreamX, data.upstreamR, upstream), levels = levels, cmap = cmap,
-                              norm = norm, extend = 'both')
-        _clipTo(ax, shading, outline)
-    if mesh.size > 3:
-        shading = ax.tricontourf(np.concatenate([data.meshX, data.meshX]), np.concatenate([data.meshR, -data.meshR]),
-                                 np.concatenate([mesh, mesh]), levels = levels, cmap = cmap, norm = norm,
-                                 extend = 'both')
-        _clipTo(ax, shading, outline)
-
-    for sign in (1.0, -1.0):
-        ax.plot(data.wallX, sign * np.asarray(data.wallR), color = themeColors.accent, linewidth = 1.6)
-
-    # The seam, marked rather than blended
-    span = float(np.max(data.wallR))
-    ax.axvline(data.throatX, color = themeColors.text, linewidth = 0.9, linestyle = '--', alpha = 0.6)
-    offset = 0.012 * (data.exitX - float(np.min(data.wallX)))
-    ax.text(data.throatX - offset, 0.88 * span, 'one dimensional', color = themeColors.textMuted, fontsize = 8,
-            ha = 'right', style = 'italic')
-    ax.text(data.throatX + offset, 0.88 * span, 'characteristics', color = themeColors.textMuted, fontsize = 8,
-            ha = 'left', style = 'italic')
-
-    ax.set_xlim(float(np.min(data.wallX)), data.exitX)
-    ax.set_ylim(-1.08 * span, 1.08 * span)
-    ax.set_title(data.title, color = themeColors.text)
-    ax.set_xlabel('Nozzle axis [m]')
-    ax.set_ylabel('Radius [m]')
-    ax.set_aspect('equal', adjustable = 'box')
-    if shading is not None:
-        bar = pane.figure.colorbar(shading, ax = ax, orientation = 'horizontal', fraction = 0.05, pad = 0.10)
-        bar.set_label(label, color = themeColors.text)
-        bar.outline.set_edgecolor(themeColors.border)
-        bar.ax.tick_params(colors = themeColors.textMuted)
-        if not data.logarithmic:
-            from matplotlib.ticker import MaxNLocator
-            ticks = MaxNLocator(7).tick_values(levels[0], levels[-1])
-            bar.set_ticks(ticks[(ticks >= levels[0]) & (ticks <= levels[-1])])
-        if data.logarithmic:
-            # Decade ticks; the level values themselves read as six-figure mantissas
-            decades = 10.0 ** np.arange(np.floor(np.log10(levels[0])), np.ceil(np.log10(levels[-1])) + 1)
-            decades = decades[(decades >= levels[0]) & (decades <= levels[-1])]
-            bar.set_ticks(decades)
-            bar.set_ticklabels([f'{value:g}' for value in decades])
-    pane.redraw()
+    _adopt(pane, backend.figuresModule().drawFieldFigure(nozzle, quantity, pane.figure, themeColors.mode),
+           'This run kept no characteristic mesh, so there is no field to draw. '
+           'A conical diverging section never builds one.')
 
 def drawRevolvedContour(pane, nozzle, sweepDeg: float = 300.0) -> None:
 

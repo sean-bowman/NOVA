@@ -52,7 +52,6 @@ Author: Sean Bowman
 
 '''
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -61,7 +60,6 @@ from scipy.interpolate import interp1d
 
 from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius
 from .errors import ThermalConstraintError, createErrorContext, InvalidInputError
-from .figures import drawContourFigure, drawNearWallFigure, drawFieldFigure
 from .filmCooling import filmCoolantState, filmCoolingArrays, entrainmentFilmArrays
 from .ceaInterface import CEA
 from .validation import specified
@@ -94,15 +92,8 @@ class RegenStationState:
     filmSlotHeight:                              Any = None
     OFRatio:                                     Any = None
     Oxidizer:                                    Any = None
-    allMachNumbers:                              Any = None
-    allPressures:                                Any = None
-    allRPoints:                                  Any = None
-    allTemperatures:                             Any = None
-    allXPoints:                                  Any = None
     chamberPressure:                             Any = None
-    dataFolder:                                  Any = None
     divergingSectionType:                        Any = None
-    export:                                      Any = None
     idealMachNumber:                             Any = None
     nozzleNearWallMachNumber:                    Any = None
     nozzleNearWallPressure:                      Any = None
@@ -117,7 +108,6 @@ class RegenStationState:
     targetExitPressure:                          Any = None
     regenTruncationType:                         Any = None
     regenTruncationValue:                        Any = None
-    plotsEnabled:                                Any = None
     xNozzleWall:                                 Any = None
 
     # -- The two sections and their station properties -- #
@@ -635,23 +625,5 @@ def solveRegenStations(state):
         state.densityExtension                        = densityExtension
         state.reynoldsExtension                       = reynoldsExtension
         state.molecularWeightExtension                = molecularWeightExtension
-
-    # The five figures are written beside the run and never displayed, so a run that exports
-    # nothing has no use for them. They come from the same styled renderer the feature showcase
-    # draws its documentation figures with, so the PNGs written here and the ones in
-    # featureShowcase/ cannot drift apart.
-    if state.plotsEnabled == 'on' and state.export == 'on':
-
-        def writeFigure(figure, filename: str) -> None:
-
-            if figure is not None:
-                figure.savefig(os.path.join(state.dataFolder, filename), dpi = 160,
-                               bbox_inches = 'tight')
-
-        writeFigure(drawContourFigure(state), 'contourSegmentsVisualization.png')
-        writeFigure(drawFieldFigure(state, 'mach'), 'machContours.png')
-        writeFigure(drawFieldFigure(state, 'pressure'), 'pressureContours.png')
-        writeFigure(drawFieldFigure(state, 'temperature'), 'temperatureContours.png')
-        writeFigure(drawNearWallFigure(state), 'nearWallProperties.png')
 
     return state

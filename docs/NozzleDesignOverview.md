@@ -684,7 +684,7 @@ Here the only valid solution is the <span style="color:green">green</span> point
 
 ![Truncated ideal nozzle contour](../featureShowcase/contour.png)
 
-*Generated truncated ideal contour behind its generated chamber, with the chamber diameter and the sized throat radius called out. The shipped engine jackets the whole wall; with the jacket cut short, the figure draws the cooled portion apart from the extension. LOX/LH2 100 [kN] upper stage example case*
+*Generated truncated ideal contour behind its generated chamber, with the sized throat radius, the exit radius and the overall length called out. The shipped engine jackets the whole wall; with the jacket cut short, the figure draws the cooled portion apart from the extension. LOX/LH2 100 [kN] upper stage example case*
 
 Now that we have calculated the set of wall points, what remains is to cut the wall and work out what the nozzle delivers. This is only the first candidate contour, because a truncated ideal contour has two design numbers, an area ratio and a length, and one free parameter: the exit mach number the underlying ideal nozzle is designed to. A larger design mach number opens the wall faster near the throat, so it reaches a given area ratio in less length and leaves a steeper exit; that is the trade the outer solve works with.
 
@@ -738,9 +738,7 @@ This part covers the design of the regenerative cooling architecture applied to 
 
 ![Near-wall exhaust properties](../featureShowcase/nearWallState.png)
 
-*Near-wall exhaust velocity, Mach number, static temperature, and static pressure along the nozzle
-axis. These distributions are the exhaust-side boundary condition for the heat transfer model in
-this part. LOX/LH2 100 [kN] upper stage example case*
+*Near-wall exhaust static temperature, static pressure and Mach number along the nozzle axis. These distributions are the exhaust-side boundary condition for the heat transfer model in this part. LOX/LH2 100 [kN] upper stage example case*
 
 
 ## Regenerative Cooling Background
@@ -1167,15 +1165,15 @@ The characteristic mesh runs sonic at the throat. At the exit plane it runs from
 
 ![Mach number contours](../featureShowcase/fieldMach.png)
 
-*Mach number contours over the generated Mach net*
+*Mach number from the injector face to the exit plane: the quasi one-dimensional chamber and converging section to the throat, then the generated Mach net*
 
 ![Static pressure contours](../featureShowcase/fieldPressure.png)
 
-*Static pressure contours over the same mesh*
+*Static pressure over the same field, on a logarithmic scale*
 
 ![Static temperature contours](../featureShowcase/fieldTemperature.png)
 
-*Static temperature contours over the same mesh*
+*Static temperature over the same field*
 
 ## A Note on Area Ratio
 

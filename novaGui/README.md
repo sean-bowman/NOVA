@@ -178,7 +178,7 @@ Each view draws interactive, and Save PNG saves its static drawing:
 | Rendering | Source | Views |
 | --- | --- | --- |
 | Interactive | A plotly figure sent as JSON and drawn by plotly.js 3.0.1, the version plotly.py 6.2 bundles: NOVA's plotly builder for the view, or for the cooling views `coolingFigures.py` | Every view |
-| Static | The Matplotlib drawer (`plotting.py`, `thermalPlots.py`), rendered headless to PNG at the pane's size and twice its pixel density, the picture NOVA's saved figures use | Every view except the channel mesh and volutes |
+| Static | The Matplotlib drawer, rendered headless to PNG at the pane's size and twice its pixel density: for the contour, near-wall and field views NOVA's own renderer (`NOVA.figures`), the drawing a run writes as its PNGs; for the rest `plotting.py` or `thermalPlots.py` | Every view except the channel mesh and volutes |
 
 The flow fields draw filled (`NOVA.figures.plotlyField(filled = True)`): the field is interpolated onto a regular grid of square cells over the nozzle, linearly inside the characteristic nodes' triangles and from the nearest node in the sliver between the outermost nodes and the wall, and blank outside the wall. The solved nodes are a legend entry, hidden until shown, whose hover reads the value the solve produced at each. The interactive plume opens on the static drawing's frame, the nozzle and the marched plume, and zooming out shows the correlated shock cells past the march.
 
