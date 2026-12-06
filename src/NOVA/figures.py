@@ -6,19 +6,18 @@
 Every plotting concern outside the GUI, in one place: what a figure shows, and how both
 backends draw it.
 
-NOVA draws every result figure twice. Matplotlib renders the PNGs written beside a run, since
-those are meant to be viewed as a static image or embedded in a document. Plotly renders the
-interactive HTML companion opened in a browser, since it pans, zooms and reads values off a mesh
-far better than a static image can. Both are required dependencies. Neither displays anything:
+NOVA draws every result figure twice. Matplotlib renders the static image: the PNGs written
+beside a run, the feature showcase's documentation figures, and the GUI's static views and Save
+PNG. Plotly renders the interactive HTML companion opened in a browser, since it pans, zooms and
+reads values off a mesh far better than a static image can. Both are required dependencies. Neither displays anything:
 the Matplotlib figures are built without pyplot and saved, and plotly writes its HTML without
 opening a browser.
 
 Rather than write each figure twice, the extractors pull the arrays and labels off a Nozzle into
 a plain dataclass that neither library appears in, and each backend's renderers draw from that
-one description. A figure is described once, and the two renderings cannot drift. The GUI's
-static views are the one exception: `novaGui.plotting` draws them with its own Matplotlib
-renderers against these same descriptions, styled from the GUI's palette (`novaGui.themeColors`)
-rather than this module's.
+one description. A figure is described once, and the two renderings cannot drift. The GUI draws
+its static contour, near-wall and field views through the Matplotlib renderers here, so a run's
+PNGs and the views the GUI shows of the same run are one drawing.
 
 Every figure a run can produce is built here, including the 3D assembly views that have no
 Matplotlib counterpart: the volute assembly and the channel mesh and jacket. Those skip the
@@ -36,9 +35,7 @@ import os
 from dataclasses import dataclass, field
 
 import numpy as np
-import matplotlib
 from matplotlib.figure import Figure
-from mpl_toolkits.axes_grid1 import make_axes_locatable
 import plotly.graph_objects as go
 from plotly.colors import sample_colorscale
 from plotly.offline import plot as _writePlotlyFigure
@@ -93,7 +90,6 @@ class NearWallFigure:
     temperature: np.ndarray                        # [K]
     pressure: np.ndarray                           # [Pa]
     mach: np.ndarray                               # [-]
-    velocity: np.ndarray = field(default_factory = lambda: np.array([]))   # [m/s]
     title: str = 'Near-wall exhaust state'
 
 @dataclass
@@ -308,7 +304,6 @@ def nearWallFigure(nozzle):
     temperature = _asArray(getattr(nozzle, 'nozzleNearWallTemperature', []))
     pressure = _asArray(getattr(nozzle, 'nozzleNearWallPressure', []))
     mach = _asArray(getattr(nozzle, 'nozzleNearWallMachNumber', []))
-    velocity = _asArray(getattr(nozzle, 'nozzleNearWallVelocity', []))
     if x.size == 0 or temperature.size == 0:
         return None
 
@@ -317,10 +312,7 @@ def nearWallFigure(nozzle):
         pressure = np.full(temperature.size, np.nan)
     if mach.size != temperature.size:
         mach = np.full(temperature.size, np.nan)
-    if velocity.size != temperature.size:
-        velocity = np.full(temperature.size, np.nan)
-    return NearWallFigure(axis = axis, temperature = temperature, pressure = pressure,
-                          mach = mach, velocity = velocity)
+    return NearWallFigure(axis = axis, temperature = temperature, pressure = pressure, mach = mach)
 
 def revolvedFigure(nozzle, sweepDeg: float = 300.0):
 
@@ -1191,30 +1183,148 @@ def plotlyPlume(data):
 # -- Matplotlib renderers -- #
 #--------------------------------------------------------------------------------------------------------------------------#
 
-# Each renderer builds a matplotlib.figure.Figure directly rather than through pyplot. Such a
-# figure has no window and stays out of pyplot's registry of open figures: it draws when it is
-# saved and is freed when the caller lets it go, whatever backend the process has selected.
+# One renderer draws each of these views, wherever it is shown: the PNGs a run writes, the
+# feature showcase's documentation figures and the GUI's static views and Save PNG. A renderer
+# draws into the matplotlib.figure.Figure it is given, so the GUI passes the figure of its pane,
+# and builds one of its own otherwise. It is built directly rather than through pyplot, so it has
+# no window and stays out of pyplot's registry of open figures: it draws when it is saved and is
+# freed when the caller lets it go, whatever backend the process has selected.
+#
+# The colors are NOVA.palette's in the mode asked for, the active figure mode by default. The rest
+# of the styling is Matplotlib's default style with the view style over it, in force for the length
+# of the drawing only, so a script's own rcParams neither reach the figure nor are changed by it.
+# Each artist takes its properties when it is made, so the figure saves the same under any
+# rcParams beyond the settings of the save itself.
 
-def _applyMplStyle() -> None:
+_viewFontSize = 9.0                        # [pt] the view's base font, and its tick labels'
 
-    '''Themed rcParams for every Matplotlib figure this module draws.'''
-
-    matplotlib.rcParams.update(figurePalette.matplotlibStyle())
-    matplotlib.rcParams.update({
-        'axes.grid': True, 'grid.alpha': 0.6, 'font.size': 9,
-        'axes.titlesize': 11, 'axes.titleweight': 'bold', 'legend.framealpha': 0.0,
-    })
-
-def drawContourFigure(nozzle):
+def _viewStyle(mode: str = None) -> dict:
 
     '''
 
-    Wall contour with the generated combustion chamber called out.
+    The rcParams a view is drawn under: the GUI's static view style in a palette mode, kept
+    equal to `novaGui.themeColors.matplotlibRcParams` by tests/testViewFigures.py.
+
+    '''
+
+    from cycler import cycler
+
+    named = figurePalette.colors(mode)
+
+    return {
+        'figure.facecolor':  named['surface'],
+        'figure.edgecolor':  named['surface'],
+        'savefig.facecolor': named['surface'],
+        'axes.facecolor':    named['bg'],
+        'axes.edgecolor':    named['border'],
+        'axes.labelcolor':   named['text'],
+        'axes.titlecolor':   named['text'],
+        'axes.grid':         True,
+        'grid.color':        named['border'],
+        'grid.alpha':        0.6,
+        'grid.linewidth':    0.6,
+        'text.color':        named['text'],
+        'xtick.color':       named['textMuted'],
+        'ytick.color':       named['textMuted'],
+        'legend.facecolor':  named['surface2'],
+        'legend.edgecolor':  named['border'],
+        'figure.autolayout': False,
+        'axes.prop_cycle':   cycler(color = [named[name] for name in ('green', 'accent', 'red', 'yellow', 'blue',
+                                                                     'orange', 'purple', 'cyan')]),
+        'font.size':         _viewFontSize,
+    }
+
+def _viewContext(mode: str = None):
+
+    '''Matplotlib's default style with the view style over it, for the length of a `with` block.'''
+
+    import matplotlib.style
+
+    return matplotlib.style.context(['default', _viewStyle(mode)])
+
+def _styleAxes(axes, named: dict) -> None:
+
+    '''
+
+    Color one Axes to the mode. The tick label size is set on the axis rather than left to
+    rcParams, since the tick locator reads it to space the ticks when the figure is saved.
+
+    '''
+
+    axes.set_facecolor(named['bg'])
+    for spine in axes.spines.values():
+        spine.set_color(named['border'])
+    axes.tick_params(which = 'both', colors = named['textMuted'], labelsize = _viewFontSize)
+    axes.xaxis.label.set_color(named['text'])
+    axes.yaxis.label.set_color(named['text'])
+    axes.title.set_color(named['text'])
+    axes.grid(True, color = named['border'], alpha = 0.6, linewidth = 0.6)
+
+def _canvas(figure, size: tuple, named: dict):
+
+    '''The figure to draw into, cleared, on a constrained layout; a new one of `size` inches if none is given.'''
+
+    if figure is None:
+        figure = Figure(figsize = size)
+    figure.clear()
+    figure.set_layout_engine('constrained')
+    figure.patch.set_facecolor(named['surface'])
+
+    return figure
+
+def _singleAxes(figure, named: dict):
+
+    axes = figure.add_subplot(111)
+    _styleAxes(axes, named)
+
+    return axes
+
+def _wallOutline(wallX, wallR) -> np.ndarray:
+
+    '''The closed outline of an axisymmetric wall, upper side then lower, as (x, y) vertices.'''
+
+    wallX, wallR = np.asarray(wallX, dtype = float), np.asarray(wallR, dtype = float)
+
+    return np.column_stack([np.concatenate([wallX, wallX[::-1]]), np.concatenate([wallR, -wallR[::-1]])])
+
+def _clipToOutline(axes, artist, vertices) -> None:
+
+    '''Clip a filled contour to a closed outline, so a triangulation cannot spill past a wall.'''
+
+    from matplotlib.patches import Polygon
+
+    clip = Polygon(vertices, closed = True, transform = axes.transData, facecolor = 'none', edgecolor = 'none')
+    axes.add_patch(clip)
+    artist.set_clip_path(clip)
+
+def _mirroredGrid(x, r, values) -> tuple:
+
+    '''A structured half field mirrored about the axis, keeping the radial coordinate monotone.'''
+
+    return (np.concatenate([x[:, ::-1], x], axis = 1), np.concatenate([-r[:, ::-1], r], axis = 1),
+            np.concatenate([values[:, ::-1], values], axis = 1))
+
+def drawContourFigure(nozzle, figure = None, mode: str = None):
+
+    '''
+
+    Full nozzle contour: converging section, throat, diverging wall, and the regen / extension
+    split when the contour was truncated. Mirrored about the axis with key radii and the overall
+    length annotated.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        The run
+    figure : matplotlib.figure.Figure, optional
+        The figure to draw into; a new 9.6 x 5.4 in figure by default
+    mode : str, optional
+        'dark' or 'light'; the active figure mode by default
 
     Returns:
     --------
     matplotlib.figure.Figure or None
-        None when the run has no contour to draw.
+        None, with `figure` untouched, when the run has no contour to draw.
 
     '''
 
@@ -1222,47 +1332,53 @@ def drawContourFigure(nozzle):
     if data is None:
         return None
 
-    _applyMplStyle()
-    figure = Figure(figsize = (11, 4.2))
-    axes = figure.subplots()
-    x, r = np.asarray(data.x) * 1e3, np.asarray(data.r) * 1e3
-    axes.plot(x, r, color = _color('accent'), lw = 1.8)
-    axes.plot(x, -r, color = _color('accent'), lw = 1.8)
-    axes.fill_between(x, r, -r, color = _color('accent'), alpha = 0.08)
+    named = figurePalette.colors(mode)
+    with _viewContext(mode):
+        figure = _canvas(figure, (9.6, 5.4), named)
+        axes = _singleAxes(figure, named)
 
-    if len(data.xRegen):
-        xRegen, rRegen = np.asarray(data.xRegen) * 1e3, np.asarray(data.rRegen) * 1e3
-        axes.plot(xRegen, rRegen, color = _color('green'), lw = 1.2, label = 'regen jacket')
-        axes.plot(xRegen, -rRegen, color = _color('green'), lw = 1.2)
+        axes.plot(data.x, data.r, color = named['accent'], linewidth = 1.8, label = 'Wall contour')
+        axes.plot(data.x, -data.r, color = named['accent'], linewidth = 1.8)
+        axes.fill_between(data.x, data.r, -data.r, color = named['accent'], alpha = 0.06)
 
-    axes.axvline(data.throatX * 1e3, color = _color('textMuted'), ls = '--', lw = 0.9)
-    axes.annotate(f'throat  r = {data.throatRadius * 1e3:.1f} mm',
-                  (data.throatX * 1e3, 0.0), textcoords = 'offset points',
-                  xytext = (6, 6), color = _color('textMuted'), fontsize = 8)
+        if data.xRegen.size:
+            axes.plot(data.xRegen, data.rRegen, color = named['blue'], linewidth = 2.2, label = 'Regen-cooled portion')
+            axes.plot(data.xRegen, -data.rRegen, color = named['blue'], linewidth = 2.2)
 
-    chamberDiameter = getattr(nozzle, 'chamberDiameter', None)
-    if chamberDiameter:
-        axes.annotate(f'chamber D = {chamberDiameter * 1e3:.0f} mm',
-                      (x[0], chamberDiameter * 0.5e3), textcoords = 'offset points',
-                      xytext = (8, 6), color = _color('blue'), fontsize = 8)
+        axes.axvline(data.throatX, color = named['textDim'], linewidth = 0.8, linestyle = '--')
+        axes.annotate(f'throat r = {data.throatRadius * 1e3:.1f} mm', xy = (data.throatX, data.throatRadius),
+                      xytext = (10, 16), textcoords = 'offset points', color = named['textMuted'], fontsize = 8)
+        axes.annotate(f'exit r = {data.exitRadius * 1e3:.1f} mm', xy = (data.x[-1], data.exitRadius),
+                      xytext = (-40, 12), textcoords = 'offset points', color = named['textMuted'], fontsize = 8)
 
-    axes.set_xlabel('Axial station [mm]')
-    axes.set_ylabel('Radius [mm]')
-    axes.set_title('Nozzle and chamber contour')
-    axes.set_aspect('equal', adjustable = 'box')
+        axes.set_title(f'{data.title}   (length {data.length * 1e3:.0f} mm)', color = named['text'])
+        axes.set_xlabel('Nozzle axis [m]')
+        axes.set_ylabel('Radius [m]')
+        axes.set_aspect('equal', adjustable = 'datalim')
+        axes.legend(facecolor = named['surface2'], edgecolor = named['border'], labelcolor = named['text'], fontsize = 8)
+
     return figure
 
-def drawNearWallFigure(nozzle):
+def drawNearWallFigure(nozzle, figure = None, mode: str = None):
 
     '''
 
-    Near-wall exhaust state along the axis: velocity, static temperature, static pressure and
-    Mach number.
+    Near-wall exhaust state along the axis: static temperature, static pressure and Mach number
+    on a shared axis.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        The run
+    figure : matplotlib.figure.Figure, optional
+        The figure to draw into; a new 9 x 7 in figure by default
+    mode : str, optional
+        'dark' or 'light'; the active figure mode by default
 
     Returns:
     --------
     matplotlib.figure.Figure or None
-        None when the flow solve did not run.
+        None, with `figure` untouched, when the flow solve did not run.
 
     '''
 
@@ -1270,88 +1386,129 @@ def drawNearWallFigure(nozzle):
     if data is None:
         return None
 
-    _applyMplStyle()
-    figure = Figure(figsize = (9, 9))
-    axesList = figure.subplots(4, 1, sharex = True)
-    axis = np.asarray(data.axis) * 1e3
+    named = figurePalette.colors(mode)
+    with _viewContext(mode):
+        figure = _canvas(figure, (9, 7), named)
+        grid = figure.add_gridspec(3, 1, hspace = 0.06)
+        axesT = figure.add_subplot(grid[0])
+        axesP = figure.add_subplot(grid[1], sharex = axesT)
+        axesM = figure.add_subplot(grid[2], sharex = axesT)
+        for axes in (axesT, axesP, axesM):
+            _styleAxes(axes, named)
 
-    panels = ((axesList[0], data.velocity, 'Velocity [m/s]', _color('blue'), 1.0),
-              (axesList[1], data.temperature, 'Static temperature [K]', _color('accent'), 1.0),
-              (axesList[2], data.pressure, 'Static pressure [MPa]', _color('green'), 1e-6),
-              (axesList[3], data.mach, 'Mach number [-]', _color('blue'), 1.0))
-    for axes, values, label, color, scale in panels:
-        axes.plot(axis, np.asarray(values) * scale, color = color, lw = 1.6)
-        axes.set_ylabel(label)
+        axesT.plot(data.axis, data.temperature, color = named['accent'])
+        axesT.set_ylabel('T [K]')
+        axesT.set_title(data.title, color = named['text'])
 
-    axesList[0].set_title(data.title)
-    axesList[-1].set_xlabel('Axial station [mm]')
+        axesP.plot(data.axis, data.pressure / 1e5, color = named['blue'])
+        axesP.set_ylabel('P [bar]')
+
+        axesM.plot(data.axis, data.mach, color = named['cyan'])
+        axesM.set_ylabel('Mach [-]')
+        axesM.set_xlabel('Nozzle axis [m]')
+
+        for axes in (axesT, axesP):
+            axes.tick_params(labelbottom = False)
+
     return figure
 
-def drawFieldFigure(nozzle, quantity: str):
+def drawFieldFigure(nozzle, quantity: str, figure = None, mode: str = None):
 
     '''
 
-    Method-of-characteristics field over the curvilinear mesh, one quantity per call.
+    A flow field from the injector face to the exit plane, mirrored about the axis: the quasi
+    one-dimensional answer upstream of the throat, the characteristic mesh from the throat to the
+    exit plane of the wall that is built, and the seam between them marked, because the two are
+    different kinds of answer. Pressure falls three orders of magnitude, so its scale is logarithmic.
 
     Parameters:
     -----------
     quantity : str
-        One of 'mach', 'pressure', 'temperature'.
+        One of 'mach', 'pressure', 'temperature'
+    figure : matplotlib.figure.Figure, optional
+        The figure to draw into; a new 9.6 x 5.4 in figure by default
+    mode : str, optional
+        'dark' or 'light'; the active figure mode by default
 
     Returns:
     --------
     matplotlib.figure.Figure or None
-        None when the run built no characteristics mesh (a conical diverging section never
-        builds one).
+        None, with `figure` untouched, when the run kept no characteristic mesh (a conical
+        diverging section never builds one).
 
     '''
 
-    data = fieldFigure(nozzle, quantity)
+    from matplotlib.colors import LogNorm
+    from matplotlib.ticker import MaxNLocator
+
+    data = stitchedFieldFigure(nozzle, quantity)
     if data is None:
         return None
 
-    _applyMplStyle()
-    figure = Figure(figsize = (11, 4.6))
-    axes = figure.subplots()
+    scale, label = {'mach': (1.0, 'Mach number [-]'), 'pressure': (1e-5, 'Static pressure [bar], logarithmic'),
+                    'temperature': (1.0, 'Static temperature [K]')}[quantity]
+    upstream = np.asarray(data.upstreamValues, dtype = float) * scale
+    mesh = np.asarray(data.meshValues, dtype = float) * scale
+    pieces = [mesh] + ([upstream.ravel()] if upstream.size else [])
+    lowest = min(float(np.nanmin(piece)) for piece in pieces)
+    highest = max(float(np.nanmax(piece)) for piece in pieces)
+    if data.logarithmic:
+        levels = np.geomspace(max(lowest, highest * 1e-4), highest, 80)
+        norm = LogNorm(vmin = levels[0], vmax = levels[-1])
+    else:
+        levels, norm = np.linspace(lowest, highest, 80), None
+    colormap = figurePalette.colormap(data.colorscale, mode)
 
-    # The mesh is curvilinear and padded with NaN, so the field is drawn from its finite nodes
-    # directly rather than as a structured grid.
-    xs, rs, vs = [], [], []
-    for xBlock, rBlock, valueBlock in zip(data.xBlocks, data.rBlocks, data.valueBlocks):
-        xBlock = np.asarray(xBlock, dtype = float).ravel()
-        rBlock = np.asarray(rBlock, dtype = float).ravel()
-        valueBlock = np.asarray(valueBlock, dtype = float).ravel()
-        keep = np.isfinite(xBlock) & np.isfinite(rBlock) & np.isfinite(valueBlock)
-        xs.append(xBlock[keep])
-        rs.append(rBlock[keep])
-        vs.append(valueBlock[keep])
+    named = figurePalette.colors(mode)
+    with _viewContext(mode):
+        figure = _canvas(figure, (9.6, 5.4), named)
+        axes = _singleAxes(figure, named)
+        axes.grid(False)
+        outline = _wallOutline(data.wallX, data.wallR)
+        shading = None
+        if upstream.size:
+            shading = axes.contourf(*_mirroredGrid(data.upstreamX, data.upstreamR, upstream), levels = levels,
+                                    cmap = colormap, norm = norm, extend = 'both')
+            _clipToOutline(axes, shading, outline)
+        if mesh.size > 3:
+            shading = axes.tricontourf(np.concatenate([data.meshX, data.meshX]),
+                                       np.concatenate([data.meshR, -data.meshR]), np.concatenate([mesh, mesh]),
+                                       levels = levels, cmap = colormap, norm = norm, extend = 'both')
+            _clipToOutline(axes, shading, outline)
 
-    scale = 1e-6 if quantity == 'pressure' else 1.0
-    xs = np.concatenate(xs) * 1e3
-    rs = np.concatenate(rs) * 1e3
-    vs = np.concatenate(vs) * scale
+        for sign in (1.0, -1.0):
+            axes.plot(data.wallX, sign * np.asarray(data.wallR), color = named['accent'], linewidth = 1.6)
 
-    mesh = axes.tricontourf(np.concatenate([xs, xs]), np.concatenate([rs, -rs]),
-                            np.concatenate([vs, vs]), levels = 80, cmap = figurePalette.colormap(quantity))
-    wallX, wallR = np.asarray(data.wallX) * 1e3, np.asarray(data.wallR) * 1e3
-    axes.plot(wallX, wallR, color = _color('accent'), lw = 1.4)
-    axes.plot(wallX, -wallR, color = _color('accent'), lw = 1.4)
-    # The contour is a truncated ideal nozzle, so the characteristics mesh extends past the
-    # delivered wall to the full ideal exit. Clip to the wall that is actually built.
-    axes.set_xlim(wallX.min(), wallX.max())
-    axes.set_ylim(-1.08 * abs(wallR).max(), 1.08 * abs(wallR).max())
-    axes.set_xlabel('Axial station [mm]')
-    axes.set_ylabel('Radius [mm]')
-    axes.set_title(data.title)
-    axes.set_aspect('equal', adjustable = 'box')
-    axes.grid(False)
+        # The seam, marked rather than blended
+        span = float(np.max(data.wallR))
+        axes.axvline(data.throatX, color = named['text'], linewidth = 0.9, linestyle = '--', alpha = 0.6)
+        offset = 0.012 * (data.exitX - float(np.min(data.wallX)))
+        axes.text(data.throatX - offset, 0.88 * span, 'one dimensional', color = named['textMuted'], fontsize = 8,
+                  ha = 'right', style = 'italic')
+        axes.text(data.throatX + offset, 0.88 * span, 'characteristics', color = named['textMuted'], fontsize = 8,
+                  ha = 'left', style = 'italic')
 
-    # A colorbar axis matched to the nozzle axes' own rendered width, which the equal aspect
-    # ratio shrinks well below the figure width. A colorbar spanning the full figure instead
-    # would leave the nozzle sitting in dead space on both sides once the figure is saved tight.
-    label = data.label.replace('[Pa]', '[MPa]') if quantity == 'pressure' else data.label
-    cax = make_axes_locatable(axes).append_axes('bottom', size = '5%', pad = 0.5)
-    figure.colorbar(mesh, cax = cax, orientation = 'horizontal', label = label)
+        axes.set_xlim(float(np.min(data.wallX)), data.exitX)
+        axes.set_ylim(-1.08 * span, 1.08 * span)
+        axes.set_title(data.title, color = named['text'])
+        axes.set_xlabel('Nozzle axis [m]')
+        axes.set_ylabel('Radius [m]')
+        axes.set_aspect('equal', adjustable = 'box')
+        if shading is not None:
+            bar = figure.colorbar(shading, ax = axes, orientation = 'horizontal', fraction = 0.05, pad = 0.10)
+            bar.set_label(label, color = named['text'])
+            bar.outline.set_edgecolor(named['border'])
+            bar.ax.tick_params(which = 'both', colors = named['textMuted'], labelsize = _viewFontSize)
+            if data.logarithmic:
+                # Decade ticks; the level values themselves read as six-figure mantissas
+                decades = 10.0 ** np.arange(np.floor(np.log10(levels[0])), np.ceil(np.log10(levels[-1])) + 1)
+                decades = decades[(decades >= levels[0]) & (decades <= levels[-1])]
+                bar.set_ticks(decades)
+                bar.set_ticklabels([f'{value:g}' for value in decades])
+            else:
+                ticks = MaxNLocator(7).tick_values(levels[0], levels[-1])
+                bar.set_ticks(ticks[(ticks >= levels[0]) & (ticks <= levels[-1])])
+
     return figure
 
 #--------------------------------------------------------------------------------------------------------------------------#
@@ -1607,6 +1764,46 @@ interactiveFigureBuilders = {
     'VoluteView.html':               lambda nozzle: volutesFigure(nozzle),
     'threeChannelMeshViewInterfaced.html': lambda nozzle: channelMeshFigure(nozzle),
 }
+
+staticFigureFiles = {
+    'contourSegmentsVisualization.png': lambda nozzle: drawContourFigure(nozzle),
+    'machContours.png':                 lambda nozzle: drawFieldFigure(nozzle, 'mach'),
+    'pressureContours.png':             lambda nozzle: drawFieldFigure(nozzle, 'pressure'),
+    'temperatureContours.png':          lambda nozzle: drawFieldFigure(nozzle, 'temperature'),
+    'nearWallProperties.png':           lambda nozzle: drawNearWallFigure(nozzle),
+}
+
+def exportStaticFigures(nozzle, folder: str) -> list:
+
+    '''
+
+    Write the PNG of every static view the run has data for, in the active figure mode.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A generated nozzle
+    folder : str
+        Destination directory, created if absent
+
+    Returns:
+    --------
+    list : absolute paths of the files written
+
+    '''
+
+    os.makedirs(folder, exist_ok = True)
+    written = []
+    for name, draw in staticFigureFiles.items():
+        figure = draw(nozzle)
+        if figure is None:
+            continue
+        path = os.path.join(folder, name)
+        figure.savefig(path, dpi = 160, bbox_inches = 'tight', facecolor = figure.get_facecolor())
+        written.append(path)
+    if written:
+        print(f'Saving {len(written)} figure(s) to .png')
+    return written
 
 def exportInteractiveFigures(nozzle, folder: str) -> list:
 

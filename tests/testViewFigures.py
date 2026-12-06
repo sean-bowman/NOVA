@@ -328,6 +328,100 @@ def testTheFieldViewDraws(quantity):
     pane = _drawn(drawField, _syntheticNozzle(), quantity)
     assert pane.messageText is None and pane.figure.get_axes()
 
+def _nearWallNozzle(**extra):
+
+    '''The synthetic nozzle with the near-wall exhaust state the flow solve samples.'''
+
+    stations = 40
+    mach = np.linspace(0.2, 3.8, stations)
+    return _syntheticNozzle(nozzleNearWallTemperature = 3400.0 / (1.0 + 0.1 * mach ** 2),
+                            nozzleNearWallPressure = 7e6 / (1.0 + 0.1 * mach ** 2) ** 6,
+                            nozzleNearWallMachNumber = mach, **extra)
+
+def _pngBytes(figure) -> bytes:
+
+    import io
+
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format = 'png', dpi = 100, facecolor = figure.get_facecolor())
+    return buffer.getvalue()
+
+_staticViews = {'contour':     ('drawContour', 'drawContourFigure', ()),
+                'nearWall':    ('drawNearWall', 'drawNearWallFigure', ()),
+                'mach':        ('drawField', 'drawFieldFigure', ('mach',)),
+                'pressure':    ('drawField', 'drawFieldFigure', ('pressure',)),
+                'temperature': ('drawField', 'drawFieldFigure', ('temperature',))}
+
+@pytest.mark.parametrize('key', sorted(_staticViews))
+def testTheGuisStaticViewIsTheDrawingARunWrites(key):
+
+    '''The GUI's static contour, near-wall and field views are NOVA.figures' drawing of the same run, pixel for pixel.'''
+
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+
+    from NOVA import figures
+    from novaGui import plotting
+
+    guiName, novaName, arguments = _staticViews[key]
+    nozzle = _nearWallNozzle()
+    for mode in ('dark', 'light'):
+        pane = _drawn(getattr(plotting, guiName), nozzle, *arguments, mode = mode)
+        drawn = getattr(figures, novaName)(nozzle, *arguments, figure = Figure(figsize = (7.5, 5.0)), mode = mode)
+        # Drawn through to pixels once, as the pane was: a constrained layout settles a little further each draw
+        FigureCanvasAgg(drawn).draw()
+        assert pane.messageText is None
+        assert _pngBytes(pane.figure) == _pngBytes(drawn)
+
+def testTheViewStyleIsTheGuisInEveryMode():
+
+    from NOVA import figures
+    from novaGui import themeColors
+
+    try:
+        for mode in ('dark', 'light'):
+            themeColors.bindPalette(mode)
+            assert figures._viewStyle(mode) == themeColors.matplotlibRcParams()
+    finally:
+        themeColors.bindPalette('dark')
+
+def testADrawingIsTheSameWhateverRcParamsAreInForce():
+
+    '''
+
+    A view takes its style for the length of the drawing and gives the rcParams back, so a script's
+    own settings neither change the figure nor are changed by it.
+
+    '''
+
+    import matplotlib
+
+    from NOVA import figures
+
+    nozzle = _nearWallNozzle()
+    foreign = {'font.size': 20, 'text.color': 'red', 'axes.facecolor': 'red', 'figure.facecolor': 'red',
+               'xtick.color': 'red', 'ytick.color': 'red', 'xtick.labelsize': 30, 'axes.titlesize': 30,
+               'grid.color': 'red', 'legend.fontsize': 30}
+    for draw in (lambda: figures.drawContourFigure(nozzle), lambda: figures.drawNearWallFigure(nozzle),
+                 lambda: figures.drawFieldFigure(nozzle, 'pressure')):
+        plain = _pngBytes(draw())
+        with matplotlib.rc_context(foreign):
+            assert _pngBytes(draw()) == plain
+            assert matplotlib.rcParams['font.size'] == 20
+
+def testARunWritesTheStaticViewsItHasDataFor(tmp_path):
+
+    from NOVA import figures
+
+    written = figures.exportStaticFigures(_nearWallNozzle(), str(tmp_path / 'full'))
+    assert sorted(os.path.basename(path) for path in written) == sorted(figures.staticFigureFiles)
+    assert all(open(path, 'rb').read(8) == b'\x89PNG\r\n\x1a\n' for path in written)
+
+    # No characteristic mesh: the contour and the near-wall state alone
+    written = figures.exportStaticFigures(_nearWallNozzle(allXPoints = None), str(tmp_path / 'noMesh'))
+    assert sorted(os.path.basename(path) for path in written) == ['contourSegmentsVisualization.png',
+                                                                   'nearWallProperties.png']
+
 def _multiPassNozzle():
 
     '''A jacketed run whose coolant goes down one family and back up the other.'''
@@ -370,7 +464,6 @@ def testThePassesViewIsOfferedOnlyForAMultiPassOrExtensionCircuit():
     assert 'passes' not in availableViews(_cooledNozzle())
     assert 'passes' in availableViews(_multiPassNozzle())
     assert 'circuit' in availableViews(_cooledNozzle())
-
 
 #--------------------------------------------------------------------------------------------------------------------------#
 # -- Each pass of the coolant in the jacket views -- #

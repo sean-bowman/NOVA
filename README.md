@@ -463,7 +463,7 @@ The chamber keep-out envelope is kept in [experimental/keepOut.py](experimental/
 
 | Field           | Unit | Meaning                                                                                       |
 | ----------------- | ---- | ----------------------------------------------------------------------------------------------- |
-| `plotsEnabled`  | --   | Write every figure the run generates: contour, Mach, pressure, temperature and near-wall views, the interactive channel-mesh view, and the volute assembly |
+| `plotsEnabled`  | --   | Write the contour, Mach, pressure, temperature and near-wall views as PNGs when `export` is on |
 | `export`        | --   | Write contour text files, STL geometry and the pickled `Nozzle`                              |
 | `filename`      | --   | Base name for the output folder: `<name>Outputs/`                                          |
 
@@ -473,10 +473,10 @@ A run writes to `{filename}Outputs/` beside the repository root.
 
 | Output                                                                                                 | Written when                                               |
 | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `contourSegmentsVisualization.png`                                                                   | `plotsEnabled`                                            |
-| `machContours.png`, `pressureContours.png`, `temperatureContours.png`                            | `plotsEnabled`                                            |
-| `nearWallProperties.png`                                                                             | `plotsEnabled`                                            |
-| `threeChannelMeshViewInterfaced.html`                                                                | `plotsEnabled` with cooling channels                      |
+| `contourSegmentsVisualization.png`                                                                   | `plotsEnabled` and `export`                               |
+| `machContours.png`, `pressureContours.png`, `temperatureContours.png`                            | `plotsEnabled` and `export`                               |
+| `nearWallProperties.png`                                                                             | `plotsEnabled` and `export`                               |
+| `threeChannelMeshViewInterfaced.html`                                                                | `export` with cooling channels                            |
 | `contourInteractive.html`, `nearWallInteractive.html`, `revolvedContourView.html`                | `export`                                                     |
 | `machFieldInteractive.html`, `pressureFieldInteractive.html`, `temperatureFieldInteractive.html` | `export`                                                     |
 | `plumeStructureInteractive.html`                                                                     | `export`, `plumeAmbientPressure` set                     |
@@ -485,7 +485,7 @@ A run writes to `{filename}Outputs/` beside the repository root.
 | `*.stl` geometry set                                                                                 | `export` with cooling channels                           |
 | `*.pkl` pickled `Nozzle` object                                                                    | `export`                                                 |
 
-Every figure is written twice: a Matplotlib PNG and an interactive plotly HTML companion. Matplotlib draws the PNGs and the GUI's Save PNG drawings; plotly draws every view the GUI shows. Both are drawn from one description in `src/NOVA/figures.py`, which also holds the styled renderer for each backend, so the two renderings cannot drift. [featureShowcase/](featureShowcase/) calls the same Matplotlib renderer for its documentation figures, so a run's own output looks exactly like the worked example below.
+The contour, field and near-wall views are written twice: a Matplotlib PNG and an interactive plotly HTML companion. Both are drawn from one description in `src/NOVA/figures.py`, which also holds the styled renderer for each backend, so the two renderings cannot drift. The PNG is the drawing the GUI's static view and Save PNG show of the same run, and [featureShowcase/](featureShowcase/) calls the same renderer for its documentation figures, so a run's own output looks exactly like the worked example below. Plotly draws every view the GUI shows interactively.
 
 A run's own `export` writes **STL only**. A STEP writer exists in [experimental/stepExport.py](experimental/stepExport.py): it writes each component as the exact surface it is, a surface of revolution for the walls and a B-spline surface for the swept channels and volutes, rather than as triangles. It is not yet wired into `export`, and it does not perform booleans, so a run does not produce an assembled STEP body; see [docs/reports/stepExport_2026-09-20.md](docs/reports/stepExport_2026-09-20.md) for what it covers and what remains. A `rectangular` or `helical` channel needs `channelCornerRadius` above zero for it: the B-spline fit through a sharp corner rings.
 
@@ -636,7 +636,7 @@ Program option flags (`plotsEnabled`, `export`, `makeCoolingChannels`, `makeInle
 | `ceaInterface.py`                                         | Thermochemistry through rocketcea                                                                                                                                                                                                                              |
 | `fluidProperties.py`                                      | One equation-of-state accessor over two backends: REFPROP when installed, CoolProp as the automatic fallback                                                                                                                                                    |
 | `fluidStates.py`                                          | A pure fluid's properties over a line or a grid of states, with its saturation and pseudo-critical lines, for the GUI's Fluids workspace                                                                                                                        |
-| `figures.py`                                              | One figure description per view and the styled renderer for each backend: the interactive plotly HTML, the Matplotlib PNGs a run writes and the feature showcase draws for documentation, and the 3D assembly views that have no static twin                  |
+| `figures.py`                                              | One figure description per view and the styled renderer for each backend: the interactive plotly HTML, the Matplotlib drawings a run writes as PNGs, the GUI shows as static views and the feature showcase draws for documentation, and the 3D assembly views that have no static twin                  |
 | `regenThermal.py`                                          | The regenerative jacket thermal model: Bartz on the gas side, Gnielinski on the hydraulic diameter on the coolant side, the wall as the sector each channel owns and the rib as a fin |
 | `ablative.py`                                             | The charring ablator response: CMA in-depth conduction with a receding surface, Arrhenius pyrolysis, surface thermochemistry, and the station march that applies them along a contour                                                                          |
 | `filmCooling.py`                                          | Two film closures and the marches that lower the driving temperature along a contour: the Hatch and Papell correlation with its property correction to the film mean temperature, and the SP-8124 entrainment model that accounts for acceleration and turning |

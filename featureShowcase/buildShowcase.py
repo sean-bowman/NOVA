@@ -62,7 +62,8 @@ plt.rcParams.update({
 def savePanel(figure, name):
     '''Write one figure into the showcase folder.'''
     path = os.path.join(here, name)
-    figure.savefig(path, dpi = 160, bbox_inches = 'tight')
+    # The figure's own background: NOVA's static views draw on the panel color, the rest on the page's
+    figure.savefig(path, dpi = 160, bbox_inches = 'tight', facecolor = figure.get_facecolor())
     plt.close(figure)
     print(f'  wrote {name}')
     return path
@@ -72,7 +73,7 @@ def savePanel(figure, name):
 #--------------------------------------------------------------------------------------------------------------------------#
 
 def drawContour(nozzle):
-    '''Wall contour with the generated combustion chamber called out.'''
+    '''Wall contour behind the generated chamber, with the throat and exit radii and the length called out.'''
     figure = figureModule.drawContourFigure(nozzle)
     return savePanel(figure, 'contour.png') if figure is not None else None
 
@@ -112,7 +113,7 @@ def drawJacket(nozzle):
 #--------------------------------------------------------------------------------------------------------------------------#
 
 def drawField(nozzle, quantity, name):
-    '''Method-of-characteristics field over the curvilinear mesh, one quantity per call.'''
+    '''A flow field from the injector face to the exit plane, one quantity per call.'''
     figure = figureModule.drawFieldFigure(nozzle, quantity)
     if figure is None:
         print(f'  skipped {name}: no {quantity} field on this run')

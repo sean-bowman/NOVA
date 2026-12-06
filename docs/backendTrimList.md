@@ -10,14 +10,9 @@ The product is what a user runs: the GUI (`novaGui`), the desktop app (`packagin
 
 | Item | What | Lines in `src/NOVA` | Action | Depends on |
 | --- | --- | --- | --- | --- |
-| [T11](#t11-two-matplotlib-renderers) | Two Matplotlib renderers of the same five views | about 150 | Decide | |
 | [T14](#t14-helpers-only-tests-reach) | Helpers only tests reach | about 380 | Leave unless touched | |
 
 A new item takes the next number, T15.
-
-### T11. Two Matplotlib renderers
-
-`figures.drawContourFigure`, `drawNearWallFigure` and `drawFieldFigure` (about 150 lines) draw the five PNGs a run writes, and `featureShowcase/buildShowcase.py` draws the documentation figures with them. `novaGui.plotting.drawContour`, `drawNearWall` and `drawField` draw the same figure descriptions (`figures.contourFigure` and the rest) for the GUI's static views and Save PNG, styled differently. Both read one description, so their data cannot drift; their styling can, and a fix to one is not a fix to the other. The decision is which renderer owns the static drawing: the GUI's drawers could write the run's PNGs and the showcase's, or the GUI could draw through the backend's.
 
 ### T14. Helpers only tests reach
 
@@ -39,6 +34,7 @@ These are called by tests and nothing in the product. Some are verification orac
 | T8 | Definitions nothing called: `directCharacteristics.captureShock`, which `shockFromWallEnvelope` replaced; `exports.exportExhaustPropertiesFEA` and its `Nozzle` wrapper, a placeholder; `Nozzle.regenHeatTransferModel`, `throttledPlumeField`, `channelSizingState` and `channelGeometryInputs`; `palette.figureMode` and `plotlyLayout`; `errors.RegenGeometryError.getContext`; `ExtensionCircuitSolution.dumpedMassFlow` and `ExtensionFilmResult.extraMassFlow`; `validation.booleanRule`; `boundaryLayer.FRICTIONCLOSURES`; and three of `regenThermal`'s four Taylor fit ranges, whose values the comment on the fourth carries. A throttle sweep, in the GUI or `featureShowcase/buildPlumeThrottle.py`, solves each power level through `plume.throttledContour` |
 | T9 | The CEA wrapper's compatibility layer: `**legacyKwargs`, so a keyword `CEA` does not name raises `TypeError`, which `tests/testCeaInterface.py` checks; the `universalGasConstant` attribute; and the `injector` result group with the infinite-area solver object it alone read |
 | T10 | `novaGui.runner.findOutputs`, `figureFiles` and `htmlFiles`; `viewCatalog.ViewSpec.htmlKey` and the unread `outputs` argument of `viewCatalog.availableViews`; `configSchema.Field.choiceLabels` and `labelToValue`, the Tkinter form's combobox helpers |
+| T11 | The second Matplotlib renderer of the contour, near-wall and field views. `NOVA.figures` draws them once, with the GUI's content: the field stitched from the one-dimensional chamber and the characteristic mesh with the seam marked and pressure on a logarithmic scale, the near-wall state as temperature, pressure and Mach number, the contour in meters with the throat and exit radii and its length. A renderer draws into the figure it is given in a palette mode, so the GUI passes its pane's figure and its static views are byte for byte what they were; `novaGui.plotting`'s three drawers are wrappers. The run writes the five PNGs from the `Nozzle` in its Outputs stage (`figures.exportStaticFigures`), so `regenStations` draws nothing, and its state loses the eight fields only the figures read. A view draws under Matplotlib's default style with the view style over it and pins its tick label size, so a script's rcParams do not change it. The near-wall description drops its velocity, which no renderer drew. `tests/testViewFigures.py` holds the GUI's view to the drawing a run writes, the view style to the GUI's and the drawing to any rcParams |
 | T12 | Commented-out code: seven debug plot blocks and a diffuser step in `Volute.py`, the test plot in `geometryTools.fillet`, four progress prints in `contour.py`, a disabled branch of the chamber diameter in `chamber.py` and an array size in `exports.py`. The `if True:` blocks that folded code in the editor, in `channelSizing.solveChannelRadii` and `regenThermal.regenHeatTransferModel`, are dedented |
 | T13 | `dependencies.txt`, which repeated `pyproject.toml`'s dependency list and named a module that no longer exists, and the comment in `pyproject.toml` that pointed at it; the local `build/` and `dist/` output |
 

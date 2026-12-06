@@ -45,7 +45,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 
 | File | Shows |
 |------|-------|
-| `contour.png` | Wall contour with the generated combustion chamber, throat and chamber diameter called out |
+| `contour.png` | Wall contour behind the generated combustion chamber, with the throat and exit radii and the overall length called out |
 | `modelComparisonsModels.png` | What each selectable model does: the gas-side constant along the wall against Bartz's single value, what roughness buys on the coolant side, Prandtl-Meyer turning under local properties against two constant exponents, and the entrance and curvature corrections |
 | `modelComparisonsJacket.png` | The reference jacket solved under each model: hot wall temperature, coolant temperature and the channel the sizing march picked |
 | `jacket.png` | One cooling channel and its two neighbors swept against the cold wall, centerline and cross-sections called out on the middle one |
@@ -53,9 +53,9 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `coolingShowcase_*3D.png` | The channel split, or the alternating families and their turnaround ring, in three dimensions |
 | `coolingCapabilities.png` | Which cooling features each of those engines uses |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
-| `fieldMach.png` | Mach number over the characteristics mesh |
-| `fieldPressure.png` | Static pressure over the characteristics mesh |
-| `fieldTemperature.png` | Static temperature over the characteristics mesh |
+| `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
+| `fieldPressure.png` | Static pressure over the same field, on a logarithmic scale |
+| `fieldTemperature.png` | Static temperature over the same field |
 | `plume_highlyUnderexpanded.png` | Correlated plume structure, Pe/Pa 10, equal aspect |
 | `plume_ideallyExpanded.png` | Correlated plume structure, Pe/Pa 1.0, equal aspect |
 | `plume_overexpanded.png` | Correlated plume structure, Pe/Pa 0.6, equal aspect |
