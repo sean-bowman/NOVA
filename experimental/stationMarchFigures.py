@@ -43,7 +43,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(here), 'src'))
 sys.path.insert(0, here)
 
 from NOVA.plume import (PlumeFlow, PlumePoint, fullyExpandedDiameter, prandtlCellCoefficient,
-                        shockCellLength, solvePlumeMarch)
+                        shockCellLength)
+from plumeMarch import solvePlumeMarch
 from stationMarch import conicalStation, solveStationMarch, uniformStation
 
 GAMMA = 1.2

@@ -8,7 +8,7 @@ The station marcher is now the product face. The characteristic march that used 
 
 `src/NOVA/stationMarch.py` is the solver. It marches the plume on planes normal to the axis, so the data line cannot rotate into a characteristic direction and points stay at fixed fractions of the local jet radius as the jet opens out. `solveStationField` is its product face and `Nozzle.plumeField` calls it.
 
-`src/NOVA/plume.py` keeps everything else: the correlations in `plumeStructure`, which place the jet boundary, the shock cell spacing and the Mach disk from published fits and solve nothing; the TN D-2327 lattice; the `PlumeFlow` and `PlumePoint` primitives the station marcher imports rather than transcribes; and `solvePlumeMarch`, the characteristic march, which is retained as a primitive and is no longer anything's product face.
+`src/NOVA/plume.py` keeps the correlations in `plumeStructure`, which place the jet boundary, the shock cell spacing and the Mach disk from published fits and solve nothing, and the `PlumeFlow` and `PlumePoint` primitives and characteristic interior point the station marcher imports rather than transcribes. The TN D-2327 lattice is `experimental/tnd2327.py`, and `solvePlumeMarch`, the characteristic march, is `experimental/plumeMarch.py`: a primitive, no longer anything's product face. Their tests are in `experimental/tests/`, outside the Tests workflow.
 
 `plume.solvePlumeField`, the 217-line characteristic-march product face, is deleted.
 

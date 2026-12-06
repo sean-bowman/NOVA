@@ -105,10 +105,10 @@ except ImportError as error:
 # -- Exhaust Plume -- #
 #--------------------------------------------------------------------------------------------------------------------------#
 
-# The plume correlations, the TN D-2327 free-jet lattice and the characteristics march that
-# continues the nozzle solution past the lip live in plume.py and are re-exported here. The
-# studies in experimental/, the showcase scripts and the test suite all reach for them through
-# this module, and Nozzle.plumeStructure and Nozzle.plumeField below are their product face.
+# The plume correlations and the characteristic unit process the station march stands on live in
+# plume.py and are re-exported here. The studies in experimental/, the showcase scripts and the
+# test suite reach for them through this module, and Nozzle.plumeStructure and Nozzle.plumeField
+# below are their product face.
 
 from .boundaryLayer import frictionPerformanceDebit, solveBoundaryLayer, wallTemperatureProfile
 from .extensionCircuit import (ExtensionCircuitState, extensionWallProfile, radiativeRemainder,
@@ -119,26 +119,17 @@ from .performance import summarizePerformance
 from .turbineExhaust import turbineExhaustState
 from .validation import specified
 from . import progress
-from .plume import (PlumeContour, PlumeStructure, PlumeField, PlumeGas, PlumeNode,
-                    PlumeFlow, PlumePoint, solvePlumeStructure,
-                    plumeCharacteristicSeed,
-                    fullyExpandedDiameter, shockCellLength, machDiskLocation, machDiskDiameter,
-                    machReflectionOnset, supersonicMachDiskLocation, supersonicMachDiskDiameter,
-                    regularReflectionLocation,
-                    obliqueShockDeflection, obliqueShockState,
-                    freeJetRefineLine, freeJetGeneralPoint, freeJetSameFamilyPoint,
-                    freeJetBoundaryPoint, freeJetNearAxisPoint, freeJetCenterLineTarget,
-                    freeJetCenterLinePoint, freeJetCrossing, freeJetLeadingCharacteristic,
-                    freeJetCornerRays, solveFreeJetNet, freeJetInitialLine,
-                    plumeInteriorPoint, plumeAxisPoint, plumeNearAxisPoint,
-                    plumeFreeBoundaryPoint, plumeSameFamilyPoint, plumeShockCrossing,
-                    plumeMassFlux, plumeMachDisk, plumeExitLine, plumeCornerFan,
-                    solvePlumeMarch, advancePlumeFront, solvePlumeFront,
-                    prandtlCellCoefficient, packCellCoefficient, machDiskLocationCoefficient,
-                    machDiskOnsetPressureRatio, supersonicMachDiskCoefficient,
-                    machReflectionOnsetMach, machReflectionOnsetPressureRatio, separationPressureRatio,
-                    plumeFieldMinPressureRatio, plumeFieldMaxPressureRatio,
-                    plumeFieldMinExitMach, plumeFieldMaxExitMach, plumeFieldMaxWallAngle)
+from .plume import (PlumeContour, PlumeStructure, PlumeField, PlumeFlow, PlumePoint,
+                    solvePlumeStructure, plumeCharacteristicSeed, fullyExpandedDiameter,
+                    shockCellLength, machDiskLocation, machDiskDiameter, machReflectionOnset,
+                    supersonicMachDiskLocation, supersonicMachDiskDiameter,
+                    regularReflectionLocation, obliqueShockDeflection, obliqueShockState,
+                    plumeInteriorPoint, plumeExitLine, prandtlCellCoefficient, packCellCoefficient,
+                    machDiskLocationCoefficient, machDiskOnsetPressureRatio,
+                    supersonicMachDiskCoefficient, machReflectionOnsetMach,
+                    machReflectionOnsetPressureRatio, separationPressureRatio,
+                    plumeFieldMinPressureRatio, plumeFieldMaxPressureRatio, plumeFieldMinExitMach,
+                    plumeFieldMaxExitMach, plumeFieldMaxWallAngle)
 from .stationMarch import (solveStationField, solveStationMarch, stationFromLine,
                            plumeFieldDefaultReach, plumeFieldDriftTolerance,
                            plumeFieldRadialPoints)

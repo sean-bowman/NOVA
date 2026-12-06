@@ -5,7 +5,7 @@
 
 The plume solved station by station, on a data line that cannot become a characteristic.
 
-`NOVA.plume.solvePlumeMarch` marches the characteristics themselves: each new line is traced from
+`solvePlumeMarch` in `experimental/plumeMarch.py` marches the characteristics themselves: each new line is traced from
 a start point out to the free boundary, and the mesh goes wherever the waves take it. That is
 accurate and uncontrolled. Measured at the point it stalls on a mildly underexpanded jet, the data
 line has rotated to within 0.00 degrees of the first-family characteristic direction over part of
@@ -138,7 +138,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from .gasDynamics import areaMachRelation, machFromAreaRatio, prandtlMeyerAngle
+from .gasDynamics import prandtlMeyerAngle
 from .plume import (PlumeField, PlumeFlow, PlumePoint, _reciprocalVelocitySlope,
                     obliqueShockState, plumeCharacteristicSeed, plumeExitLine,
                     plumeFieldMaxExitMach, plumeFieldMinExitMach, separationPressureRatio,
@@ -238,36 +238,6 @@ def uniformStation(flow: PlumeFlow, exitMach: float, exitRadius: float, count: i
 
     return Station(x = x, radius = radius, mach = np.full(count, float(exitMach)),
                    flowAngle = np.full(count, float(flowAngle)))
-
-def conicalStation(flow: PlumeFlow, lipMach: float, lipAngle: float, exitRadius: float,
-                   count: int, x: float = 0.0) -> Station:
-
-    '''
-
-    The exit plane of a conical nozzle, which is a radial source flow.
-
-    A conical nozzle carries purely radial flow from the apex, so a plane normal to the axis reads
-    the state at each point's distance from that apex. It is an exact solution of the equations the
-    scheme solves, which a uniform Mach number at a constant nonzero flow angle is not: that one
-    sets a flow angle on the center line, which symmetry forbids, and the first station is
-    rejected. TR R-6's hardware is conical, so this is also the right initial condition for the
-    divergence sweep.
-
-    `lipAngle` is the half angle of the cone in radians, and the Mach number is held at `lipMach`
-    on the lip so that changing the angle changes only the divergence.
-
-    '''
-
-    if lipAngle <= 1e-9:
-        return uniformStation(flow, lipMach, exitRadius, count, x = x)
-
-    apex = exitRadius/math.tan(lipAngle)
-    sonicRadius = math.hypot(apex, exitRadius)/math.sqrt(areaMachRelation(lipMach, flow.gamma))
-    radius = np.linspace(0.0, exitRadius, count)
-    mach = np.array([machFromAreaRatio((math.hypot(apex, value)/sonicRadius)**2, flow.gamma)
-                     for value in radius])
-
-    return Station(x = x, radius = radius, mach = mach, flowAngle = np.arctan2(radius, apex))
 
 def stationFromLine(line, count: int, x: float = None) -> Station:
 

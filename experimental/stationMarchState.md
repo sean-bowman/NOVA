@@ -6,7 +6,7 @@ The goal it serves: extend the nozzle interior solution past the lip to give the
 
 ## Why a second solver
 
-`NOVA.plume.solvePlumeMarch` marches the characteristics themselves and the mesh goes where they take it. It is validated where it survives and it does not survive far. On a uniform parallel exit at Mach 3 it ends at 3.3 lip radii at a jet static pressure ratio of 1.2 on a failed boundary point, and reaches 8.6 at 1.5 carrying 38 per cent mass drift. Both are well inside the envelope where an isentropic net is defensible. A divergent exit, which is every bell contour, stops it after about one shock cell.
+`solvePlumeMarch` in `experimental/plumeMarch.py` marches the characteristics themselves and the mesh goes where they take it. It is validated where it survives and it does not survive far. On a uniform parallel exit at Mach 3 it ends at 3.3 lip radii at a jet static pressure ratio of 1.2 on a failed boundary point, and reaches 8.6 at 1.5 carrying 38 per cent mass drift. Both are well inside the envelope where an isentropic net is defensible. A divergent exit, which is every bell contour, stops it after about one shock cell.
 
 Diagnosing why produced a measurement rather than a suspicion. At the point the front-advancing variant stalls on a mildly underexpanded jet, the data line lies within **0.00 degrees** of the first-family characteristic direction over part of its length, the point spacing along it spans **114 to 1**, and the boundary has run to two lip radii while the center line has reached a tenth of one. A data line lying on a characteristic carries no information across itself, so the unit process returns points already on the line and the march ends.
 
