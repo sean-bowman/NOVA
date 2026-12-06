@@ -475,13 +475,6 @@ def runCase(caseName: str, scratchFolder: str) -> object:
 
     '''
 
-    # A case is a full nozzle generation, so it draws everything a design run draws. The
-    # harness runs seven of them and nobody should have to close the windows.
-    os.environ.setdefault('NOVA_HEADLESS', '1')
-
-    import matplotlib
-    matplotlib.use('Agg', force = True)
-
     from NOVA.Nozzle import Nozzle
 
     case = harnessCases[caseName]

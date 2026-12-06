@@ -49,9 +49,6 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 sys.path.insert(0, root)
 
-# Before anything imports NOVA: figures are written to files, and no window or browser tab opens
-os.environ.setdefault('NOVA_HEADLESS', '1')
-
 # Third-party imports
 from playwright.sync_api import Page, sync_playwright
 

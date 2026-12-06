@@ -66,7 +66,7 @@ from typing import Any
 
 import numpy as np
 
-from .geometryTools import DCM, arcSpline, chunkInterpolate, intersection, parallelOffset
+from .geometryTools import arcSpline, chunkInterpolate, intersection, parallelOffset
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
 from .channelSections import (SECTIONFAMILIES, depthLimitedHalfExtent, helicalSpacing,
                               loxodromeWrap, maxHalfExtent, rectangularWidth)

@@ -61,7 +61,7 @@ from scipy.interpolate import interp1d
 
 from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius
 from .errors import ThermalConstraintError, createErrorContext, InvalidInputError
-from .figures import showFigure, drawContourFigure, drawNearWallFigure, drawFieldFigure
+from .figures import drawContourFigure, drawNearWallFigure, drawFieldFigure
 from .filmCooling import filmCoolantState, filmCoolingArrays, entrainmentFilmArrays
 from .ceaInterface import CEA
 from .validation import specified
@@ -636,23 +636,22 @@ def solveRegenStations(state):
         state.reynoldsExtension                       = reynoldsExtension
         state.molecularWeightExtension                = molecularWeightExtension
 
-    if state.plotsEnabled == 'on':
+    # The five figures are written beside the run and never displayed, so a run that exports
+    # nothing has no use for them. They come from the same styled renderer the feature showcase
+    # draws its documentation figures with, so the PNGs written here and the ones in
+    # featureShowcase/ cannot drift apart.
+    if state.plotsEnabled == 'on' and state.export == 'on':
 
-        # The same styled renderer the feature showcase draws its documentation figures with,
-        # so the PNGs written here and the ones in featureShowcase/ cannot drift apart.
-        def showAndExport(figure, filename: str) -> None:
+        def writeFigure(figure, filename: str) -> None:
 
-            if figure is None:
-                return
-            showFigure(figure)
-            if state.export == 'on':
+            if figure is not None:
                 figure.savefig(os.path.join(state.dataFolder, filename), dpi = 160,
                                bbox_inches = 'tight')
 
-        showAndExport(drawContourFigure(state), 'contourSegmentsVisualization.png')
-        showAndExport(drawFieldFigure(state, 'mach'), 'machContours.png')
-        showAndExport(drawFieldFigure(state, 'pressure'), 'pressureContours.png')
-        showAndExport(drawFieldFigure(state, 'temperature'), 'temperatureContours.png')
-        showAndExport(drawNearWallFigure(state), 'nearWallProperties.png')
+        writeFigure(drawContourFigure(state), 'contourSegmentsVisualization.png')
+        writeFigure(drawFieldFigure(state, 'mach'), 'machContours.png')
+        writeFigure(drawFieldFigure(state, 'pressure'), 'pressureContours.png')
+        writeFigure(drawFieldFigure(state, 'temperature'), 'temperatureContours.png')
+        writeFigure(drawNearWallFigure(state), 'nearWallProperties.png')
 
     return state

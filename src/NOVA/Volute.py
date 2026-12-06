@@ -55,7 +55,7 @@ import numpy as np
 from . import progress
 from .exports import py2cad
 from .geometryTools import DCM, intersection, parallelOffset
-from .voluteSections import (SCROLLTYPES, VOLUTEPRINTABILITY, VOLUTESECTIONS, anchorOffset,
+from .voluteSections import (VOLUTEPRINTABILITY, anchorOffset,
                              characteristicLengthFromArea, checkFamily,
                              checkScrollType, resolveScrollAreas,
                              scrollAreaDistribution, sectionHydraulicDiameter,

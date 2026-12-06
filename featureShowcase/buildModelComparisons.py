@@ -38,7 +38,6 @@ import matplotlib.pyplot as plt
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 sys.path.insert(0, os.path.join(root, 'tests'))
-os.environ.setdefault('NOVA_HEADLESS', '1')
 
 from NOVA.equilibriumExpansion import EquilibriumGas, expansionTable
 from NOVA.gasDynamics import prandtlMeyerAngle

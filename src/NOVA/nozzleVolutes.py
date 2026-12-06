@@ -83,12 +83,12 @@ import numpy as np
 
 from . import units
 from .geometryTools import DCM
-from .errors import InvalidInputError, VoluteGenerationError, createErrorContext
+from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
 from .fluidProperties import fluidProps
 from .voluteSections import (constantVelocityThroatArea, portsPerScroll,
-                             scrollPlacement, sectionArea, sectionHydraulicDiameter)
+                             scrollPlacement, sectionArea)
 from .materials import wallMaterialCurves
 from .validation import applyRules, arrayRule, presentRule
 
@@ -292,8 +292,6 @@ def solveRegenVolutes(state):
         VoluteGenerationError: If volute generation fails
 
     '''
-
-    from scipy.interpolate import CubicSpline
 
     # Validate inputs before volute generation
     validateRegenVoluteInputs(state)

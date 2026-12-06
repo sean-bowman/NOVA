@@ -22,7 +22,7 @@ Run it from the repository root:
 
     python examples/novaNozzle.py
 
-Set NOVA_HEADLESS=1 to write the figures without opening a window.
+The figures are written to the run's output folder; none opens a window.
 
 ----------------------------------------------------------------------
                             Validation status

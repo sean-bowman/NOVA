@@ -9,7 +9,9 @@ backends draw it.
 NOVA draws every result figure twice. Matplotlib renders the PNGs written beside a run, since
 those are meant to be viewed as a static image or embedded in a document. Plotly renders the
 interactive HTML companion opened in a browser, since it pans, zooms and reads values off a mesh
-far better than a static image can. Both are required dependencies.
+far better than a static image can. Both are required dependencies. Neither displays anything:
+the Matplotlib figures are built without pyplot and saved, and plotly writes its HTML without
+opening a browser.
 
 Rather than write each figure twice, the extractors pull the arrays and labels off a Nozzle into
 a plain dataclass that neither library appears in, and each backend's renderers draw from that
@@ -35,40 +37,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import matplotlib
-
-def headlessPlots() -> bool:
-
-    '''
-
-    Whether figures should be written and left alone rather than put in front of somebody.
-
-    A design run draws a lot of figures, and every one of them opens a window or a browser tab
-    that has to be closed by hand before the next run. That is fine once and intolerable in a
-    loop, which is what running tests or iterating on a feature is. Setting the environment
-    variable `NOVA_HEADLESS` suppresses the display of all of them without suppressing the
-    figures themselves: matplotlib windows never open, plotly writes its HTML and does not
-    launch a browser, and every file that would have been produced is still produced.
-
-    This is deliberately not a configuration field. It is a property of where NOVA is running
-    rather than of the engine being designed, so it belongs to the shell or the harness that
-    started the run, not to the JSON that describes the nozzle.
-
-    Returns:
-    --------
-    bool
-        True when figures should not be displayed.
-
-    '''
-
-    return os.environ.get('NOVA_HEADLESS', '').strip().lower() not in ('', '0', 'false', 'off')
-
-# Selected before pyplot is imported, so the choice sticks rather than having to be forced back
-# afterwards. This covers matplotlib only; a plotly figure ignores the matplotlib backend and
-# opens a browser tab of its own, which is what `showFigure` below is for.
-if headlessPlots():
-    matplotlib.use('Agg', force = True)
-
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 import plotly.graph_objects as go
 from plotly.colors import sample_colorscale
@@ -76,37 +45,6 @@ from plotly.offline import plot as _writePlotlyFigure
 
 from . import palette as figurePalette
 from .geometryTools import DCM, revolveContour, sizedThroatRadius
-
-def showFigure(figure) -> None:
-
-    '''
-
-    Put a figure in front of somebody, unless NOVA is running headless.
-
-    Every display of a figure goes through here rather than calling `.show()` directly, and
-    `tests/testPlotSuppression.py` fails the build if a new one does not. That is worth a test
-    because the failure is silent and cumulative: a call that opens a browser tab costs nothing
-    the first time and buries a developer on the twentieth, and there is no error to notice.
-
-    A plotly figure is the case that matters. It ignores the matplotlib backend entirely, and its
-    browser renderer starts a local web server and opens a tab against it, which is why
-    suppressing it is a separate problem from selecting a non-interactive backend.
-
-    Parameters:
-    -----------
-    figure : plotly.graph_objects.Figure | matplotlib.figure.Figure
-        Anything with a `show` method.
-
-    Returns:
-    --------
-    None
-
-    '''
-
-    if headlessPlots():
-        return
-
-    figure.show()
 
 def _color(name: str) -> str:
 
@@ -1253,12 +1191,16 @@ def plotlyPlume(data):
 # -- Matplotlib renderers -- #
 #--------------------------------------------------------------------------------------------------------------------------#
 
+# Each renderer builds a matplotlib.figure.Figure directly rather than through pyplot. Such a
+# figure has no window and stays out of pyplot's registry of open figures: it draws when it is
+# saved and is freed when the caller lets it go, whatever backend the process has selected.
+
 def _applyMplStyle() -> None:
 
     '''Themed rcParams for every Matplotlib figure this module draws.'''
 
-    plt.rcParams.update(figurePalette.matplotlibStyle())
-    plt.rcParams.update({
+    matplotlib.rcParams.update(figurePalette.matplotlibStyle())
+    matplotlib.rcParams.update({
         'axes.grid': True, 'grid.alpha': 0.6, 'font.size': 9,
         'axes.titlesize': 11, 'axes.titleweight': 'bold', 'legend.framealpha': 0.0,
     })
@@ -1281,7 +1223,8 @@ def drawContourFigure(nozzle):
         return None
 
     _applyMplStyle()
-    figure, axes = plt.subplots(figsize = (11, 4.2))
+    figure = Figure(figsize = (11, 4.2))
+    axes = figure.subplots()
     x, r = np.asarray(data.x) * 1e3, np.asarray(data.r) * 1e3
     axes.plot(x, r, color = _color('accent'), lw = 1.8)
     axes.plot(x, -r, color = _color('accent'), lw = 1.8)
@@ -1328,7 +1271,8 @@ def drawNearWallFigure(nozzle):
         return None
 
     _applyMplStyle()
-    figure, axesList = plt.subplots(4, 1, figsize = (9, 9), sharex = True)
+    figure = Figure(figsize = (9, 9))
+    axesList = figure.subplots(4, 1, sharex = True)
     axis = np.asarray(data.axis) * 1e3
 
     panels = ((axesList[0], data.velocity, 'Velocity [m/s]', _color('blue'), 1.0),
@@ -1367,7 +1311,8 @@ def drawFieldFigure(nozzle, quantity: str):
         return None
 
     _applyMplStyle()
-    figure, axes = plt.subplots(figsize = (11, 4.6))
+    figure = Figure(figsize = (11, 4.6))
+    axes = figure.subplots()
 
     # The mesh is curvilinear and padded with NaN, so the field is drawn from its finite nodes
     # directly rather than as a structured grid.

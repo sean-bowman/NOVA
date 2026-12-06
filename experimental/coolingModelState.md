@@ -124,4 +124,4 @@ python tests/regressionHarness.py --compare           # seven cases, exact equal
 python examples/filmAndRadiativeCooling.py            # both film closures, then the extension
 ```
 
-Set `NOVA_HEADLESS=1` on anything that draws figures to write them without opening windows or browser tabs. The test suite and the harness set it for themselves.
+No run opens a window or a browser tab: the figures are written to files.

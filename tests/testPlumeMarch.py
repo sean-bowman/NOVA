@@ -24,7 +24,8 @@ is a study in `experimental/plumeMarch.py`, tested in `experimental/tests/testCh
 import numpy as np
 import pytest
 
-from NOVA.Nozzle import PlumeFlow, PlumePoint, plumeInteriorPoint, plumeExitLine, prandtlMeyerAngle
+from NOVA.gasDynamics import prandtlMeyerAngle
+from NOVA.plume import PlumeFlow, PlumePoint, plumeExitLine, plumeInteriorPoint
 
 GAMMA, GAS_CONSTANT, STAGNATION_TEMPERATURE, STAGNATION_PRESSURE = 1.22, 480.0, 3500.0, 1.0e7
 
@@ -171,7 +172,8 @@ def testIsentropicCompressionTracksTheObliqueShock(flow, pressureRatio, turnBoun
     turning angles have to agree, and the stagnation pressure the shock would cost has to stay
     small. Both bounds tighten as the jet approaches design.
     '''
-    from NOVA.Nozzle import obliqueShockState, machFromPressureRatio
+    from NOVA.gasDynamics import machFromPressureRatio
+    from NOVA.plume import obliqueShockState
     exitMach = 3.0
     deflection, _, stagnationRatio = obliqueShockState(exitMach, GAMMA, pressureRatio)
     assert deflection > 0.0, 'an attached shock is needed for the comparison to mean anything'
@@ -185,7 +187,7 @@ def testIsentropicCompressionTracksTheObliqueShock(flow, pressureRatio, turnBoun
 
 def testObliqueShockStateDetaches(flow):
     '''Beyond what an attached shock can deliver, the state is refused rather than extrapolated.'''
-    from NOVA.Nozzle import obliqueShockState
+    from NOVA.plume import obliqueShockState
     deflection, mach, ratio = obliqueShockState(1.5, GAMMA, 50.0)
     assert deflection == 0.0 and ratio == 1.0
 

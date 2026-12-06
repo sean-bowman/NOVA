@@ -17,19 +17,17 @@ Date:   09/04/2026
 
 '''
 
-import os
-import sys
-
 import numpy as np
 import pytest
 
-from NOVA.Nozzle import (Nozzle, prandtlMeyerAngle, machFromPressureRatio, fullyExpandedDiameter,
-                    shockCellLength, machDiskLocation, machDiskDiameter,
-                    machReflectionOnset, supersonicMachDiskLocation, supersonicMachDiskDiameter,
-                    regularReflectionLocation, obliqueShockDeflection,
-                    prandtlCellCoefficient, packCellCoefficient,
-                    machDiskLocationCoefficient, machDiskOnsetPressureRatio,
-                    machReflectionOnsetMach, machReflectionOnsetPressureRatio)
+from NOVA.Nozzle import Nozzle
+from NOVA.gasDynamics import machFromPressureRatio, prandtlMeyerAngle
+from NOVA.plume import (fullyExpandedDiameter, machDiskDiameter, machDiskLocation,
+                        machDiskLocationCoefficient, machDiskOnsetPressureRatio, machReflectionOnset,
+                        machReflectionOnsetMach, machReflectionOnsetPressureRatio,
+                        obliqueShockDeflection, packCellCoefficient, prandtlCellCoefficient,
+                        regularReflectionLocation, shockCellLength, supersonicMachDiskDiameter,
+                        supersonicMachDiskLocation)
 
 # -- Elementary gas dynamics against published values -- #
 

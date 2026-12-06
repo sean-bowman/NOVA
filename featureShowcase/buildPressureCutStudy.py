@@ -46,7 +46,6 @@ from scipy.optimize import fsolve
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 sys.path.insert(0, os.path.join(root, 'src'))
-os.environ.setdefault('NOVA_HEADLESS', '1')
 
 from NOVA import Nozzle
 from NOVA.contour import ContourSolution, truncatedIdealContour

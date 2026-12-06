@@ -16,8 +16,7 @@ import types
 import numpy as np
 import pytest
 
-from NOVA.Nozzle import plumeFieldMaxExitMach, plumeFieldMinExitMach
-from NOVA.plume import PlumeField, PlumeFlow
+from NOVA.plume import PlumeField, PlumeFlow, plumeFieldMaxExitMach, plumeFieldMinExitMach
 from NOVA.stationMarch import (lipShockLossLimit, plumeFieldDefaultReach,
                                plumeFieldDriftTolerance, solveStationField,
                                solveStationMarch, uniformStation)
@@ -38,7 +37,7 @@ def _refusalContour(exitMach, pressureRatio, wallAngle, mesh = False):
     decides whether the contour carries a characteristic mesh, which is what a conical contour
     lacks.
     '''
-    from NOVA.Nozzle import PlumeContour, PlumeStructure
+    from NOVA.plume import PlumeContour, PlumeStructure
 
     chamberPressure = 1.0e7
     stagnationOverStatic = (1.0 + 0.5 * (GAMMA - 1.0) * exitMach ** 2) ** (GAMMA / (GAMMA - 1.0))

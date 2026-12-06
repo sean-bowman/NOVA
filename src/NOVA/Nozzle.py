@@ -86,18 +86,11 @@ try:
     from .characteristics import CharacteristicGas
     from .contourKernel import ThroatGeometry
     from .contour import (ContourSolution, contourSolutionOutputs, throatScalingFactor,
-                          conicalContour, solveConicalContour, divergingSectionFamily,
+                          solveConicalContour, divergingSectionFamily,
                           truncatedIdealContour as solveTruncatedIdealContour,
                           thrustOptimizedParabolicContour as solveThrustOptimizedParabolicContour,
                           thrustOptimizedContour as solveThrustOptimizedContourWall,
                           solveDesignPoint)
-
-    # The gas dynamics relations are re-exported rather than used here. The plume tests, the
-    # showcase scripts and the studies in experimental/ reach for them through this module.
-    from .gasDynamics import (prandtlMeyerAngle, machFromPrandtlMeyerAngle, machAngle,
-                              machFromPressureRatio, stagnationRatio, staticPressureRatio,
-                              staticTemperatureRatio, areaMachRelation, radiusMachRelation,
-                              machFromAreaRatio, conicalLength, divergenceLossFactor)
 except ImportError as error:
     raise ImportError('Could not import NOVA\'s modules: {}. If the CEA interface is the problem, install its backend with "pip install rocketcea".'.format(error)) from error
 
@@ -105,10 +98,9 @@ except ImportError as error:
 # -- Exhaust Plume -- #
 #--------------------------------------------------------------------------------------------------------------------------#
 
-# The plume correlations and the characteristic unit process the station march stands on live in
-# plume.py and are re-exported here. The studies in experimental/, the showcase scripts and the
-# test suite reach for them through this module, and Nozzle.plumeStructure and Nozzle.plumeField
-# below are their product face.
+# Nozzle.plumeStructure and Nozzle.plumeField below are the product face of the plume correlations
+# in plume.py and the station march in stationMarch.py. Code that wants those modules' own names
+# imports them from there.
 
 from .boundaryLayer import frictionPerformanceDebit, solveBoundaryLayer, wallTemperatureProfile
 from .extensionCircuit import (ExtensionCircuitState, extensionWallProfile, radiativeRemainder,
@@ -119,20 +111,8 @@ from .performance import summarizePerformance
 from .turbineExhaust import turbineExhaustState
 from .validation import specified
 from . import progress
-from .plume import (PlumeContour, PlumeStructure, PlumeField, PlumeFlow, PlumePoint,
-                    solvePlumeStructure, plumeCharacteristicSeed, fullyExpandedDiameter,
-                    shockCellLength, machDiskLocation, machDiskDiameter, machReflectionOnset,
-                    supersonicMachDiskLocation, supersonicMachDiskDiameter,
-                    regularReflectionLocation, obliqueShockDeflection, obliqueShockState,
-                    plumeInteriorPoint, plumeExitLine, prandtlCellCoefficient, packCellCoefficient,
-                    machDiskLocationCoefficient, machDiskOnsetPressureRatio,
-                    supersonicMachDiskCoefficient, machReflectionOnsetMach,
-                    machReflectionOnsetPressureRatio, separationPressureRatio,
-                    plumeFieldMinPressureRatio, plumeFieldMaxPressureRatio, plumeFieldMinExitMach,
-                    plumeFieldMaxExitMach, plumeFieldMaxWallAngle)
-from .stationMarch import (solveStationField, solveStationMarch, stationFromLine,
-                           plumeFieldDefaultReach, plumeFieldDriftTolerance,
-                           plumeFieldRadialPoints)
+from .plume import PlumeContour, PlumeField, plumeCharacteristicSeed, solvePlumeStructure
+from .stationMarch import plumeFieldDefaultReach, plumeFieldRadialPoints, solveStationField
 
 # What a front end following the run calls each diverging section family's stage
 divergingSectionLabels = {

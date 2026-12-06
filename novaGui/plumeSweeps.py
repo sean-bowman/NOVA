@@ -77,7 +77,6 @@ import contextlib
 import io
 import json
 import math
-import os
 import pickle
 import time
 import warnings
@@ -465,9 +464,6 @@ def runSweep(picklePath: str, points: list, reach: float, eventQueue) -> None:
         ('end', str)                terminal: '' when every point was solved, else why the sweep stopped
 
     '''
-
-    # Before anything imports NOVA: open no windows or browser tabs
-    os.environ['NOVA_HEADLESS'] = '1'
 
     try:
         with open(picklePath, 'rb') as handle:

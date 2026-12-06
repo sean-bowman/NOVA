@@ -50,7 +50,6 @@ import showcasePalette
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 sys.path.insert(0, os.path.join(root, 'tests'))
-os.environ.setdefault('NOVA_HEADLESS', '1')
 
 import calorimeter40kCase as case
 

@@ -79,8 +79,8 @@ from typing import Any
 
 import numpy as np
 
-from .geometryTools import arcSpline, parallelOffset
-from .errors import GeometricConstraintError, InvalidInputError
+from .geometryTools import arcSpline
+from .errors import InvalidInputError
 from .contour import divergingSectionFamily
 from .contourKernel import transonicConvergingWallMach
 from .gasDynamics import isentropicValues, machFromAreaRatio

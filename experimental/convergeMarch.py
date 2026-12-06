@@ -20,8 +20,9 @@ import time
 
 import numpy as np
 
-from NOVA.Nozzle import (PlumeFlow, PlumePoint, shockCellLength,   # noqa: E402
-                    fullyExpandedDiameter, machFromPressureRatio, prandtlCellCoefficient)
+from NOVA.gasDynamics import machFromPressureRatio   # noqa: E402
+from NOVA.plume import (PlumeFlow, PlumePoint, fullyExpandedDiameter, prandtlCellCoefficient,   # noqa: E402
+                        shockCellLength)
 from plumeMarch import solvePlumeMarch
 
 GAMMA, GAS_CONSTANT, STAGNATION_TEMPERATURE, STAGNATION_PRESSURE = 1.4, 287.0, 300.0, 1.0e6
