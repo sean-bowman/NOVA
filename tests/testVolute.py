@@ -54,9 +54,8 @@ import io
 import numpy as np
 import pytest
 
-from NOVA.Volute import (VOLUTESECTIONS, Volute, hoopStressCalculator,
-                         toroidalCrotchFactor)
-from NOVA.voluteSections import SCROLLTYPES, anchorOffset, tongueGapAngle
+from NOVA.Volute import Volute, hoopStressCalculator, toroidalCrotchFactor
+from NOVA.voluteSections import SCROLLTYPES, VOLUTESECTIONS, anchorOffset, tongueGapAngle
 
 interfaceDiameter = 0.008
 expandedDiameter = 0.0254

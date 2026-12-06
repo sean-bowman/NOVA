@@ -124,7 +124,6 @@ def _solve(config: dict, name: str):
 
     '''
 
-    os.environ.setdefault('NOVA_HEADLESS', '1')
     sys.path.insert(0, os.path.join(repositoryRoot, 'src'))
     from NOVA import Nozzle
 

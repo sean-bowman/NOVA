@@ -274,7 +274,6 @@ def loadReference(refresh: bool = False) -> dict:
     '''The NOVA reference, solved and written when it is missing or a refresh is asked for.'''
 
     if refresh or not os.path.isfile(referencePath):
-        os.environ.setdefault('NOVA_HEADLESS', '1')
         sys.path.insert(0, os.path.join(repositoryRoot, 'src'))
         reference = solveNova()
         os.makedirs(os.path.dirname(referencePath), exist_ok = True)

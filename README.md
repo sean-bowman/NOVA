@@ -618,8 +618,6 @@ Three of the studies behind these figures are slow: the Rao sweeps take about si
 
 That is checked rather than asserted. `tests/testFacade.py` holds it structurally: no module imports `Nozzle` or reaches `self` outside its own classes, no facade method contains a loop or an arithmetic operator, and every state object is complete in both directions.
 
-`Nozzle.py` re-exports the plume and gas dynamics names, so `from Nozzle import PlumeFlow` and the like keep working.
-
 The nozzle interior point and the plume interior point are the same relations, and the fact that they now live in separate modules is what makes it checkable: `tests/testCharacteristics.py` compares them directly and states how far apart they end up.
 
 Program option flags (`plotsEnabled`, `export`, `makeCoolingChannels`, `makeInletVolute`, `makeOutletVolute`, `filmCooling`, `makeRadiativeExtension`, `inletVolutePrintability`, `outletVolutePrintability`) accept JSON booleans or the strings `"on"` / `"off"`.
@@ -669,16 +667,7 @@ python -m pytest tests/ -v
 
 The Tests workflow ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs the suite on a Windows runner for every pull request and every push to main, with NOVA's dependencies pinned by `packaging/constraints.txt` and the test tools by `tests/requirements.txt`. The runner has no REFPROP, so fluid properties come from CoolProp there and the tests that need REFPROP skip; the tests that read the local showcase runs skip as well. A version tag is pushed only once the merge commit has passed it ([docs/releasing.md](docs/releasing.md)).
 
-The suite never opens a window. `tests/conftest.py` sets `NOVA_HEADLESS` before anything is imported, which selects a non-interactive matplotlib backend, and it closes any figures a test leaves behind. Nothing is suppressed except the display: every figure is still built and every file still written.
-
-The same switch is available to any run, which is what to reach for when iterating on a feature rather than clicking through a dozen windows each time:
-
-```bash
-NOVA_HEADLESS=1 python examples/novaNozzle.py    # write the figures, open nothing
-NOVA_HEADLESS=0 python -m pytest tests/testRegenChannels.py   # put the windows back
-```
-
-It is an environment variable rather than a configuration field because it describes where NOVA is running, not the engine being designed. The regression harness and the GUI both set it for themselves.
+No run opens a window or a browser tab, from a script, the GUI or the suite. The run's Matplotlib figures are built on `matplotlib.figure.Figure` without pyplot and saved beside the run, and the interactive plotly figures are written as HTML for a browser to open later. `tests/testNoDisplay.py` holds the package to it: no module imports pyplot or calls `show`, and every plotly write passes `auto_open = False`.
 
 `tests/regressionHarness.py` is not part of the suite. It runs a configuration end to end, walks every public attribute of the resulting `Nozzle`, and compares against a recorded baseline at exact equality, which is what holds a refactor to moving code rather than changing answers. Record a baseline before making changes:
 

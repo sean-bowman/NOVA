@@ -40,12 +40,6 @@ import importlib
 import threading
 import traceback
 
-# Set before NOVA is imported anywhere. While it is set NOVA writes every figure and opens none
-# of them: plotly writes its HTML without opening a browser tab per figure, and NOVA.figures
-# selects a non-interactive matplotlib backend at import, while that choice is still free.
-# Exporting NOVA_HEADLESS=0 before launching puts the windows back.
-os.environ.setdefault('NOVA_HEADLESS', '1')
-
 from . import themeColors
 from . import configSchema
 

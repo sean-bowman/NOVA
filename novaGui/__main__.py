@@ -196,9 +196,6 @@ def main(argv: list | None = None) -> int:
               f'lacks {names}.', file = sys.stderr)
         return 1
 
-    # Before anything imports NOVA: write figures, open no windows or browser tabs
-    os.environ.setdefault('NOVA_HEADLESS', '1')
-
     from . import settings as guiSettings
     from .server import createApp, frontendDist
     from .session import clearStaging

@@ -312,9 +312,6 @@ def serveJobs(connection) -> None:
 
     '''
 
-    import os
-
-    os.environ.setdefault('NOVA_HEADLESS', '1')
     while True:
         try:
             name, arguments = connection.recv()

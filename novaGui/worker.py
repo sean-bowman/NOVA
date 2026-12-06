@@ -65,9 +65,6 @@ def runPipeline(config: dict, outputDir: str, mode: str, eventQueue) -> None:
 
     '''
 
-    # Before anything imports NOVA: write figures, open no windows or browser tabs
-    os.environ['NOVA_HEADLESS'] = '1'
-
     try:
         # The runner reads the palette mode from novaGui.themeColors
         from novaGui import themeColors

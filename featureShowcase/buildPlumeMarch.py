@@ -24,8 +24,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 # The characteristic march and the TN D-2327 net are studies in experimental/
 sys.path.insert(0, os.path.join(root, 'experimental'))
-from NOVA.Nozzle import (PlumeFlow, PlumePoint, plumeExitLine, shockCellLength,          # noqa: E402
-                    fullyExpandedDiameter, machFromPressureRatio, prandtlCellCoefficient)
+from NOVA.gasDynamics import machFromPressureRatio                                            # noqa: E402
+from NOVA.plume import (PlumeFlow, PlumePoint, fullyExpandedDiameter, plumeExitLine,           # noqa: E402
+                        prandtlCellCoefficient, shockCellLength)
 from NOVA import figures as figureModule                                                       # noqa: E402
 from plumeMarch import plumeMachDisk, solvePlumeMarch                                          # noqa: E402
 from tnd2327 import PlumeGas, freeJetLeadingCharacteristic                                     # noqa: E402
@@ -344,7 +345,8 @@ def drawOperatingRange():
     taken here as an isentropic compression, and the size of that approximation is drawn beside
     the plumes rather than described.
     '''
-    from NOVA.Nozzle import obliqueShockState, prandtlMeyerAngle
+    from NOVA.gasDynamics import prandtlMeyerAngle
+    from NOVA.plume import obliqueShockState
     flow = PlumeFlow(GAMMA, 287.0, 300.0, 1.0e6)
     exitMach = 3.0
     exitPressure = flow.staticPressure(exitMach)
