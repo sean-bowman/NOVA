@@ -169,8 +169,8 @@ approximate.
 
 ## The plume march
 
-`Nozzle.py` carries a method-of-characteristics march that continues the nozzle solution past the
-lip. Inside the nozzle the outer boundary is a wall and the contour prescribes the flow angle; past
+`experimental/plumeMarch.py` carries a method-of-characteristics march that continues the nozzle
+solution past the lip. Inside the nozzle the outer boundary is a wall and the contour prescribes the flow angle; past
 the lip it is a free streamline at ambient pressure and the angle falls out of the solution.
 Nothing else changes, which is why the two halves are one solution rather than a solution followed
 by a picture. Its interior point reproduces the contour solver's own relations exactly, and

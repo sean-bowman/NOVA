@@ -212,7 +212,7 @@ def againstTheCharacteristicMarch(exitMach: float = 3.0, ratio: float = 1.05,
 
     '''
 
-    from NOVA.plume import solvePlumeMarch
+    from plumeMarch import solvePlumeMarch
 
     flow = referenceFlow()
     ambient = flow.staticPressure(exitMach)/ratio

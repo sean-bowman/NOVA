@@ -5,7 +5,9 @@ and features taken out of the package that are worth keeping the source of.
 
 | Module | What it is |
 |--------|-----------|
-| `tnd2327.py`, `convergeMarch.py`, `convergeRun.py`, `jetNetPrototype.py` | The MOC free-jet plume interior study, described below |
+| `tnd2327.py`, `convergeRun.py`, `jetNetPrototype.py` | The free-jet net of NASA TN D-2327 and its study, described below |
+| `plumeMarch.py`, `convergeMarch.py` | The nozzle characteristics solution marched past the lip, and its grid convergence |
+| `tests/` | Tests of `tnd2327.py` and `plumeMarch.py`, run from the repository root with `python -m pytest experimental/tests`; the Tests workflow does not run them |
 | `stationMarch.py` | The plume solved on prescribed stations rather than on the characteristics, described below |
 | `stationMarchVerification.py` | The station marcher held against an exact spherical source flow |
 | `exitPressureConvention.py` | The two exit pressures a truncated contour leaves, and the reach the march holds over |
@@ -143,15 +145,15 @@ The same module then localizes the defect against the characteristic march, on a
 This directory is the research record for the free-jet characteristic net of NASA TN D-2327,
 *Comparisons of Experimental Free-jet Boundaries with Theoretical Results Obtained with the Method
 of Characteristics*, Andrews, Craidon, Dennard and Vick, Langley Research Center, June 1964
-(Appendix C), which carries the nozzle-interior MOC solver in `Nozzle.py` past the exit plane.
+(Appendix C).
 
-The implementation lives in `src/NOVA/Nozzle.py` and `tnd2327.py` is a shim onto it, so
-there is one solver rather than two that drift apart. `Nozzle.plumeField` exposes it to the product
-behind a validity envelope. The studies here drive the net directly instead, at operating points
-well outside that envelope, which is what mapping where a formulation breaks down requires.
+The implementation is `tnd2327.py`, and `tests/testFreeJetNet.py` holds it against the report.
+NOVA's plume interior does not use it: `Nozzle.plumeField` runs the station march in
+`src/NOVA/stationMarch.py`. The studies here drive the net at operating points well outside any
+envelope, which is what mapping where a formulation breaks down requires.
 
 What follows is where it stands, what has been corrected against the FORTRAN, and what is still
-wrong. The envelope in `Nozzle.py` is drawn from these numbers.
+wrong. The envelope constants in `src/NOVA/plume.py` are drawn from these numbers.
 
 `plumeDevelopmentState.md` beside this file is the handoff: what is validated and against what,
 what is open and in what order, and the findings that cost the most to establish. Read that first
@@ -239,7 +241,8 @@ are the well-posed ones and are what `convergeRun.py` exercises.
 ## Status
 
 Validated for a mildly underexpanded jet leaving a near-parallel exit, and not otherwise. That
-band is what `Nozzle.plumeField` will solve; everything below is why the bounds sit where they do.
+band is what the envelope constants in `src/NOVA/plume.py` record; everything below is why the
+bounds sit where they do.
 
 Eight defects have been corrected against the listings and three numerical mechanisms added.
 
@@ -358,7 +361,7 @@ that same nozzle puts Mach 8.10 on the axis. Every line of the march then starts
 that is 68 per cent wrong in the core.
 
 `freeJetInitialLine` replaces the construction with the exit plane of the contour solve, taken from
-`Nozzle.plumeCharacteristicSeed`, and `solveNet` accepts it through `initialLine`. The march starts
+`NOVA.plume.plumeCharacteristicSeed`, and `solveNet` accepts it through `initialLine`. The march starts
 from the nozzle solution rather than from an assumption about it, which is what makes the plume an
 extension of the contour rather than a separate problem.
 
@@ -380,11 +383,13 @@ from the march's own lines cannot succeed, because those lines are first-family 
 against its neighbour's, so the intersection returns a point already on the front. A front has to
 be a station rather than a wave.
 
-`Nozzle.solvePlumeFront` seeds from the exit plane instead and is marked NOT YET USABLE. It
-advances, and stably, but stalls after about thirty steps having carried the boundary less than one
-lip radius against the march's sixteen. The remaining problem is holding the front away from the
-characteristic directions as it turns downstream. A test records the degeneracy so it is not
-rediscovered.
+A front seeded from the exit plane advanced, and stably, but stalled after about thirty steps
+having carried the boundary less than one lip radius against the march's sixteen: it could not
+hold itself away from the characteristic directions as it turned downstream. The station march in
+`src/NOVA/stationMarch.py` settles that by construction, since a station normal to the axis cannot
+turn into a characteristic, and the front solver is not kept. `advancePlumeFront` in
+`plumeMarch.py` still shows the degeneracy, and `tests/testCharacteristicMarch.py` records it so it
+is not rediscovered.
 
 ### Shock cells
 
