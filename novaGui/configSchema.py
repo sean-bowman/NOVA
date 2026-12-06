@@ -741,22 +741,6 @@ groups = [
                      '560 to 590 K for RP-1. The thermal sizing shrinks the channel wherever the cold wall '
                      'would pass it before the hot wall reaches its own limit; a manual profile is '
                      'checked against it and refused where it is passed. Blank is no limit.'),
-        Field('maxWallTempUpperBound', 'Max wall temp upper bound', 'float',
-              default = None, unit = 'K', showWhen = _coolingOn, advanced = True,
-              help = 'Upper bound for a wall temperature search. Carried in the configuration and read '
-                     'by no solver: no search over the wall temperature is implemented.'),
-        Field('maxWallTempLowerBound', 'Max wall temp lower bound', 'float',
-              default = None, unit = 'K', showWhen = _coolingOn, advanced = True,
-              help = 'Lower bound for a wall temperature search. Carried in the configuration and read '
-                     'by no solver: no search over the wall temperature is implemented.'),
-        Field('nChannelUpperBound', 'Channel count upper bound', 'int',
-              default = None, showWhen = _coolingOn, advanced = True,
-              help = 'Upper bound for a channel-count search. Carried in the configuration and read by '
-                     'no solver: no search over the channel count is implemented.'),
-        Field('nChannelLowerBound', 'Channel count lower bound', 'int',
-              default = None, showWhen = _coolingOn, advanced = True,
-              help = 'Lower bound for a channel-count search. Carried in the configuration and read by '
-                     'no solver: no search over the channel count is implemented.'),
     ], collapsed = True, expandWhen = _coolingOn),
 
     Group('Coolant Circuit', [

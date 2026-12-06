@@ -359,8 +359,6 @@ Every run marches a turbulent boundary layer along the finished wall and prices 
 | `channelAspectRatio`                        | --   | `helical` only: depth as a multiple of width, default 1                                            |
 | `numCrossSections`, `numCSPointsChannel` | --   | Cross sections swept along each channel, and points per cross section                              |
 | `maxWallTemperature`                        | K    | Hot wall temperature the jacket is held to, one value for the whole jacket. Required whenever the jacket is built |
-| `maxWallTempUpperBound`, `maxWallTempLowerBound` | K | Bounds for a wall temperature search. Read by no solver: no such search is implemented |
-| `nChannelUpperBound`, `nChannelLowerBound` | --   | Bounds for a channel-count search. Read by no solver: no such search is implemented |
 | `coolantClass`                              | --   | `fuel` or `oxidizer`: which propellant stream feeds the jacket                                  |
 | `coolant`                                   | --   | REFPROP / CoolProp fluid name                                                                       |
 | `coolantInitialTemperature`                | K    | Coolant temperature entering the jacket                                                             |
