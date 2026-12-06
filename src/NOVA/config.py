@@ -52,7 +52,6 @@ Author: Sean Bowman
 '''
 
 import os
-import warnings
 
 import numpy as np
 
@@ -106,7 +105,6 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Wall dimensions (hotWallThickness, shellThickness)
         - Channel geometry (channelType, nChannel, numCSPointsChannel, numCrossSections)
         - Thermal constraints (maxWallTemperature, minCoolantExitTemperature)
-        - Optimization bounds (nChannelUpperBound, nChannelLowerBound, etc.)
         - Coolant properties (coolant, coolantChoice, coolantInitialTemperature, etc.)
 
     Regen Volutes:
@@ -256,10 +254,6 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.channelAspectRatio             = valueOr('channelAspectRatio', 1.0)
         nozzle.minCoolantExitPressure         = inputsPath['minCoolantExitPressure']
         nozzle.minCoolantExitTemperature      = inputsPath['minCoolantExitTemperature']
-        nozzle.maxWallTempUpperBound          = inputsPath['maxWallTempUpperBound']
-        nozzle.maxWallTempLowerBound          = inputsPath['maxWallTempLowerBound']
-        nozzle.nChannelUpperBound             = inputsPath['nChannelUpperBound']
-        nozzle.nChannelLowerBound             = inputsPath['nChannelLowerBound']
         nozzle.maxWallTemperature             = inputsPath['maxWallTemperature']
 
         # Which gamma the constant-gamma contour solve runs in. 'chamber' is the default and is

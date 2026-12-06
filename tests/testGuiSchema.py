@@ -53,6 +53,26 @@ def testTheSchemaCarriesEveryShippedKeyExactlyOnce():
     assert set(keys) - shipped == set(), 'the schema carries keys the shipped configuration does not'
     assert shipped - set(keys) == set(), 'the shipped configuration carries keys the schema does not'
 
+def testAFileCarryingKeysNovaDoesNotReadStillLoads(tmp_path, monkeypatch):
+    '''
+    Configurations saved by NOVA 0.1.4 and earlier carry four search bounds that nothing reads. The
+    Design form keeps a loaded file's keys and hands them to the run, and `setInputs` reads only the
+    keys it knows, so such a file loads and none of the four lands on the nozzle.
+    '''
+    from NOVA import Nozzle
+    monkeypatch.setattr(Nozzle, '_getOutputRoot', lambda self: str(tmp_path))
+
+    retired = ('maxWallTempUpperBound', 'maxWallTempLowerBound', 'nChannelUpperBound', 'nChannelLowerBound')
+    with open(os.path.join(root, 'src', 'NOVA', 'assets', 'NOVANozzle.json'), encoding = 'utf-8') as handle:
+        config = json.load(handle)
+    assert not set(retired) & set(config), 'the shipped configuration carries a retired key'
+    config.update({key: None for key in retired})
+
+    nozzle = Nozzle()
+    nozzle.setInputs(inputsPath = config)
+
+    assert not [key for key in retired if hasattr(nozzle, key)]
+
 def testTheRunnerLoadsNovaAndRedirectsItsOutput(tmp_path):
     '''
     The runner patches names it expects NOVA's modules to carry, so a name that moves inside NOVA
