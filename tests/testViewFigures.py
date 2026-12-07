@@ -36,7 +36,7 @@ def _syntheticNozzle(**extra):
 
     '''
 
-    A converging-diverging wall in metres, a chamber state, and a characteristic mesh stored the way
+    A converging-diverging wall in meters, a chamber state, and a characteristic mesh stored the way
     the contour solve stores it: normalized blocks that run on past the wall's exit plane, as a
     truncated contour's mesh does.
 
@@ -90,6 +90,34 @@ def testTheChamberIsSubsonicAndEveryCrossSectionHoldsOneValue():
 
 def testNoMeshMeansNoField():
     assert stitchedFieldFigure(_syntheticNozzle(allXPoints = None), 'mach') is None
+
+def _offPlaneNozzle():
+
+    '''
+
+    The synthetic nozzle with its station on the throat plane removed, as a wall resampled along
+    its arc length leaves it: the smallest station sits 5.3 mm upstream of the plane and 0.2
+    percent wider than the throat.
+
+    '''
+
+    nozzle = _syntheticNozzle()
+    keep = nozzle.xNozzleWall != 0.0
+    nozzle.xNozzleWall, nozzle.rNozzleWall = nozzle.xNozzleWall[keep], nozzle.rNozzleWall[keep]
+    return nozzle
+
+def testTheSeamIsTheThroatPlaneWhereverTheWallIsSampled():
+    nozzle = _offPlaneNozzle()
+    assert nozzle.xNozzleWall[int(np.argmin(nozzle.rNozzleWall))] < -0.005
+    data = stitchedFieldFigure(nozzle, 'mach')
+
+    # The one-dimensional answer runs to the throat plane and goes sonic there, where the mesh starts
+    assert data.throatX == 0.0
+    assert data.upstreamX.max() == 0.0 and data.upstreamValues[-1, 0] == pytest.approx(1.0, abs = 1e-6)
+    assert data.meshX.min() == 0.0
+    # The wall carries the throat the contour was sized to
+    throat = int(np.flatnonzero(data.wallX == 0.0)[0])
+    assert data.wallR[throat] == nozzle.nozzleScalingFactor
 
 def _plume(solved = True):
     x = np.linspace(0.60, 0.90, 12)[:, None] * np.ones((1, 6))
@@ -394,6 +422,30 @@ def testTheSeamLabelsStayInsideTheFieldHoweverShortTheChamber():
     for label in labels:
         extent = label.get_window_extent(renderer)
         assert plot.x0 <= extent.x0 and extent.x1 <= plot.x1 and plot.y0 <= extent.y0 and extent.y1 <= plot.y1
+
+def testTheFieldIsShadedAcrossTheSeamWhereverTheWallIsSampled():
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from NOVA import figures
+
+    figure = figures.drawFieldFigure(_offPlaneNozzle(), 'mach')
+    figure.set_dpi(200.0)
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    pixels = np.asarray(canvas.buffer_rgba())
+    axes = figure.axes[0]
+
+    def color(x: float, r: float) -> np.ndarray:
+        column, row = axes.transData.transform((x, r))
+        return pixels[pixels.shape[0] - 1 - int(round(row)), int(round(column)), :3].astype(int)
+
+    # Outside the wall the axes show through. Either side of the throat plane, on the axis and
+    # halfway to the wall, the field is shaded, including the 5.3 mm between the smallest station
+    # and the plane.
+    background = color(-0.0026, -0.12)
+    for x in (-0.0026, 0.0026):
+        for r in (0.0, 0.025):
+            assert np.abs(color(x, r) - background).max() > 8, f'unshaded at x = {x} m, r = {r} m'
 
 def testTheViewStyleIsTheGuisInEveryMode():
 

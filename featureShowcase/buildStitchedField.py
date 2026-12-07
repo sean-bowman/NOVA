@@ -15,7 +15,6 @@ Run after runBaseCase.py:
 '''
 import os
 import pickle
-import sys
 
 import matplotlib
 matplotlib.use('Agg', force = True)
@@ -28,8 +27,7 @@ import showcasePalette
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
-from NOVA.characteristics import CharacteristicGas
-from NOVA.contour import quasiOneDimensionalField
+from NOVA.figures import stitchedFieldFigure
 
 background = showcasePalette.background
 panel      = showcasePalette.panel
@@ -47,13 +45,13 @@ plt.rcParams.update({
     'axes.titlesize': 11, 'axes.titleweight': 'bold', 'legend.framealpha': 0.0,
 })
 
-# Field name on the Nozzle object, label, unit, scale factor, color map, and whether the scale is
-# logarithmic. Pressure falls by three orders of magnitude between the chamber and the exit, so a
-# linear scale renders the entire diverging section as one flat black and says nothing about it.
+# Label, unit, scale factor, color map, and whether the scale is logarithmic. Pressure falls by three
+# orders of magnitude between the chamber and the exit, so a linear scale renders the entire diverging
+# section as one flat black and says nothing about it.
 quantities = {
-    'mach':        ('allMachNumbers',  'Mach number',        '[-]',   1.0,  showcasePalette.machMap, False),
-    'pressure':    ('allPressures',    'Static pressure',    '[MPa]', 1e-6, showcasePalette.pressureMap,   True),
-    'temperature': ('allTemperatures', 'Static temperature', '[K]',   1.0,  showcasePalette.temperatureMap, False),
+    'mach':        ('Mach number',        '[-]',   1.0,  showcasePalette.machMap,        False),
+    'pressure':    ('Static pressure',    '[MPa]', 1e-6, showcasePalette.pressureMap,    True),
+    'temperature': ('Static temperature', '[K]',   1.0,  showcasePalette.temperatureMap, False),
 }
 
 def mirrored(x, r, values):
@@ -67,47 +65,18 @@ def mirrored(x, r, values):
             np.concatenate([-r[:, ::-1], r], axis = 1),
             np.concatenate([values[:, ::-1], values], axis = 1))
 
-def solvedPoints(nozzle, attribute, scale):
-    '''
-    The characteristics mesh as scattered points.
-
-    The mesh is curvilinear and padded with NaN, so it is drawn from its finite nodes rather than
-    as a structured grid, which is the same treatment the other field figures use.
-    '''
-    xs, rs, vs = [], [], []
-    for xBlock, rBlock, valueBlock in zip(nozzle.allXPoints, nozzle.allRPoints,
-                                          getattr(nozzle, attribute)):
-        xBlock = np.asarray(xBlock, dtype = float).ravel() * nozzle.nozzleScalingFactor
-        rBlock = np.asarray(rBlock, dtype = float).ravel() * nozzle.nozzleScalingFactor
-        valueBlock = np.asarray(valueBlock, dtype = float).ravel() * scale
-        keep = np.isfinite(xBlock) & np.isfinite(rBlock) & np.isfinite(valueBlock)
-        xs.append(xBlock[keep])
-        rs.append(rBlock[keep])
-        vs.append(valueBlock[keep])
-    return np.concatenate(xs), np.concatenate(rs), np.concatenate(vs)
-
 def drawStitched(nozzle, quantity):
     '''One quantity from the chamber to the exit, on a single color scale.'''
-    attribute, label, unit, scale, colorMap, logarithmic = quantities[quantity]
+    label, unit, scale, colorMap, logarithmic = quantities[quantity]
 
-    gas = CharacteristicGas(nozzle.chamberGamma, nozzle.chamberRGasConstant,
-                            nozzle.chamberStagnationTemperature)
-    wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
-    wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throatIndex = int(np.argmin(wallR))
-    throatX = wallX[throatIndex]
-
-    # -- Upstream: quasi one-dimensional, nothing solved -- #
-    upstream = quasiOneDimensionalField(wallX[:throatIndex + 1], wallR[:throatIndex + 1], gas,
-                                        nozzle.chamberPressure,
-                                        throatRadius = wallR[throatIndex], branch = 'subsonic')
-    upstreamX, upstreamR, upstreamValues = mirrored(upstream['x'], upstream['r'],
-                                                    upstream[quantity] * scale)
-
-    # -- Downstream: the characteristics mesh, clipped to the wall that is actually built -- #
-    meshX, meshR, meshValues = solvedPoints(nozzle, attribute, scale)
-    inside = (meshX >= throatX) & (meshX <= wallX[-1])
-    meshX, meshR, meshValues = meshX[inside], meshR[inside], meshValues[inside]
+    # The description the product's field view draws: the quasi one-dimensional answer to the
+    # throat plane, nothing solved, and the characteristics mesh from that plane, clipped to the
+    # wall that is actually built. The wall carries a station on the throat plane.
+    field = stitchedFieldFigure(nozzle, quantity)
+    wallX, wallR, throatX = field.wallX, field.wallR, field.throatX
+    upstreamX, upstreamR, upstreamValues = mirrored(field.upstreamX, field.upstreamR,
+                                                    np.asarray(field.upstreamValues) * scale)
+    meshX, meshR, meshValues = field.meshX, field.meshR, np.asarray(field.meshValues) * scale
 
     lowest = min(float(np.nanmin(upstreamValues)), float(np.nanmin(meshValues)))
     highest = max(float(np.nanmax(upstreamValues)), float(np.nanmax(meshValues)))

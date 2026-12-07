@@ -200,9 +200,9 @@ class StitchedFieldFigure:
     meshX: np.ndarray                              # [m], characteristic nodes, throat to exit plane
     meshR: np.ndarray                              # [m]
     meshValues: np.ndarray                         # field units
-    wallX: np.ndarray                              # [m]
+    wallX: np.ndarray                              # [m], with a station on the throat plane
     wallR: np.ndarray                              # [m]
-    throatX: float = 0.0                           # [m]
+    throatX: float = 0.0                           # [m], the throat plane
     exitX: float = 0.0                             # [m]
     label: str = ''
     colorscale: str = 'mach'                       # a NOVA.palette colormap name
@@ -505,23 +505,52 @@ def _meshNodes(nozzle, attribute: str):
 
     return np.concatenate(xs), np.concatenate(rs), np.concatenate(vs)
 
+def _throatWall(nozzle):
+
+    '''
+
+    The wall with a station at the throat: (x, r, throat index) in meters, or None when the run
+    has no wall.
+
+    The throat plane is x = 0: the converging section ends there, and the diverging contour and its
+    characteristic mesh start there. The wall is resampled along its arc length, so it seldom
+    carries a station on that plane, and its smallest station can sit several millimeters to
+    either side. The throat station goes in on the plane at the radius the contour was sized to
+    (`sizedThroatRadius`), so the one-dimensional field ends where the mesh starts. A wall that
+    does not span the plane keeps its smallest station as the throat.
+
+    '''
+
+    wallX = _asArray(getattr(nozzle, 'xNozzleWall', []))
+    wallR = _asArray(getattr(nozzle, 'rNozzleWall', []))
+    if wallX.size < 3 or wallR.size != wallX.size:
+        return None
+    if not (wallX[0] < 0.0 < wallX[-1]) or np.any(np.diff(wallX) <= 0.0):
+        return wallX, wallR, int(np.argmin(wallR))
+
+    throatRadius = sizedThroatRadius(wallR, getattr(nozzle, 'nozzleScalingFactor', None))   # [m]
+    # A station already on the plane is replaced rather than doubled
+    keep = wallX != 0.0
+    wallX, wallR = wallX[keep], wallR[keep]
+    throat = int(np.searchsorted(wallX, 0.0))
+    return np.insert(wallX, throat, 0.0), np.insert(wallR, throat, throatRadius), throat
+
 def _chamberField(nozzle):
 
     '''
 
-    The quasi one-dimensional field from the injector face to the throat, as 2-D grids keyed 'x',
-    'r', 'mach', 'pressure' and 'temperature'. None when the chamber state is not available.
+    The quasi one-dimensional field from the injector face to the throat plane, as 2-D grids keyed
+    'x', 'r', 'mach', 'pressure' and 'temperature'. None when the chamber state is not available.
 
     '''
 
     from .characteristics import CharacteristicGas
     from .contour import quasiOneDimensionalField
 
-    wallX = _asArray(getattr(nozzle, 'xNozzleWall', []))
-    wallR = _asArray(getattr(nozzle, 'rNozzleWall', []))
-    if wallX.size < 3 or wallR.size != wallX.size:
+    wall = _throatWall(nozzle)
+    if wall is None:
         return None
-    throat = int(np.argmin(wallR))
+    wallX, wallR, throat = wall
     if throat < 1:
         return None
 
@@ -539,7 +568,7 @@ def _nozzleInterior(nozzle, lipX: float) -> list:
 
     The Mach field inside the wall to the lip, the flow a plume continues: the chamber's quasi
     one-dimensional answer to the throat, painted across the radius, and the characteristic mesh
-    from the throat to the lip. A list of (x, r, mach, supersonic) blocks in metres, empty when the
+    from the throat to the lip. A list of (x, r, mach, supersonic) blocks in meters, empty when the
     run kept neither.
 
     '''
@@ -576,13 +605,13 @@ def stitchedFieldFigure(nozzle, quantity: str):
                        f'Available: {sorted(fieldDefinitions)}')
     attribute, label, colorscale, title = fieldDefinitions[quantity]
 
-    wallX = _asArray(getattr(nozzle, 'xNozzleWall', []))
-    wallR = _asArray(getattr(nozzle, 'rNozzleWall', []))
+    wall = _throatWall(nozzle)
     nodes = _meshNodes(nozzle, attribute)
-    if nodes is None or wallX.size < 3 or wallR.size != wallX.size:
+    if nodes is None or wall is None:
         return None
 
-    throatX, exitX = float(wallX[int(np.argmin(wallR))]), float(wallX[-1])
+    wallX, wallR, throat = wall
+    throatX, exitX = float(wallX[throat]), float(wallX[-1])
     meshX, meshR, meshValues = nodes
     inside = (meshX >= throatX) & (meshX <= exitX)
 
