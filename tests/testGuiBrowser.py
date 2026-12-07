@@ -34,6 +34,7 @@ import pickle
 import queue
 import sys
 import threading
+import time
 
 import pytest
 
@@ -599,6 +600,12 @@ def testTheCircuitIterationViewDrawsEachPassAsTheRunGoesOn(window, served):
     finally:
         session.cancel()
         session._spawn = spawn
+        # The cancel returns before the session settles the run. Until it does, a page opened by the
+        # next test reads run 41 as running and asks for a live view the session no longer holds.
+        settleBy = time.monotonic() + 30.0
+        while not session.idle and time.monotonic() < settleBy:
+            time.sleep(0.05)
+        assert session.idle, 'the cancelled run did not settle'
 
 def testTheAboutDialogNamesWhatRunsAndChecksForUpdates(window):
     '''

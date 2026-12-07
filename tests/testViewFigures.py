@@ -373,6 +373,28 @@ def testTheGuisStaticViewIsTheDrawingARunWrites(key):
         assert pane.messageText is None
         assert _pngBytes(pane.figure) == _pngBytes(drawn)
 
+def testTheSeamLabelsStayInsideTheFieldHoweverShortTheChamber():
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from NOVA import figures
+
+    # A chamber a twentieth of the field's length, too short for either label to lie across it
+    nozzle = _syntheticNozzle()
+    keep = nozzle.xNozzleWall >= -0.03
+    nozzle.xNozzleWall, nozzle.rNozzleWall = nozzle.xNozzleWall[keep], nozzle.rNozzleWall[keep]
+    figure = figures.drawFieldFigure(nozzle, 'mach')
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+
+    axes = figure.axes[0]
+    plot = axes.get_window_extent(renderer)
+    labels = [text for text in axes.texts if text.get_text() in ('one dimensional', 'characteristics')]
+    assert len(labels) == 2
+    for label in labels:
+        extent = label.get_window_extent(renderer)
+        assert plot.x0 <= extent.x0 and extent.x1 <= plot.x1 and plot.y0 <= extent.y0 and extent.y1 <= plot.y1
+
 def testTheViewStyleIsTheGuisInEveryMode():
 
     from NOVA import figures

@@ -1479,14 +1479,14 @@ def drawFieldFigure(nozzle, quantity: str, figure = None, mode: str = None):
         for sign in (1.0, -1.0):
             axes.plot(data.wallX, sign * np.asarray(data.wallR), color = named['accent'], linewidth = 1.6)
 
-        # The seam, marked rather than blended
+        # The seam, marked rather than blended. Each side's label runs up the seam from the top of the
+        # plot, so it takes a line's height either side of it and fits however short the chamber is.
         span = float(np.max(data.wallR))
         axes.axvline(data.throatX, color = named['text'], linewidth = 0.9, linestyle = '--', alpha = 0.6)
-        offset = 0.012 * (data.exitX - float(np.min(data.wallX)))
-        axes.text(data.throatX - offset, 0.88 * span, 'one dimensional', color = named['textMuted'], fontsize = 8,
-                  ha = 'right', style = 'italic')
-        axes.text(data.throatX + offset, 0.88 * span, 'characteristics', color = named['textMuted'], fontsize = 8,
-                  ha = 'left', style = 'italic')
+        for text, side, align in (('one dimensional', -1.0, 'right'), ('characteristics', 1.0, 'left')):
+            axes.annotate(text, xy = (data.throatX, 1.0), xycoords = ('data', 'axes fraction'),
+                          xytext = (4.0 * side, -6.0), textcoords = 'offset points', rotation = 90,
+                          ha = align, va = 'top', color = named['textMuted'], fontsize = 8, style = 'italic')
 
         axes.set_xlim(float(np.min(data.wallX)), data.exitX)
         axes.set_ylim(-1.08 * span, 1.08 * span)
