@@ -162,16 +162,6 @@ def _filled(x, y, color: str, base: float = None) -> list:
             go.Scatter(x = x, y = y, mode = 'lines', line = dict(width = 0), fill = 'tonexty',
                        fillcolor = _rgba(color, 0.15), hoverinfo = 'skip', showlegend = False)]
 
-def _throatX(nozzle) -> float | None:
-
-    '''The throat's axial position, where the jacket's hardest station is, or None.'''
-
-    wallX, wallR = thermalPlots._array(nozzle, 'xNozzleWall'), thermalPlots._array(nozzle, 'rNozzleWall')
-    if wallX.size < 2 or wallR.size != wallX.size:
-        return None
-
-    return float(wallX[int(np.argmin(wallR))])
-
 def _throat(figure: go.Figure, nozzle, cells, colors: dict, x = None) -> None:
 
     '''
@@ -181,7 +171,7 @@ def _throat(figure: go.Figure, nozzle, cells, colors: dict, x = None) -> None:
 
     '''
 
-    throatX = _throatX(nozzle) if x is None else thermalPlots.throatOnPass(nozzle, x)
+    throatX = thermalPlots.throatPosition(nozzle) if x is None else thermalPlots.throatOnPass(nozzle, x)
     if throatX is None:
         return
     for row, col in cells:

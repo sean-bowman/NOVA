@@ -53,7 +53,7 @@ from .gasDynamics import (prandtlMeyerAngle, radiusMachRelation, conicalLength,
                           machFromAreaRatio, staticPressureRatio, staticTemperatureRatio,
                           isentropicValues)
 from .wallGeometry import bezierBellWall, thrustOptimizedParabolaWall
-from .geometryTools import arcSpline, lineIntersection
+from .geometryTools import arcSpline, lineIntersection, throatAxialPosition
 from . import progress
 from . import units
 
@@ -2177,7 +2177,8 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
         Points across the radius at each station.
     branch : str
         'subsonic', 'supersonic', or 'auto' to take the subsonic root upstream of the throat and
-        the supersonic root downstream of it.
+        the supersonic root from it on. The throat is the throat plane, x = 0, where the wall runs
+        across it (`geometryTools.throatAxialPosition`), and otherwise the smallest station.
 
     Returns:
     --------
@@ -2190,7 +2191,9 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
     x, r = np.asarray(x, dtype = float), np.asarray(r, dtype = float)
     if throatRadius is None:
         throatRadius = float(np.min(r))
-    throatIndex = int(np.argmin(r))
+    # The branch changes at the throat plane. A resampled wall's smallest station can sit a few
+    # millimeters upstream of it, where the flow is still subsonic.
+    throatIndex = int(np.count_nonzero(x < throatAxialPosition(x, r)))
 
     stationMach = np.zeros(len(x))
     for index, radius in enumerate(r):

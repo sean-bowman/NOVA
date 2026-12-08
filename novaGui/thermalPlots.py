@@ -173,14 +173,27 @@ def passTitle(nozzle, chosen: CoolantPass, title: str, phrase: str) -> str:
         return title
     return phrase.format(**{'pass': chosen.name, 'Pass': chosen.name[:1].upper() + chosen.name[1:]})
 
+def throatPosition(nozzle):
+
+    '''
+
+    The throat's axial position [m], or None without a wall: the throat plane, x = 0, rather than
+    the resampled wall's smallest station, which can sit several millimeters off it
+    (`geometryTools.throatAxialPosition`).
+
+    '''
+
+    from NOVA.geometryTools import throatAxialPosition
+
+    return throatAxialPosition(_array(nozzle, 'xNozzleWall'), _array(nozzle, 'rNozzleWall'))
+
 def throatOnPass(nozzle, x):
 
     '''The throat's axial position where the pass drawn covers it, else None: an extension circuit lies past it.'''
 
-    wallX, wallR = _array(nozzle, 'xNozzleWall'), _array(nozzle, 'rNozzleWall')
-    if wallX.size < 2 or wallR.size != wallX.size:
+    throatX = throatPosition(nozzle)
+    if throatX is None:
         return None
-    throatX = float(wallX[int(np.argmin(wallR))])
     x = np.asarray(x, dtype = float)
 
     return throatX if x.size and float(np.min(x)) <= throatX <= float(np.max(x)) else None
@@ -244,10 +257,7 @@ def _throat(nozzle, axes, x = None) -> None:
 
     '''
 
-    wallX, wallR = _array(nozzle, 'xNozzleWall'), _array(nozzle, 'rNozzleWall')
-    if wallX.size < 2 or wallR.size != wallX.size:
-        return
-    throatX = float(wallX[int(np.argmin(wallR))]) if x is None else throatOnPass(nozzle, x)
+    throatX = throatPosition(nozzle) if x is None else throatOnPass(nozzle, x)
     if throatX is None:
         return
     for ax in axes:
@@ -966,10 +976,8 @@ def iterationDescription(nozzle) -> dict:
         return None
 
     limit = getattr(nozzle, 'maxWallTemperature', None)
-    wallX, wallR = _array(nozzle, 'xNozzleWall'), _array(nozzle, 'rNozzleWall')
-    throatX = float(wallX[int(np.argmin(wallR))]) if wallX.size >= 2 and wallR.size == wallX.size else None
 
-    return {'loops': loops, 'limit': float(limit) if limit else None, 'throatX': throatX}
+    return {'loops': loops, 'limit': float(limit) if limit else None, 'throatX': throatPosition(nozzle)}
 
 def iterationThroat(description: dict):
 

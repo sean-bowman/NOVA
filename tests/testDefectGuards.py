@@ -29,8 +29,10 @@ import pytest
 from NOVA.boundaryLayer import wallTemperatureProfile
 from NOVA.ceaInterface import _CEAOBJLOCK
 from NOVA.channelGeometry import ChannelGeometryInputs, generateCrossSections
+from NOVA.characteristics import CharacteristicGas
+from NOVA.contour import quasiOneDimensionalField
 from NOVA.errors import InvalidInputError, VoluteGenerationError
-from NOVA.geometryTools import sizedThroatRadius
+from NOVA.geometryTools import sizedThroatRadius, throatAxialPosition, throatWall
 from NOVA.materials import wallMaterialCurves
 from NOVA.nozzleVolutes import solveRegenVolutes, voluteYieldStrength
 from NOVA.radiativeCooling import RadiativeShell, radiativeNozzleExtension
@@ -59,6 +61,47 @@ class TestTheThroatOfASampledWall:
     def testWithoutASizedRadiusTheSmallestStationIsTheThroat(self, scalingFactor):
 
         assert sizedThroatRadius([0.0508, 0.06], scalingFactor) == 0.0508
+
+    # A wall resampled along its arc length: the smallest station sits 5 mm upstream of the throat
+    # plane and 0.4 percent wider than the 50 mm throat
+    offPlaneX = [-0.10, -0.005, 0.012, 0.10]                                     # [m]
+    offPlaneR = [0.080, 0.0502, 0.0510, 0.070]                                   # [m]
+
+    def testAWallAcrossThePlaneHasItsThroatOnThePlane(self):
+
+        assert throatAxialPosition(self.offPlaneX, self.offPlaneR) == 0.0
+
+    def testAWallThatDoesNotCrossThePlaneKeepsItsSmallestStation(self):
+
+        assert throatAxialPosition([0.01, 0.02, 0.03], [0.06, 0.05, 0.07]) == 0.02
+        assert throatAxialPosition([-0.10, -0.02], [0.08, 0.05]) == -0.02
+        assert throatAxialPosition([-0.10, 0.05, 0.02], [0.08, 0.05, 0.06]) == 0.05
+        assert throatAxialPosition([], []) is None
+        assert throatAxialPosition([0.0, 0.1], [0.05]) is None
+
+    def testTheThroatStationGoesOnThePlaneAtTheSizedRadius(self):
+
+        x, r, throat = throatWall(self.offPlaneX, self.offPlaneR, 0.050)
+        assert throat == 2 and x[throat] == 0.0 and r[throat] == 0.050
+        assert list(np.delete(x, throat)) == self.offPlaneX and list(np.delete(r, throat)) == self.offPlaneR
+
+    def testAStationOnThePlaneIsReplacedRatherThanDoubled(self):
+
+        x, r, throat = throatWall([-0.10, 0.0, 0.10], [0.080, 0.0503, 0.070], 0.050)
+        assert list(x) == [-0.10, 0.0, 0.10] and throat == 1 and r[throat] == 0.050
+
+    def testAWallThatDoesNotCrossThePlaneComesBackAsGiven(self):
+
+        x, r, throat = throatWall([0.01, 0.02, 0.03], [0.06, 0.05, 0.07], 0.040)
+        assert list(x) == [0.01, 0.02, 0.03] and list(r) == [0.06, 0.05, 0.07] and throat == 1
+        assert throatWall([-0.1, 0.1], [0.08, 0.07]) is None
+
+    def testTheOneDimensionalFieldIsSubsonicUpToThePlane(self):
+
+        # The smallest station is upstream of the throat, so it takes the subsonic root
+        field = quasiOneDimensionalField(self.offPlaneX, self.offPlaneR, CharacteristicGas(1.2, 600.0, 3400.0),
+                                         7.0e6, throatRadius = 0.050, branch = 'auto')
+        assert list(field['mach1D'] < 1.0) == [True, True, False, False]
 
 class TestTheFrictionWallTemperature:
 
