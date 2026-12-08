@@ -119,6 +119,25 @@ def testTheSeamIsTheThroatPlaneWhereverTheWallIsSampled():
     throat = int(np.flatnonzero(data.wallX == 0.0)[0])
     assert data.wallR[throat] == nozzle.nozzleScalingFactor
 
+def testEveryThroatMarkerIsOnThePlaneWhereverTheWallIsSampled():
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    from NOVA.figures import contourFigure
+    from novaGui import coolingFigures, thermalPlots, worker
+    nozzle = _offPlaneNozzle()
+
+    # The contour's throat line, the jacket and cooling views' marker, and the circuit view's
+    # marker while the run goes on, against a smallest station 5.3 mm upstream of the plane
+    assert contourFigure(nozzle).throatX == 0.0
+    assert thermalPlots.throatPosition(nozzle) == 0.0
+    assert thermalPlots.throatOnPass(nozzle, np.linspace(-0.2, 0.3, 11)) == 0.0
+    # Plotly draws a line only on a panel that carries a trace
+    figure = make_subplots(rows = 1, cols = 1)
+    figure.add_trace(go.Scatter(x = [-0.2, 0.3], y = [0.0, 1.0]), row = 1, col = 1)
+    coolingFigures._throat(figure, nozzle, [(1, 1)], {'textDim': '#808080'})
+    assert [shape.x0 for shape in figure.layout.shapes] == [0.0]
+    assert worker._throatX(nozzle) == 0.0
+
 def _plume(solved = True):
     x = np.linspace(0.60, 0.90, 12)[:, None] * np.ones((1, 6))
     r = np.linspace(0.0, 1.0, 6)[None, :] * np.linspace(0.31, 0.40, 12)[:, None]

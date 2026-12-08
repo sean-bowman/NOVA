@@ -644,3 +644,82 @@ def sizedThroatRadius(rNozzle, nozzleScalingFactor = None) -> float:
             and float(nozzleScalingFactor) > 0.0:
         throatRadius = min(throatRadius, float(nozzleScalingFactor))
     return throatRadius
+
+def _spansThroatPlane(x: np.ndarray) -> bool:
+
+    '''Whether a wall runs downstream across the throat plane, x = 0, from a station on each side.'''
+
+    return bool(x.size >= 2 and x[0] < 0.0 < x[-1] and np.all(np.diff(x) > 0.0))
+
+def throatAxialPosition(xNozzle, rNozzle) -> float | None:
+
+    '''
+
+    The throat's axial position on a sampled wall: the throat plane, x = 0, where the wall spans it.
+
+    The contour puts its smallest area on the throat plane: the converging section ends there, and
+    the diverging contour and its characteristic mesh start there. A wall resampled along its arc
+    length seldom carries a station on that plane, and its smallest station can sit several
+    millimeters to either side, so it locates the throat only to within the station spacing. A
+    wall that does not run downstream across the plane keeps its smallest station as the throat.
+
+    Parameters:
+    -----------
+    xNozzle : array
+        Axial position of each station [m].
+    rNozzle : array
+        Wall radius at each station [m].
+
+    Returns:
+    --------
+    float or None
+        Axial position of the throat [m], or None for an empty wall or arrays of unequal length.
+
+    '''
+
+    x, r = np.asarray(xNozzle, dtype = float), np.asarray(rNozzle, dtype = float)
+    if x.size == 0 or r.size != x.size:
+        return None
+    if _spansThroatPlane(x):
+        return 0.0
+    return float(x[int(np.argmin(r))])
+
+def throatWall(xNozzle, rNozzle, nozzleScalingFactor = None):
+
+    '''
+
+    A sampled wall with a station at the throat.
+
+    A wall that runs downstream across the throat plane (`throatAxialPosition`) takes a station on
+    the plane at the radius the contour was sized to (`sizedThroatRadius`), in place of any station
+    already there, so whatever is built up to the throat ends where the diverging contour and its
+    mesh start. Any other wall comes back as given, its smallest station the throat.
+
+    Parameters:
+    -----------
+    xNozzle : array
+        Axial position of each station [m].
+    rNozzle : array
+        Wall radius at each station [m].
+    nozzleScalingFactor : float
+        Throat radius the contour was sized to [m], or None.
+
+    Returns:
+    --------
+    tuple or None
+        (x [m], r [m], index of the throat station), or None for a wall of fewer than three
+        stations or arrays of unequal length.
+
+    '''
+
+    x, r = np.asarray(xNozzle, dtype = float), np.asarray(rNozzle, dtype = float)
+    if x.size < 3 or r.size != x.size:
+        return None
+    if not _spansThroatPlane(x):
+        return x, r, int(np.argmin(r))
+
+    throatRadius = sizedThroatRadius(r, nozzleScalingFactor)                 # [m]
+    keep = x != 0.0
+    x, r = x[keep], r[keep]
+    throat = int(np.searchsorted(x, 0.0))
+    return np.insert(x, throat, 0.0), np.insert(r, throat, throatRadius), throat

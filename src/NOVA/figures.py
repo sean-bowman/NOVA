@@ -41,7 +41,7 @@ from plotly.colors import sample_colorscale
 from plotly.offline import plot as _writePlotlyFigure
 
 from . import palette as figurePalette
-from .geometryTools import DCM, revolveContour, sizedThroatRadius
+from .geometryTools import DCM, revolveContour, sizedThroatRadius, throatAxialPosition, throatWall
 
 def _color(name: str) -> str:
 
@@ -282,12 +282,12 @@ def contourFigure(nozzle):
         # A regen split spanning the whole contour is not a split worth drawing.
         xRegen = rRegen = np.array([])
 
-    # The label carries the throat the contour was sized to: a resampled wall has no station
-    # exactly at the throat, and its smallest radius reads about half a percent high
-    throatIndex = int(np.argmin(r))
+    # The throat line sits on the throat plane and its label carries the throat the contour was
+    # sized to: a resampled wall has no station exactly at the throat, and its smallest station
+    # sits several millimeters off the plane and reads about half a percent wide
     return ContourFigure(
         x = x, r = r, xRegen = xRegen, rRegen = rRegen,
-        throatX = float(x[throatIndex]),
+        throatX = throatAxialPosition(x, r),
         throatRadius = sizedThroatRadius(r, getattr(nozzle, 'nozzleScalingFactor', None)),
         exitRadius = float(r[-1]), length = float(x[-1] - x[0]),
     )
@@ -509,31 +509,16 @@ def _throatWall(nozzle):
 
     '''
 
-    The wall with a station at the throat: (x, r, throat index) in meters, or None when the run
-    has no wall.
+    The run's wall with a station at the throat: (x, r, throat index) in meters, or None when the
+    run has no wall.
 
-    The throat plane is x = 0: the converging section ends there, and the diverging contour and its
-    characteristic mesh start there. The wall is resampled along its arc length, so it seldom
-    carries a station on that plane, and its smallest station can sit several millimeters to
-    either side. The throat station goes in on the plane at the radius the contour was sized to
-    (`sizedThroatRadius`), so the one-dimensional field ends where the mesh starts. A wall that
-    does not span the plane keeps its smallest station as the throat.
+    The throat station sits on the throat plane at the radius the contour was sized to
+    (`geometryTools.throatWall`), so the one-dimensional field ends where the mesh starts.
 
     '''
 
-    wallX = _asArray(getattr(nozzle, 'xNozzleWall', []))
-    wallR = _asArray(getattr(nozzle, 'rNozzleWall', []))
-    if wallX.size < 3 or wallR.size != wallX.size:
-        return None
-    if not (wallX[0] < 0.0 < wallX[-1]) or np.any(np.diff(wallX) <= 0.0):
-        return wallX, wallR, int(np.argmin(wallR))
-
-    throatRadius = sizedThroatRadius(wallR, getattr(nozzle, 'nozzleScalingFactor', None))   # [m]
-    # A station already on the plane is replaced rather than doubled
-    keep = wallX != 0.0
-    wallX, wallR = wallX[keep], wallR[keep]
-    throat = int(np.searchsorted(wallX, 0.0))
-    return np.insert(wallX, throat, 0.0), np.insert(wallR, throat, throatRadius), throat
+    return throatWall(_asArray(getattr(nozzle, 'xNozzleWall', [])), _asArray(getattr(nozzle, 'rNozzleWall', [])),
+                      getattr(nozzle, 'nozzleScalingFactor', None))
 
 def _chamberField(nozzle):
 

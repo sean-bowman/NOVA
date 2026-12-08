@@ -18,7 +18,6 @@ Run after runBaseCase.py:
 '''
 import os
 import pickle
-import sys
 
 import matplotlib
 matplotlib.use('Agg', force = True)
@@ -32,6 +31,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import quasiOneDimensionalField
+from NOVA.geometryTools import sizedThroatRadius, throatAxialPosition, throatWall
 
 background = showcasePalette.background
 panel      = showcasePalette.panel
@@ -69,9 +69,9 @@ def drawChamberField(nozzle, quantity):
 
     gas = CharacteristicGas(nozzle.chamberGamma, nozzle.chamberRGasConstant,
                             nozzle.chamberStagnationTemperature)
-    wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
-    wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throatIndex = int(np.argmin(wallR))
+    # The wall with a station on the throat plane at the sized throat radius: the resampled wall's
+    # smallest station sits a few millimeters off the plane, where the diverging contour starts.
+    wallX, wallR, throatIndex = throatWall(nozzle.xNozzleWall, nozzle.rNozzleWall, nozzle.nozzleScalingFactor)
 
     # Up to and including the throat plane. Past it the flow is supersonic and solved, and drawing
     # the one-dimensional answer there would invite the two to be confused.
@@ -122,10 +122,13 @@ def drawOneDimensionalAgainstTheMesh(nozzle):
                             nozzle.chamberStagnationTemperature)
     wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
     wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throatIndex = int(np.argmin(wallR))
+    # The wall's own stations, which the near-wall state is kept at, with the throat on its plane
+    # at the sized radius rather than at the smallest station
+    throatX = throatAxialPosition(wallX, wallR)                                       # [m]
 
     field = quasiOneDimensionalField(wallX, wallR, gas, nozzle.chamberPressure,
-                                     throatRadius = wallR[throatIndex], branch = 'auto')
+                                     throatRadius = sizedThroatRadius(wallR, nozzle.nozzleScalingFactor),
+                                     branch = 'auto')
     nearWallMach = np.asarray(nozzle.nozzleNearWallMachNumber, dtype = float)
 
     figure, axes = plt.subplots(1, 2, figsize = (14.0, 4.8))
@@ -135,7 +138,7 @@ def drawOneDimensionalAgainstTheMesh(nozzle):
               label = 'one-dimensional at the local area')
     left.plot(wallX * 1e3, nearWallMach, color = copper, lw = 2.0,
               label = 'near-wall, from the characteristics solve')
-    left.axvline(wallX[throatIndex] * 1e3, color = muted, lw = 1.0, ls = '--')
+    left.axvline(throatX * 1e3, color = muted, lw = 1.0, ls = '--')
     left.set_xlabel('Axial station [mm]')
     left.set_ylabel('Mach number')
     left.set_title('Near-wall Mach number: solved against one-dimensional')
@@ -143,7 +146,7 @@ def drawOneDimensionalAgainstTheMesh(nozzle):
     left.legend(loc = 'upper left', fontsize = 8, labelcolor = ink)
 
     right = axes[1]
-    diverging = slice(throatIndex + 1, len(wallX))
+    diverging = wallX > throatX
     difference = 100.0 * (nearWallMach[diverging] / field['mach1D'][diverging] - 1.0)
     right.plot(wallX[diverging] * 1e3, difference, color = copper, lw = 2.0)
     right.axhline(0.0, color = muted, lw = 1.0, ls = '--')
