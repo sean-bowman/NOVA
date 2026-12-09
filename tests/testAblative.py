@@ -1161,6 +1161,16 @@ class TestAblativeNozzleLiner:
         assert linerResult.heatTransferCoefficient[throat] == pytest.approx(
             linerResult.heatTransferCoefficient.max(), rel = 1.0e-9)
 
+    def testTheThroatRecessionIsReadOnTheThroatPlane(self, linerResult):
+
+        # The contour's throat is at x = 0, between its second and third stations
+        recession = float(np.interp(0.0, linerResult.axialPosition, linerResult.recession))
+        throatRadius = float(linerResult.radius.min())
+
+        assert linerResult.throatRecession == pytest.approx(recession, rel = 1.0e-12)
+        assert linerResult.throatAreaRatio == pytest.approx(
+            ((throatRadius + recession)/throatRadius)**2, rel = 1.0e-12)
+
     def testTheThroatOpensRatherThanCloses(self, linerResult):
 
         assert linerResult.throatAreaRatio > 1.0

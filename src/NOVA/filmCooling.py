@@ -162,6 +162,7 @@ import numpy as np
 
 from .errors import InvalidInputError
 from .fluidProperties import fluidProps
+from .geometryTools import sizedThroatRadius, throatAxialPosition, throatStationIndex
 
 __all__ = [
     'FILMCONDUCTIVITYEXPONENT', 'FILMPRANDTLEXPONENT', 'FILMVISCOSITYEXPONENT',
@@ -1403,9 +1404,12 @@ def entrainmentFilmArrays(axialPosition, radius, gasVelocity, gasDensity, totalT
             validRange = 'less than {:.4f} m at the slot'.format(float(radius[injectionIndex])))
 
     stations = axialPosition.size
-    throatIndex = int(np.argmin(radius))
+    # The multiplier decays to the throat plane. A resampled wall's smallest station can sit a few
+    # millimeters to either side of it.
+    throatIndex = throatStationIndex(axialPosition, radius)
+    throatPosition = throatAxialPosition(axialPosition, radius)                 # [m]
     if throatRadius is None:
-        throatRadius = float(radius[throatIndex])
+        throatRadius = sizedThroatRadius(radius)
     areaRatio = (radius / throatRadius)**2
 
     arcLength = np.zeros(stations)
@@ -1437,7 +1441,7 @@ def entrainmentFilmArrays(axialPosition, radius, gasVelocity, gasDensity, totalT
         # chamber slot and there is no convergent section left for it to decay over.
         if index < throatIndex and injectionIndex < throatIndex:
             fraction = (axialPosition[index] - axialPosition[injectionIndex]) \
-                       / (axialPosition[throatIndex] - axialPosition[injectionIndex])
+                       / (throatPosition - axialPosition[injectionIndex])
             multiplier[index] = entrainmentMultiplier(areaRatio[index], fraction,
                                                       injectionMultiplier)
         else:

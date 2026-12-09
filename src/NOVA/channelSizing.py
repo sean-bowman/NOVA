@@ -107,7 +107,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 
 from . import progress
-from .geometryTools import DCM, parallelOffset, sizedThroatRadius
+from .geometryTools import DCM, parallelOffset, sizedThroatRadius, throatStationIndex
 from .errors import (ConvergenceFailureError, createErrorContext, GeometricConstraintError,
                      InvalidInputError, PressureDropError, ThermalConstraintError)
 from .materials import wallMaterialCurves
@@ -806,7 +806,7 @@ def channelSplitBlend(state, xWall, rWall) -> np.ndarray:
             parameterName = 'channelSplitAreaRatio', value = areaRatioTarget,
             validRange = 'above 1')
 
-    throatIndex = int(np.argmin(rWall))
+    throatIndex = throatStationIndex(xWall, rWall)
     areaRatio = (rWall / sizedThroatRadius(rWall, state.nozzleScalingFactor))**2
     meridional = np.insert(np.cumsum(np.hypot(np.diff(xWall), np.diff(rWall))), 0, 0.0)
     past = np.flatnonzero((np.arange(len(xWall)) > throatIndex) & (areaRatio >= areaRatioTarget))
@@ -1978,7 +1978,7 @@ def solveChannelRadii(state, geometry, thermal):
     if state.channelSizingMode == 'manual':
         profile     = readProfile(state.manualChannelProfile, state.manualChannelProfileKey,
                                   state.channelType)
-        profileKey  = stationKeys(profile.keyName, xNozzle, rNozzle)
+        profileKey  = stationKeys(profile.keyName, xNozzle, rNozzle, state.nozzleScalingFactor)
         marchResult = manualChannelRadii(wallLimit, evaluateProfile(profile, profileKey),
                                          profileKey, profile.keyName, state.nChannel)
     else:

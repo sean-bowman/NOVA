@@ -497,6 +497,46 @@ class TestDragSplit:
             float(np.trapezoid(load[throat:], arc[throat:])), rel = 1e-12)
         assert layer['chamberDragForce'] > 0.0
 
+    def testOnTheNozzlesOwnAxesTheSplitIsAtTheThroatPlane(self):
+        '''
+        A wall laid out with its throat at x = 0 splits on the plane, between the stations either
+        side of it, with the load and the arc length there interpolated linearly. Here the plane
+        sits halfway from the smallest station to the next.
+        '''
+        x, radius, mach, temperature, pressure, velocity = TestEnergyEquation().wall()
+        smallest = int(np.argmin(radius))
+        x = x - 0.5*(x[smallest] + x[smallest + 1])
+        layer = solveBoundaryLayer(x, radius, mach, temperature, pressure, velocity, 1.2, 700.0,
+                                   wallTemperature = 800.0, marchSubsteps = 1)
+        load = np.asarray(layer['wallShear'])*2.0*np.pi*radius
+        arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(radius)))])
+        planeLoad = 0.5*(load[smallest] + load[smallest + 1])
+        planeArc = 0.5*(arc[smallest] + arc[smallest + 1])
+        assert layer['chamberDragForce'] == pytest.approx(float(np.trapezoid(
+            np.append(load[:smallest + 1], planeLoad), np.append(arc[:smallest + 1], planeArc))), rel = 1e-12)
+        assert layer['divergingDragForce'] == pytest.approx(float(np.trapezoid(
+            np.insert(load[smallest + 1:], 0, planeLoad), np.insert(arc[smallest + 1:], 0, planeArc))), rel = 1e-12)
+        assert (layer['divergingDragForce'] + layer['chamberDragForce']
+                == pytest.approx(layer['dragForce'], rel = 1e-12))
+
+    def testARefinedMarchStillSplitsOnThePlane(self):
+        '''
+        The march subdivides each interval, which leaves the smallest station several steps from
+        the plane. The wall's own layout still sets the split: with the plane halfway to the next
+        station, the chamber's share lies strictly between the shares of the same wall with the
+        plane on either station.
+        '''
+        x, radius, mach, temperature, pressure, velocity = TestEnergyEquation().wall()
+        smallest = int(np.argmin(radius))
+        shares = []
+        for origin in (x[smallest], 0.5*(x[smallest] + x[smallest + 1]), x[smallest + 1]):
+            layer = solveBoundaryLayer(x - origin, radius, mach, temperature, pressure, velocity,
+                                       1.2, 700.0, wallTemperature = 800.0, marchSubsteps = 8)
+            assert (layer['divergingDragForce'] + layer['chamberDragForce']
+                    == pytest.approx(layer['dragForce'], rel = 1e-12))
+            shares.append(layer['chamberDragForce'])
+        assert shares[0] < shares[1] < shares[2]
+
     def testAWallWithNoChamberPutsEverythingInTheDivergingShare(self):
         '''
         Handed a wall whose first station is its narrowest, there is nothing upstream of the

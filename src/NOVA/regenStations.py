@@ -58,7 +58,7 @@ from typing import Any
 import numpy as np
 from scipy.interpolate import interp1d
 
-from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius
+from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius, throatStationIndex
 from .errors import ThermalConstraintError, createErrorContext, InvalidInputError
 from .filmCooling import filmCoolantState, filmCoolingArrays, entrainmentFilmArrays
 from .ceaInterface import CEA
@@ -439,7 +439,10 @@ def solveRegenStations(state):
     xNozzle = state.xNozzleWall.copy()
     rNozzle = state.rNozzleWall.copy()
 
-    throatIndex = rNozzle.argmin()
+    # Stations before the throat plane take the converging gas and the rest the diverging gas, and
+    # a truncation is searched for from the plane on. The wall's smallest station can sit a few
+    # millimeters upstream of the plane, where the flow is still subsonic.
+    throatIndex = throatStationIndex(xNozzle, rNozzle)
     areaRatios = stationAreaRatios(rNozzle, state.nozzleScalingFactor)
 
     print(f'Truncating Nozzle Regen Section.')

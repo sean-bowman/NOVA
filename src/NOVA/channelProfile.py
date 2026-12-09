@@ -69,6 +69,7 @@ import os
 import numpy as np
 
 from .errors import InvalidInputError
+from .geometryTools import sizedThroatRadius, throatStationIndex
 
 # How the channel size is decided. 'thermal' converges it against the wall temperature limit;
 # 'manual' reads it off a profile and marches once.
@@ -104,21 +105,29 @@ class ChannelProfile:
     channelType: str = None
     source:      str = None
 
-def signedAreaRatio(radius) -> np.ndarray:
+def signedAreaRatio(radius, axialPosition = None, nozzleScalingFactor = None) -> np.ndarray:
 
     '''
 
     Local area ratio at each station, signed negative upstream of the throat.
 
-    The throat is the first smallest radius on the wall given. Everything before it carries the
-    minus sign, so the key rises from the injector face to the jacket's aft end and is readable
-    as an area ratio at both. A wall that holds its smallest radius over several stations reads
-    +1 from the first of them on, which keeps the key non-decreasing.
+    Every station upstream of the throat carries the minus sign, so the key rises from the
+    injector face to the jacket's aft end and is readable as an area ratio at both. With the axial
+    positions given, the throat is the throat plane, x = 0, wherever the wall runs across it
+    (`geometryTools.throatStationIndex`); without them it is the first smallest radius, and a wall
+    that holds its smallest radius over several stations reads +1 from the first of them on,
+    which keeps the key non-decreasing. The ratio is taken against the radius the contour was
+    sized to (`geometryTools.sizedThroatRadius`), since a resampled wall's smallest station
+    overstates it.
 
     Parameters:
     -----------
     radius : array-like
         Wall radius at each station, in nozzle order [m].
+    axialPosition : array-like
+        Axial position of each station [m], or None.
+    nozzleScalingFactor : float
+        Throat radius the contour was sized to [m], or None for the smallest station.
 
     Returns:
     --------
@@ -142,10 +151,11 @@ def signedAreaRatio(radius) -> np.ndarray:
             value = np.shape(radius),
             validRange = 'One-dimensional array of at least 2 finite positive values [m]')
 
-    throatIndex = int(np.argmin(radius))
-    ratio       = (radius/radius[throatIndex])**2
+    throatIndex = (int(np.argmin(radius)) if axialPosition is None
+                   else throatStationIndex(axialPosition, radius))
+    ratio       = (radius/sizedThroatRadius(radius, nozzleScalingFactor))**2
 
-    # The throat station itself is the start of the diverging side, so it reads +1.
+    # The throat station itself is the start of the diverging side, so it reads positive.
     ratio[:throatIndex] *= -1.0
 
     return ratio
@@ -196,7 +206,7 @@ def jacketFraction(axialPosition, radius) -> np.ndarray:
 
     return meridional/meridional[-1]
 
-def stationKeys(keyName: str, axialPosition, radius) -> np.ndarray:
+def stationKeys(keyName: str, axialPosition, radius, nozzleScalingFactor = None) -> np.ndarray:
 
     '''
 
@@ -208,6 +218,8 @@ def stationKeys(keyName: str, axialPosition, radius) -> np.ndarray:
         One of PROFILEKEYS.
     axialPosition, radius : array-like
         Wall coordinates at each station, in nozzle order [m].
+    nozzleScalingFactor : float
+        Throat radius the contour was sized to [m], or None. The area ratio key reads it.
 
     Returns:
     --------
@@ -222,7 +234,7 @@ def stationKeys(keyName: str, axialPosition, radius) -> np.ndarray:
     '''
 
     if keyName == 'areaRatio':
-        return signedAreaRatio(radius)
+        return signedAreaRatio(radius, axialPosition, nozzleScalingFactor)
 
     if keyName == 'jacketFraction':
         return jacketFraction(axialPosition, radius)
