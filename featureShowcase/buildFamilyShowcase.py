@@ -50,6 +50,7 @@ sys.path.insert(0, os.path.join(root, 'src'))
 from NOVA import Nozzle
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import divergingSectionFamily, quasiOneDimensionalField
+from NOVA.geometryTools import throatWall
 from NOVA.plume import plumeCharacteristicSeed
 
 FAMILIES = ('tic', 'top', 'toc', 'cone')
@@ -169,9 +170,9 @@ def oneDimensionalField(nozzle, branch):
 
     gas = CharacteristicGas(nozzle.chamberGamma, nozzle.chamberRGasConstant,
                             nozzle.chamberStagnationTemperature)
-    wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
-    wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throat = int(np.argmin(wallR))
+    # The wall with a station on the throat plane at the sized throat radius: the resampled wall's
+    # smallest station sits a few millimeters off the plane, where the diverging contour starts.
+    wallX, wallR, throat = throatWall(nozzle.xNozzleWall, nozzle.rNozzleWall, nozzle.nozzleScalingFactor)
     section = slice(0, throat + 1) if branch == 'subsonic' else slice(throat, None)
     field = quasiOneDimensionalField(wallX[section], wallR[section], gas,
                                      nozzle.chamberPressure, throatRadius = wallR[throat],

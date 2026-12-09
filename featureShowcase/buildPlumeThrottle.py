@@ -62,6 +62,7 @@ sys.path.insert(0, os.path.join(root, 'src'))
 
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import quasiOneDimensionalField
+from NOVA.geometryTools import throatWall
 from NOVA.plume import (plumeCharacteristicSeed, plumeFieldMaxPressureRatio,
                         separationPressureRatio, solvePlumeStructure, throttledContour)
 from NOVA.stationMarch import solveStationField
@@ -188,9 +189,9 @@ def chamberField(nozzle):
 
     gas = CharacteristicGas(nozzle.chamberGamma, nozzle.chamberRGasConstant,
                             nozzle.chamberStagnationTemperature)
-    wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
-    wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throat = int(np.argmin(wallR))
+    # The wall with a station on the throat plane at the sized throat radius: the resampled wall's
+    # smallest station sits a few millimeters off the plane, where the diverging contour starts.
+    wallX, wallR, throat = throatWall(nozzle.xNozzleWall, nozzle.rNozzleWall, nozzle.nozzleScalingFactor)
     upstream = slice(0, throat + 1)
     field = quasiOneDimensionalField(wallX[upstream], wallR[upstream], gas,
                                      nozzle.chamberPressure, throatRadius = wallR[throat],
