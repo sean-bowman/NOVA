@@ -893,6 +893,18 @@ class TestTheEntrainmentMarch:
         assert result.effectiveness[result.injectionIndex] == 1.0
         assert result.entrainmentFlowRatio[result.injectionIndex] == 0.0
 
+    def testTheMultiplierDecaysToTheThroatPlane(self):
+
+        # A wall laid out with its throat at x = 0, whose smallest station sits 4 mm upstream of the
+        # plane: that station is still on the converging section, so psi_m is still decaying there
+        x = np.array([-0.10, -0.05, -0.004, 0.009, 0.05, 0.10, 0.20, 0.30])
+        r = np.array([0.090, 0.070, 0.0501, 0.0503, 0.060, 0.080, 0.120, 0.160])
+        result = entrainmentFilmArrays(**self.contour(8, axialPosition = x, radius = r), **self.film())
+
+        assert result.entrainmentMultiplier[2] == pytest.approx(entrainmentMultiplier(1.0, 0.96), rel = 1e-12)
+        assert result.entrainmentMultiplier[3] == pytest.approx(
+            entrainmentMultiplier((0.0503/0.0501)**2), rel = 1e-12)
+
     def testUpstreamOfTheSlotNothingIsTouched(self):
 
         contour = self.contour()

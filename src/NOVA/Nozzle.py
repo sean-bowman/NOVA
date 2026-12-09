@@ -1690,8 +1690,8 @@ class Nozzle:
         **The drag charged is the diverging section's.** The march covers the whole wall, because
         the thickness arriving at the throat is set by the chamber upstream of it, but friction on
         the subsonic wall does not reduce exit plane momentum and is not a thrust debit. On the
-        reference nozzle the chamber and converging section carry a further 211 N, which is
-        reported as `chamberDragForce` and left out of the coefficient.
+        reference nozzle the chamber and converging section, up to the throat plane, carry a
+        further 236 N, which is reported as `chamberDragForce` and left out of the coefficient.
 
         The wall temperature is the jacket's own solved distribution over the cooled section and
         the extension's solved shell temperature beyond it, each placed by axial position, so a

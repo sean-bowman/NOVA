@@ -41,7 +41,8 @@ available and neither is preferred here.
 **Friction is charged as a thrust debit over the diverging section only.** The layer is marched
 from the first station given, so the thickness arriving at the throat is the chamber's own
 rather than a guess, and the drag taken for the performance debit is integrated from the
-minimum radius downstream. Friction on the subsonic chamber wall is a chamber momentum loss
+throat downstream: the throat plane, x = 0, on a wall laid out on the nozzle's own axes, and the
+minimum radius on any other. Friction on the subsonic chamber wall is a chamber momentum loss
 and does not reduce exit plane momentum, so charging it against exit thrust is the wrong
 bookkeeping. The whole-wall drag is returned beside it.
 
@@ -161,6 +162,8 @@ Author: Sean Bowman
 import math
 
 import numpy as np
+
+from .geometryTools import throatAxialPosition
 
 def referenceTemperature(edgeTemperature: float, wallTemperature: float, mach: float,
                          gamma: float, recoveryFactor: float = 0.89) -> float:
@@ -562,6 +565,11 @@ def solveBoundaryLayer(x, radius, mach, temperature, pressure, velocity, gamma: 
     # the integration and not to the state.
     stationCount = x.size
     substeps = max(int(marchSubsteps), 1)
+
+    # The throat belongs to the wall as given. A linear refinement keeps the smallest station where
+    # it was, several march steps from the throat plane, so the throat is placed before it.
+    throatPosition = throatAxialPosition(x, radius)                            # [m]
+
     if substeps > 1 and stationCount > 1:
         coarse = x
         # Built interval by interval, so station i of the input is index i * substeps of the march
@@ -699,13 +707,26 @@ def solveBoundaryLayer(x, radius, mach, temperature, pressure, velocity, gamma: 
     arcLength = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(radius)))])
     dragForce = float(np.trapezoid(wallShear * 2.0 * np.pi * radius, arcLength))
 
-    # Split at the minimum radius. Only the diverging section's share is a debit against exit
-    # thrust; what the subsonic wall takes is a chamber loss and belongs to the chamber's own
-    # bookkeeping. Both are reported so that neither has to be inferred from the other.
-    minimum = int(np.argmin(radius))
+    # Split at the throat. Only the diverging section's share is a debit against exit thrust; what
+    # the subsonic wall takes is a chamber loss and belongs to the chamber's own bookkeeping. Both
+    # are reported so that neither has to be inferred from the other. A throat between two march
+    # steps, the throat plane on a resampled wall, takes the load and the arc length there by
+    # linear interpolation, the variation the trapezoid rule assumes, so the two shares still add
+    # to the whole.
     shearLoad = wallShear * 2.0 * np.pi * radius
-    divergingDragForce = float(np.trapezoid(shearLoad[minimum:], arcLength[minimum:]))
-    chamberDragForce = float(np.trapezoid(shearLoad[:minimum + 1], arcLength[:minimum + 1]))
+    throat = int(np.count_nonzero(x < throatPosition))
+    if x[throat] == throatPosition:
+        throatLoad, throatArc = shearLoad[throat], arcLength[throat]
+        upstream = throat + 1
+    else:
+        fraction = (throatPosition - x[throat - 1]) / (x[throat] - x[throat - 1])
+        throatLoad = shearLoad[throat - 1] + fraction * (shearLoad[throat] - shearLoad[throat - 1])
+        throatArc = arcLength[throat - 1] + fraction * (arcLength[throat] - arcLength[throat - 1])
+        upstream = throat
+    divergingDragForce = float(np.trapezoid(np.concatenate([[throatLoad], shearLoad[upstream:]]),
+                                            np.concatenate([[throatArc], arcLength[upstream:]])))
+    chamberDragForce = float(np.trapezoid(np.concatenate([shearLoad[:throat], [throatLoad]]),
+                                          np.concatenate([arcLength[:throat], [throatArc]])))
 
     if substeps > 1 and stationCount > 1:
         # Back to the stations the caller handed in, which is what every array is documented at.

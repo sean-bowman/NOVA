@@ -28,11 +28,13 @@ import pytest
 
 from NOVA.boundaryLayer import wallTemperatureProfile
 from NOVA.ceaInterface import _CEAOBJLOCK
+from NOVA.channelProfile import signedAreaRatio
 from NOVA.channelGeometry import ChannelGeometryInputs, generateCrossSections
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import quasiOneDimensionalField
 from NOVA.errors import InvalidInputError, VoluteGenerationError
-from NOVA.geometryTools import sizedThroatRadius, throatAxialPosition, throatWall
+from NOVA.geometryTools import (atThroat, sizedThroatRadius, throatAxialPosition, throatStationIndex,
+                                throatWall)
 from NOVA.materials import wallMaterialCurves
 from NOVA.nozzleVolutes import solveRegenVolutes, voluteYieldStrength
 from NOVA.radiativeCooling import RadiativeShell, radiativeNozzleExtension
@@ -95,6 +97,33 @@ class TestTheThroatOfASampledWall:
         x, r, throat = throatWall([0.01, 0.02, 0.03], [0.06, 0.05, 0.07], 0.040)
         assert list(x) == [0.01, 0.02, 0.03] and list(r) == [0.06, 0.05, 0.07] and throat == 1
         assert throatWall([-0.1, 0.1], [0.08, 0.07]) is None
+
+    def testAWallWhoseSmallestStationIsFarFromThePlaneKeepsIt(self):
+
+        # Laid out on another origin: the wall runs across x = 0, but its throat is at 0.20 m
+        x, r = [-0.10, 0.0, 0.10, 0.20, 0.30], [0.09, 0.08, 0.06, 0.05, 0.07]
+        assert throatAxialPosition(x, r) == 0.20
+        assert throatStationIndex(x, r) == 3
+        assert throatWall(x, r, 0.04)[2] == 3
+
+    def testTheFirstStationPastThePlaneStartsTheDivergingSection(self):
+
+        assert throatStationIndex(self.offPlaneX, self.offPlaneR) == 2
+        assert throatStationIndex([-0.10, 0.0, 0.10], [0.080, 0.0503, 0.070]) == 1
+        assert throatStationIndex([0.01, 0.02, 0.03], [0.06, 0.05, 0.07]) == 1
+
+    def testAQuantityAtTheThroatIsInterpolatedOntoThePlane(self):
+
+        # The plane sits 5/17 of the way from the smallest station to the next
+        assert atThroat(self.offPlaneX, self.offPlaneR, [1.0, 2.0, 3.0, 4.0]) == pytest.approx(
+            2.0 + 5.0/17.0, rel = 1e-14)
+        assert atThroat([0.01, 0.02, 0.03], [0.06, 0.05, 0.07], [1.0, 2.0, 3.0]) == 2.0
+
+    def testTheAreaRatioKeyChangesSignAtThePlaneAgainstTheSizedThroat(self):
+
+        key = signedAreaRatio(self.offPlaneR, self.offPlaneX, 0.050)
+        assert key == pytest.approx([-(0.080/0.050)**2, -(0.0502/0.050)**2, (0.0510/0.050)**2,
+                                     (0.070/0.050)**2], rel = 1e-14)
 
     def testTheOneDimensionalFieldIsSubsonicUpToThePlane(self):
 

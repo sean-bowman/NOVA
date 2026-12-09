@@ -101,6 +101,7 @@ from scipy.linalg import solve_banded
 from . import materials
 from .errors import ConvergenceFailureError, InvalidInputError
 from .gasSideHeatTransfer import bartzHeatTransferCoefficient
+from .geometryTools import atThroat, sizedThroatRadius
 
 __all__ = [
     'AblationEnvironment', 'AblativeLinerResult', 'BPrimeTable', 'CharringMaterial',
@@ -1954,7 +1955,8 @@ class AblativeLinerResult:
     heatTransferCoefficient : numpy.ndarray
         Unblown gas-side coefficient at the final wall temperature [W/m^2 K].
     throatRecession : float
-        Recession at the minimum-radius station [m].
+        Recession at the throat [m]: on the throat plane, x = 0, interpolated between the
+        stations either side, where the contour runs across it.
     throatAreaRatio : float
         Final throat area divided by initial throat area [-].
     stations : list
@@ -1988,7 +1990,8 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
                         charRemovalEfficiency: float = 1.0,
                         viewFactor: float = 0.6,
                         backFaceCondition: str = 'adiabatic',
-                        oxidationProduct: str = 'CO') -> AblativeLinerResult:
+                        oxidationProduct: str = 'CO',
+                        throatRadius: float = None) -> AblativeLinerResult:
 
     '''
 
@@ -2065,6 +2068,10 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
         'adiabatic' or 'temperature'.
     oxidationProduct : str
         'CO' or 'CO2' branch of the diffusion-limited closure.
+    throatRadius : float
+        Throat radius the contour was sized to [m], which sets Bartz's throat diameter and area.
+        Left unset it is the smallest station radius, which overstates the throat of a resampled
+        wall (`geometryTools.sizedThroatRadius`).
 
     Returns:
     --------
@@ -2099,8 +2106,7 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
     if isinstance(material, str):
         material = CharringMaterial.fromStore(material)
 
-    throatIndex = int(np.argmin(radius))
-    throatRadius = radius[throatIndex]
+    throatRadius = sizedThroatRadius(radius, throatRadius)                     # [m]
     throatArea = np.pi * throatRadius**2
     throatDiameter = 2.0 * throatRadius
     localArea = np.pi * radius**2
@@ -2170,6 +2176,7 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
 
     recession = np.array([result.recession[-1] for result in results])
     finalRadius = radius + recession
+    throatRecession = atThroat(axialPosition, radius, recession)                # [m]
 
     return AblativeLinerResult(
         axialPosition = axialPosition,
@@ -2180,7 +2187,7 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
         backFaceTemperature = np.array([r.backFaceTemperature[-1] for r in results]),
         charDepth = np.array([r.charDepth[-1] for r in results]),
         heatTransferCoefficient = np.array(coefficients, dtype = float),
-        throatRecession = float(recession[throatIndex]),
-        throatAreaRatio = float((finalRadius[throatIndex] / throatRadius)**2),
+        throatRecession = throatRecession,
+        throatAreaRatio = float(((throatRadius + throatRecession) / throatRadius)**2),
         stations = results,
         charBPrime = np.array([r.charBPrime[-1] for r in results]))

@@ -79,7 +79,7 @@ from . import progress
 from .channelSizing import solveChannelRadii
 from .errors import ConvergenceFailureError, InvalidInputError, createErrorContext
 from .fluidProperties import fluidProps
-from .geometryTools import sizedThroatRadius
+from .geometryTools import sizedThroatRadius, throatStationIndex
 from .turnaround import DEFAULTVELOCITYRATIO, Turnaround, sizeTurnaround
 
 __all__ = ['COOLANTCIRCUITS', 'PassSolution', 'CircuitSolution', 'legProfile', 'passStations', 'passCounts',
@@ -274,7 +274,7 @@ def passStations(circuit: str, xWall, rWall, nozzleScalingFactor, inletAreaRatio
             parameterName = 'coolantInletAreaRatio', value = inletAreaRatio, validRange = 'above 1')
     rWall = np.asarray(rWall, dtype = float)
     areaRatio = (rWall / sizedThroatRadius(rWall, nozzleScalingFactor))**2
-    throat = int(np.argmin(rWall))
+    throat = throatStationIndex(xWall, rWall)
     past = np.flatnonzero((stations > throat) & (areaRatio >= inletAreaRatio))
     if past.size == 0 or past[0] >= len(stations) - 3:
         raise InvalidInputError(
