@@ -21,7 +21,6 @@ Run after runBaseCase.py:
 '''
 import os
 import pickle
-import sys
 
 import matplotlib
 matplotlib.use('Agg', force = True)
@@ -32,10 +31,11 @@ import showcasePalette
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
-from NOVA.gasDynamics import (areaMachRelation, machFromAreaRatio, staticPressureRatio,
-                         conicalLength, divergenceLossFactor)
-from NOVA.contour import raoWallAngles, raoParabolicContour, wallAnglesFromContour
+from NOVA.gasDynamics import (machFromAreaRatio, staticPressureRatio, conicalLength,
+                              divergenceLossFactor)
+from NOVA.contour import raoWallAngles, raoParabolicContour
 from NOVA.contourKernel import ThroatGeometry
+from NOVA.geometryTools import sizedThroatRadius, throatAxialPosition
 
 background = showcasePalette.background
 panel      = showcasePalette.panel
@@ -60,9 +60,10 @@ def verify(nozzle):
     solution = nozzle.nozzleContourSolution
     wallX = np.asarray(nozzle.xNozzleWall)
     wallR = np.asarray(nozzle.rNozzleWall)
-    throatIndex = int(np.argmin(wallR))
-    throatRadius = wallR[throatIndex]
-    throatX = wallX[throatIndex]
+    # The throat plane and the radius the contour was sized to: the resampled wall's smallest
+    # station sits a few millimeters off the plane and overstates the throat.
+    throatRadius = sizedThroatRadius(wallR, nozzle.nozzleScalingFactor)
+    throatX = throatAxialPosition(wallX, wallR)
 
     diverging = wallX >= throatX
     x = wallX[diverging]

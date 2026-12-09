@@ -1947,8 +1947,9 @@ def solveConicalContour(state: ContourSolution, conicalHalfAngle: float = 15.0,
                                               numPoints = state.numContourPoints,
                                               conicalHalfAngle = conicalHalfAngle)
 
-    # The wall Mach number, station by station, from the local area ratio alone.
-    throatRadius = float(np.min(rNozzleWall))
+    # The wall Mach number, station by station, from the local area ratio alone. The cone starts
+    # at the throat, so its throat radius is the one it was built from.
+    throatRadius = float(state.throat.throatRadius)
     localAreaRatio = np.maximum((np.asarray(rNozzleWall, dtype = float)/throatRadius)**2, 1.0)
     machNumberNozzleWall = np.array([machFromAreaRatio(float(ratio), state.chamberGamma,
                                                        branch = 'supersonic')
@@ -2146,7 +2147,7 @@ def wallAnglesFromContour(x: np.ndarray, r: np.ndarray) -> tuple:
 # -- Quasi one-dimensional field -- #
 #--------------------------------------------------------------------------------------------------------------------------#
 
-def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: float = None,
+def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: float,
                              numRadial: int = 48, branch: str = 'auto') -> dict:
 
     '''
@@ -2172,7 +2173,8 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
     chamberPressure : float
         Chamber stagnation pressure [Pa].
     throatRadius : float
-        Throat radius in the same units as r. Taken as the minimum of r when not given.
+        Throat radius in the same units as r: the radius the contour was sized to
+        (`geometryTools.sizedThroatRadius`). A resampled wall's smallest station overstates it.
     numRadial : int
         Points across the radius at each station.
     branch : str
@@ -2189,8 +2191,6 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
     '''
 
     x, r = np.asarray(x, dtype = float), np.asarray(r, dtype = float)
-    if throatRadius is None:
-        throatRadius = float(np.min(r))
     # The branch changes at the throat plane. A resampled wall's smallest station can sit a few
     # millimeters upstream of it, where the flow is still subsonic.
     throatIndex = throatStationIndex(x, r)

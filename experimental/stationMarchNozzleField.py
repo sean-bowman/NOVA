@@ -40,7 +40,6 @@ Author: Sean Bowman
 
 '''
 
-import math
 import os
 import pickle
 import sys
@@ -58,6 +57,7 @@ sys.path.insert(0, here)
 
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import quasiOneDimensionalField
+from NOVA.geometryTools import throatWall
 from NOVA.plume import (PlumeFlow, plumeCharacteristicSeed, plumeExitLine, solvePlumeStructure)
 from stationMarch import solveStationMarch, stationFromLine
 
@@ -127,9 +127,9 @@ def chamberField(nozzle):
 
     gas = CharacteristicGas(nozzle.chamberGamma, nozzle.chamberRGasConstant,
                             nozzle.chamberStagnationTemperature)
-    wallX = np.asarray(nozzle.xNozzleWall, dtype = float)
-    wallR = np.asarray(nozzle.rNozzleWall, dtype = float)
-    throat = int(np.argmin(wallR))
+    # The wall with a station on the throat plane at the sized throat radius: the resampled wall's
+    # smallest station sits a few millimeters off the plane, where the diverging contour starts.
+    wallX, wallR, throat = throatWall(nozzle.xNozzleWall, nozzle.rNozzleWall, nozzle.nozzleScalingFactor)
     upstream = slice(0, throat + 1)
     field = quasiOneDimensionalField(wallX[upstream], wallR[upstream], gas,
                                      nozzle.chamberPressure, throatRadius = wallR[throat],
@@ -257,7 +257,7 @@ def build():
     path = os.path.join(here, 'stationMarchNozzleField.png')
     figure.savefig(path, dpi = 150, bbox_inches = 'tight')
     plt.close(figure)
-    print(f'  wrote stationMarchNozzleField.png')
+    print('  wrote stationMarchNozzleField.png')
     print(f'  Pe/Pa {structure.exitPressureRatio:.3f}, ambient {ambient:.0f} Pa, '
           f'{len(result["stations"])} stations, worst mass drift {drift:+.2f} per cent')
     print(f'  reach {(solvedEnd/MILLIMETRES - structure.lipX)/lipRadius:.2f} lip radii, '
