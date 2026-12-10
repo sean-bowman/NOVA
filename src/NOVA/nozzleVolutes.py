@@ -492,7 +492,7 @@ def solveRegenVolutes(state):
 
     def generateRegenInletVolute():
 
-        print(f'Generating Inlet Volute:')
+        print('Generating Inlet Volute:')
 
         # wall thickness sizing. The wall is proof tested at room temperature, where the alloy
         # is weaker than it is at hydrogen temperature, so it is sized on the warmer of the two.
@@ -608,7 +608,7 @@ def solveRegenVolutes(state):
 
     def generateRegenOutletVolute():
 
-        print(f'Generating Outlet Volute:')
+        print('Generating Outlet Volute:')
 
         # wall thickness sizing, on the warmer of the coolant and the ambient proof case
         sizingTemperature = max(float(state.coolantExitTemperature), ambientProofTemperature)

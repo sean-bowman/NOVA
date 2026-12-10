@@ -51,8 +51,6 @@ def exportData(nozzle, filename: str = 'default'):
 
     '''
 
-    import __main__
-    import shutil
 
     # Check for default inputs or user defined filenames
     if filename == 'default' and nozzle.filename is None:
@@ -66,7 +64,7 @@ def exportData(nozzle, filename: str = 'default'):
         filename = os.path.join(nozzle.dataFolder, nozzle.filename + '.stl')
 
     # Nozzle contours
-    print(f'Writing Nozzle Contour(s) and Shell to .txt')
+    print('Writing Nozzle Contour(s) and Shell to .txt')
     hotWallRegenArray       = np.array([-nozzle.xRegenNozzle,np.zeros((len(nozzle.xRegenNozzle))),nozzle.rRegenNozzle]).T
     hotWallUntruncatedArray = np.array([-nozzle.xNozzleWall, np.zeros((len(nozzle.xNozzleWall))), nozzle.rNozzleWall ]).T
     writeFile(filename[:-4] + 'HotWallRegenContour.txt',       hotWallRegenArray*1e3)
@@ -80,7 +78,7 @@ def exportData(nozzle, filename: str = 'default'):
 
     # Channels
     if cooledGeometry:
-        print(f'Writing Channel Centerline to .txt and Surfaces to .stl')
+        print('Writing Channel Centerline to .txt and Surfaces to .stl')
         centerlineArray = np.array([nozzle.zChannelCenterline3D, nozzle.yChannelCenterline3D, nozzle.xChannelCenterline3D]).T
         writeFile(filename[:-4] + 'ChannelCenterline3D.txt', centerlineArray*1e3)
         py2cad(filename[:-4] + 'Channel.stl', nozzle.zChannel, nozzle.yChannel, -nozzle.xChannel)
@@ -101,38 +99,38 @@ def exportData(nozzle, filename: str = 'default'):
     # The channel size distribution the run built, which a later run rebuilds by naming this
     # file as its manualChannelProfile instead of searching for the sizes again.
     if cooledGeometry and nozzle.channelProfilePoints is not None:
-        print(f'Writing Channel Profile to .json')
+        print('Writing Channel Profile to .json')
         writeChannelProfile(filename[:-4] + 'ChannelProfile.json', nozzle)
 
     # Estimated and delivered performance, both kinds of number in one place
     if getattr(nozzle, 'performance', None) is not None:
         import json
-        print(f'Writing Performance Summary to .json')
+        print('Writing Performance Summary to .json')
         with open(filename[:-4] + 'Performance.json', 'w', encoding = 'utf-8', newline = '\n') as handle:
             json.dump(nozzle.performance.toDict(), handle, indent = 2)
 
     # Volutes. A volute is grown onto the cooling channels, so one is built only with them; the
     # volute object, not the flag that asks for it, says whether there is one to write.
     if getattr(nozzle, 'inletVolute', None) is not None:
-        print(f'Exporting Inlet Volute Surface Mesh to .stl')
+        print('Exporting Inlet Volute Surface Mesh to .stl')
         py2cad(filename[:-4] + 'InletVolute.stl', nozzle.xInletVolute, nozzle.yInletVolute, nozzle.zInletVolute)
         if nozzle.inletVolute.wallThickness is not None:
-            print(f'Exporting Inlet Volute Shell Surface Mesh to .stl')
+            print('Exporting Inlet Volute Shell Surface Mesh to .stl')
             py2cad(filename[:-4] + 'InletVoluteShell.stl', nozzle.xInletVoluteShell, nozzle.yInletVoluteShell, nozzle.zInletVoluteShell)
         if nozzle.inletVolute.circlePrintability == 'thick' or nozzle.inletVolute.circlePrintability == 'thin':
-            print(f'Exporting Inlet Volute Print Supports to .stl')
+            print('Exporting Inlet Volute Print Supports to .stl')
             py2cad(filename[:-4] + 'InletVolutePrintSupportsWall.stl', nozzle.xInletVoluteSupportWall, nozzle.yInletVoluteSupportWall, nozzle.zInletVoluteSupportWall)
             py2cad(filename[:-4] + 'InletVolutePrintSupportsUpper.stl', nozzle.xInletVoluteSupportUpper, nozzle.yInletVoluteSupportUpper, nozzle.zInletVoluteSupportUpper)
             if nozzle.inletVolute.circlePrintability == 'thick':
                 py2cad(filename[:-4] + 'InletVolutePrintSupportsLower.stl', nozzle.xInletVoluteSupportLower, nozzle.yInletVoluteSupportLower, nozzle.zInletVoluteSupportLower)
     if getattr(nozzle, 'outletVolute', None) is not None:
-        print(f'Exporting Outlet Volute Surface Mesh to .stl')
+        print('Exporting Outlet Volute Surface Mesh to .stl')
         py2cad(filename[:-4] + 'OutletVolute.stl', nozzle.xOutletVolute, nozzle.yOutletVolute, nozzle.zOutletVolute)
         if nozzle.outletVolute.wallThickness is not None:
-            print(f'Exporting Outlet Volute Shell Surface Mesh to .stl')
+            print('Exporting Outlet Volute Shell Surface Mesh to .stl')
             py2cad(filename[:-4] + 'OutletVoluteShell.stl', nozzle.xOutletVoluteShell, nozzle.yOutletVoluteShell, nozzle.zOutletVoluteShell)
         if nozzle.outletVolute.circlePrintability == 'thick' or nozzle.outletVolute.circlePrintability == 'thin':
-            print(f'Exporting Outlet Volute Print Supports to .stl')
+            print('Exporting Outlet Volute Print Supports to .stl')
             py2cad(filename[:-4] + 'OutletVolutePrintSupportsWall.stl', nozzle.xOutletVoluteSupportWall, nozzle.yOutletVoluteSupportWall, nozzle.zOutletVoluteSupportWall)
             py2cad(filename[:-4] + 'OutletVolutePrintSupportsUpper.stl', nozzle.xOutletVoluteSupportUpper, nozzle.yOutletVoluteSupportUpper, nozzle.zOutletVoluteSupportUpper)
             if nozzle.outletVolute.circlePrintability == 'thick':

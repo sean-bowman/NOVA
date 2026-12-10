@@ -733,11 +733,7 @@ class Volute:
         def drawCircleSupportThin(R):
 
             # scope inputs
-            thetaCirc   = np.linspace(0, 2*np.pi, self.crossSectionResolution)
-            yCircleWall = R*np.cos(thetaCirc)
-            zCircleWall = R*np.sin(thetaCirc)
             t           = 0.00075        # printability thickness, [m]
-            r           = 0.001          # printability fillet radius, [m]
             a           = np.deg2rad(30) # printability angle, [deg]->[rad]
 
             ## upper fillet
@@ -1252,11 +1248,7 @@ class Volute:
         def drawCircleSupportThin(R):
 
             # scope inputs
-            thetaCirc   = np.linspace(0, 2*np.pi, self.crossSectionResolution)
-            yCircleWall = R*np.cos(thetaCirc)
-            zCircleWall = R*np.sin(thetaCirc)
             t           = 0.00075        # printability thickness, [m]
-            r           = 0.001          # printability fillet radius, [m]
             a           = np.deg2rad(30) # printability angle, [deg]->[rad]
 
             ## upper fillet

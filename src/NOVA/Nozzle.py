@@ -361,7 +361,7 @@ class Nozzle:
         self.throatInletCurvatureNonDimensional       = 1.5      # [-] Non-dimensional
         self.throatOutletCurvatureNonDimensional      = 0.382    # [-] Non-dimensional
         self.transonicModel                           = 'sauer'  # [str] starting-line solution
-        self.nearWallStateModel                       = 'oneDimensional'  # [str] converging near-wall state
+        self.nearWallStateModel                       = 'transonic'  # [str] converging near-wall state
         self.initialWallAngleFraction                 = 0.25     # [-] of the design Prandtl-Meyer angle
         self.divergingSectionDesignVariables          = None     # [tuple] pins the searched wall
         self.nozzleScalingFactor: float | None        = None     # [-] Non-dimensional
@@ -1691,7 +1691,7 @@ class Nozzle:
         the thickness arriving at the throat is set by the chamber upstream of it, but friction on
         the subsonic wall does not reduce exit plane momentum and is not a thrust debit. On the
         reference nozzle the chamber and converging section, up to the throat plane, carry a
-        further 236 N, which is reported as `chamberDragForce` and left out of the coefficient.
+        further 252 N, which is reported as `chamberDragForce` and left out of the coefficient.
 
         The wall temperature is the jacket's own solved distribution over the cooled section and
         the extension's solved shell temperature beyond it, each placed by axial position, so a

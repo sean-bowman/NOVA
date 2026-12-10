@@ -445,7 +445,7 @@ def solveRegenStations(state):
     throatIndex = throatStationIndex(xNozzle, rNozzle)
     areaRatios = stationAreaRatios(rNozzle, state.nozzleScalingFactor)
 
-    print(f'Truncating Nozzle Regen Section.')
+    print('Truncating Nozzle Regen Section.')
 
     # Find truncation location
     match regenTruncationType:

@@ -670,12 +670,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             parameterName = 'transonicModel', value = nozzle.transonicModel,
             validRange = ' or '.join(repr(name) for name in transonicModels))
 
-    # Where the converging near-wall state comes from. One-dimensional is what NOVA has always
-    # used and stays the default; 'transonic' carries the starting line's own solution over the
-    # entrant arc, so the wall goes sonic ahead of the throat as a real one does.
+    # Where the converging near-wall state comes from. The default, 'transonic', carries the
+    # starting line's own solution over the entrant arc, so the wall goes sonic ahead of the throat
+    # as a real one does; against OpenFOAM's converging wall pressure it is twice as close as the
+    # one-dimensional state, which puts the sonic point at the geometric throat.
     nearWallStateModel = inputsPath.get('nearWallStateModel')
     nozzle.nearWallStateModel = (nearWallStateModel if isinstance(nearWallStateModel, str) and nearWallStateModel
-                                 else 'oneDimensional')
+                                 else 'transonic')
     if nozzle.nearWallStateModel not in nearWallStateModels:
         raise InvalidInputError(
             message = 'No near-wall state model by that name. The one-dimensional state puts the '
