@@ -62,7 +62,7 @@ class RegenGeometryError(Exception):
         fullMessage += f'{message}\n'
 
         if self.context:
-            fullMessage += f'\nError Context:\n'
+            fullMessage += '\nError Context:\n'
             fullMessage += f'{"-" * 80}\n'
             for key, value in self.context.items():
                 fullMessage += f'  {key}: {value}\n'

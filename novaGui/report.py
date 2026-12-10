@@ -609,7 +609,7 @@ def sweepReport(table: dict, records: dict, sampleTable: dict | None, sampleNozz
         body.append(f'<tr class="is-{point["state"]}">{tds}</tr>')
         if point['error']:
             body.append(f'<tr class="error-row"><td></td><td colspan="{len(heads) - 1}">{_e(point["error"])}</td></tr>')
-    pointsTable = (f'<div class="data-table-wrap"><table class="data-table points-table"><thead><tr>'
+    pointsTable = ('<div class="data-table-wrap"><table class="data-table points-table"><thead><tr>'
                    + ''.join(f'<th>{_e(head)}</th>' for head in heads)
                    + f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
 

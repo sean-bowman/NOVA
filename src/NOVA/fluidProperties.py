@@ -47,7 +47,7 @@ ArrayLike = np.ndarray | list | float | int
 try:
     from ctREFPROP.ctREFPROP import REFPROPFunctionLibrary
 except:
-    print(f'Uh oh, ctREFPROP isn\'t found. You won\'t be able to call REFPROP. You can to pip install that with \'pip install -U ctREFPROP\'.')
+    print('Uh oh, ctREFPROP isn\'t found. You won\'t be able to call REFPROP. You can to pip install that with \'pip install -U ctREFPROP\'.')
 
 # The process's REFPROP library and its mass base SI unit enum, built on the first call (refpropLibrary)
 _refprop = {}
@@ -147,7 +147,7 @@ def refpropLibrary() -> tuple:
         rootProgramFilesx86 = 'C:\\Program Files (x86)\\REFPROP'
         root = next((folder for folder in (rootUsers, rootProgramFilesx86) if os.path.exists(folder)), None)
         if root is None:
-            raise Exception(f'Uh oh, REFPROP isn\'t found at Users\\%YOURUSERNAME%\\REFPROP or C:\\Program Files (x86)\\REFPROP')
+            raise Exception('Uh oh, REFPROP isn\'t found at Users\\%YOURUSERNAME%\\REFPROP or C:\\Program Files (x86)\\REFPROP')
         library = REFPROPFunctionLibrary(root)
         library.SETPATHdll(root)
         _refprop['library'] = library
@@ -286,7 +286,7 @@ def refWrap(species: str, inputTypes: str, outputTypes: str, inputTypeFirst: flo
         return x.hUnits
     # If multiple unit outputs are asked for, warn user that only unit of first output can be returned
     elif (numOutputs > 1) and (outputTypesSplit[0] != 'PHASE') and (units is True):
-        print(f'Only first output can return units, sorry. If you want multiple units you have to make multiple calls.')
+        print('Only first output can return units, sorry. If you want multiple units you have to make multiple calls.')
         return x.hUnits
     # Otherwise, make a list to hold all of the outputs and unpack each one into the subsequent output
     # This is specifically a list so that python doesn't return a generator object but instead the values

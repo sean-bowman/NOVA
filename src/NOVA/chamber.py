@@ -18,13 +18,14 @@ back around the closure behind it, lives in `experimental/sunkenNozzle.py`. It b
 outside the package because nothing has validated it as a design rather than because it cannot
 be drawn.
 
-The near-wall state along the converging wall is quasi one-dimensional by default: an area ratio
-at each station gives a subsonic Mach number, and the isentropic relations give the rest. With
-`nearWallStateModel` set to 'transonic', the entrant arc instead carries the transonic solution
-the characteristics net starts from, tapered back to one-dimensional where the arc meets the cone
-(`contourKernel.transonicConvergingWallMach`). The wall streamline then goes sonic ahead of the
-geometric throat, as it does in a real throat, and the state joins the starting line's without
-the jump a one-dimensional sonic throat leaves against it.
+The near-wall state along the converging wall starts quasi one-dimensional: an area ratio at each
+station gives a subsonic Mach number, and the isentropic relations give the rest. With
+`nearWallStateModel` at its default, 'transonic', the entrant arc then carries the transonic
+solution the characteristics net starts from, tapered back to one-dimensional where the arc meets
+the cone (`contourKernel.transonicConvergingWallMach`). The wall streamline goes sonic ahead of
+the geometric throat, as it does in a real throat, and the state joins the starting line's without
+the jump a one-dimensional sonic throat leaves against it. 'oneDimensional' keeps the area ratio
+state over the whole converging wall.
 
 ----------------------------------------------------------------------
                             Validation status
@@ -435,7 +436,7 @@ def solveConvergingSection(state, convergingSectionAngle: float = 'default', cha
     # Check to see if the nozzle object has values associated with the wall points for the diverging section
     # and if not warn the user
     if state.xNozzleWall is None:
-        raise Exception(f'There is no diverging section, generate one with Nozzle.truncatedIdealContour()')
+        raise Exception('There is no diverging section, generate one with Nozzle.truncatedIdealContour()')
     else:
         # Assign relevant properties if the user did not specify them
         if convergingSectionAngle == 'default' and state.convergingSectionAngle is None:
@@ -464,7 +465,7 @@ def solveConvergingSection(state, convergingSectionAngle: float = 'default', cha
         elif state.makeOutletVolute == 'on':
             outletVolute = True
 
-    print(f'Generating Traditional Converging Section.')
+    print('Generating Traditional Converging Section.')
 
     # -- Interface with chamber -- #
 

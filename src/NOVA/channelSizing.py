@@ -614,20 +614,20 @@ def checkCoolantCeilings(state, results: dict) -> None:
          'For a hydrocarbon this is the coking limit. Smaller channels, which the thermal sizing '
          'chooses itself, or more coolant lower it.'))
 
-    for key, field, what, allowance, remedy in ceilings:
-        if not specified(state, field):
+    for key, limitName, what, allowance, remedy in ceilings:
+        if not specified(state, limitName):
             continue
-        limit = float(getattr(state, field))
+        limit = float(getattr(state, limitName))
         values = np.asarray(results[key], dtype = float)
         past = np.flatnonzero(values > limit * (1.0 + 1.0e-6) + allowance)
         if past.size:
             station = int(past[0])
             raise ThermalConstraintError(
                 message = (f'The {what} temperature reaches {values[station]:.1f} K at station '
-                           f'{station}, past the {limit:.1f} K ceiling (`{field}`), and '
+                           f'{station}, past the {limit:.1f} K ceiling (`{limitName}`), and '
                            f'{values.max():.1f} K at its hottest. {remedy}'),
-                context = createErrorContext(stationIndex = station, ceiling = field),
-                thermalProperty = field, value = float(values[station]), limit = limit)
+                context = createErrorContext(stationIndex = station, ceiling = limitName),
+                thermalProperty = limitName, value = float(values[station]), limit = limit)
 
 def checkCoolantExitState(state) -> None:
 

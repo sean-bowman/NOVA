@@ -24,7 +24,7 @@
   "expansionRatio": 40.0,
   "numCharacteristics": 50,
   "transonicModel": "sauer",
-  "nearWallStateModel": "oneDimensional",
+  "nearWallStateModel": "transonic",
   "throatInletCurvature": 1.5,
   "throatOutletCurvature": 0.382,
   "divergingSectionDesignVariables": null,

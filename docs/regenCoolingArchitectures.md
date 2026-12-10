@@ -183,7 +183,7 @@ Each is a complete configuration in `src/NOVA/assets/examples/`, loadable from t
 | `methaloxBooster.json` | 500 kN LOX/LCH4 first stage, 10 MPa, $\varepsilon$ 25 | A, 120 channels splitting to 240 at $\varepsilon$ 2 | D: two passes of 100 circular channels to $\varepsilon$ 12, returned; turbine exhaust film over a C103 shell | Extension circuit 115 to 487 K for 0.89 MPa; shell 1340 K, 333 K inside its limit; engine 321.8 s at its design back pressure |
 | `keroloxF1.json` | 6.77 MN LOX/RP-1, 7 MPa, $\varepsilon$ 16 | C, 90 down and 90 up Inconel 718 channels to $\varepsilon$ 10, 30 percent bypass, 560 K coking ceiling, soot layer | Turbine exhaust film over a C103 shell | 1.48 MPa over both passes, metal 734 K with the coking ceiling binding; shell 1240 K |
 | `hydroloxVulcain.json` | 1.2 MN LOX/LH2, 11.5 MPa, $\varepsilon$ 58 | A, 180 channels to $\varepsilon$ 4 | D: one pass coflow to $\varepsilon$ 12 in 300 helical channels, dumped as a film; turbine exhaust film below it; C103 shell | Shell 865 K, 808 K inside its limit; engine 429.3 s |
-| `ssmeNozzle.json` | 1.86 MN LOX/LH2, 20.6 MPa, $\varepsilon$ 69 | A, 390 rectangular NARloy-Z channels to $\varepsilon$ 5 | D: one pass counterflow from $\varepsilon$ 68, 400 circular channels, returned | Chamber circuit 4.7 MPa; nozzle circuit 50 to 268 K for 0.62 MPa |
+| `ssmeNozzle.json` | 1.86 MN LOX/LH2, 20.6 MPa, $\varepsilon$ 69 | A, 390 rectangular NARloy-Z channels to $\varepsilon$ 5 | D: one pass counterflow from $\varepsilon$ 68, 400 circular channels, returned | Chamber circuit 4.5 MPa; nozzle circuit 50 to 268 K for 0.62 MPa |
 
 ---
 

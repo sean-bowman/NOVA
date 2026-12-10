@@ -1416,9 +1416,6 @@ def truncatedIdealContour(state: ContourSolution, targetExitMach: float, lengthF
     velocityNozzleWall = np.append(throatWallVelocity, velocityNozzleWall)
     machNumberNozzleWall = np.append(throatWallMach, machNumberNozzleWall)
 
-    xNozzleWallScaled = state.nozzleScalingFactor * xNozzleWall
-    rNozzleWallScaled = state.nozzleScalingFactor * rNozzleWall
-
     #-----------------------------------------------------------------------------------------------------------------------------------------#
     # -- Calculate Thrust Coefficient -- #
     #-----------------------------------------------------------------------------------------------------------------------------------------#

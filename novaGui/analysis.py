@@ -384,11 +384,11 @@ def resultRows(nozzle) -> tuple:
                 state = passSolution.state
                 row(passes, f'{passSolution.name.capitalize()} pass',
                     f'{passSolution.channelCount} channels, {1e3*passSolution.channelMassFlow:.1f} g/s each')
-                row(passes, f'  coolant', f'{float(state.coolantInitialTemperature):.1f} to '
+                row(passes, '  coolant', f'{float(state.coolantInitialTemperature):.1f} to '
                                           f'{float(state.coolantExitTemperature):.1f} K')
-                row(passes, f'  pressure drop', float(state.coolantInitialPressure) - float(state.coolantExitPressure),
+                row(passes, '  pressure drop', float(state.coolantInitialPressure) - float(state.coolantExitPressure),
                     '{:.0f}', 'Pa')
-                row(passes, f'  peak hot wall', float(max(passSolution.results.get(
+                row(passes, '  peak hot wall', float(max(passSolution.results.get(
                     'metalWallTemperature', passSolution.results['wallTemperature']))), '{:.1f}', 'K')
             row(passes, 'Turnaround loss', circuit.turnaround.pressureDrop, '{:.0f}', 'Pa')
             row(passes, 'Turnaround section radius', _mm(circuit.turnaround.sectionRadius), '{:.1f}', 'mm')

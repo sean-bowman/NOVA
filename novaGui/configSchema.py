@@ -464,12 +464,12 @@ groups = [
                      'small-radius lines are the ones to reach for at a sharp throat, where the '
                      'Sauer expansion is weakest.'),
         Field('nearWallStateModel', 'Near-wall state', 'choice', advanced = True,
-              choices = [('One-dimensional', 'oneDimensional'), ('Transonic', 'transonic')],
-              default = 'oneDimensional',
-              help = 'Where the converging wall state comes from. One-dimensional puts the sonic '
-                     'point at the geometric throat. Transonic carries the starting line\'s own '
-                     'solution over the entrant arc, so the wall goes sonic ahead of the throat '
-                     'and the state joins the characteristics net without a jump.'),
+              choices = [('Transonic', 'transonic'), ('One-dimensional', 'oneDimensional')],
+              default = 'transonic',
+              help = 'Where the converging wall state comes from. Transonic carries the starting '
+                     'line\'s own solution over the entrant arc, so the wall goes sonic ahead of the '
+                     'throat and the state joins the characteristics net without a jump. '
+                     'One-dimensional puts the sonic point at the geometric throat.'),
         Field('gammaModel', 'Ratio of specific heats', 'choice', advanced = True,
               choices = [('Chamber value', 'chamber'),
                          ('Effective, fitted to the design point', 'effective')],
