@@ -92,10 +92,10 @@
             "name": "Gas-side heat transfer, Bartz",
             "status": "compared",
             "reference": "Correlation constants measured in NASA TN D-2832; Test 024 of the MSFC 40k calorimeter",
-            "result": "Implemented as NASA SP-125's worked example gives it. Against the measured constants it runs 20 to 40 percent high at the throat and about right over the barrel; on Test 024 it runs the throat 38 percent high against the barrel.",
+            "result": "Implemented as NASA SP-125's worked example gives it. Against the measured constants it runs 20 to 40 percent high at the throat and about right over the barrel; on Test 024 it runs the throat 36 percent high against the barrel.",
             "sources": [
                 {"path": "src/NOVA/gasSideHeatTransfer.py", "quote": "On that evidence a uniform constant is 20 to 40 percent high at the throat and about right over the barrel."},
-                {"path": "docs/NozzleCooling.md", "quote": "where Bartz runs it 38 percent high"}
+                {"path": "docs/NozzleCooling.md", "quote": "where Bartz runs it 36 percent high"}
             ]
         },
         "gasSideMeasured": {
@@ -112,9 +112,9 @@
             "name": "Gas-side heat transfer, Ievlev's integral method",
             "status": "compared",
             "reference": "Test 024 of the MSFC 40k calorimeter",
-            "result": "On the test's own wall temperature it runs the throat 20 percent high against the barrel, where Bartz runs it 38 percent high.",
+            "result": "On the test's own wall temperature it runs the throat 20 percent high against the barrel, where Bartz runs it 36 percent high.",
             "sources": [
-                {"path": "docs/NozzleCooling.md", "quote": "it runs the throat 20 percent high against the barrel, where Bartz runs it 38 percent high"}
+                {"path": "docs/NozzleCooling.md", "quote": "it runs the throat 20 percent high against the barrel, where Bartz runs it 36 percent high"}
             ]
         },
         "coolantSide": {

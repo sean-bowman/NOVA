@@ -88,12 +88,14 @@ Author: Sean Bowman
 import json
 import math
 import os
+import types
 
 import numpy as np
 
 from NOVA.boundaryLayer import solveBoundaryLayer
 from NOVA.gasDynamics import isentropicValues, machFromAreaRatio
 from NOVA.gasSideHeatTransfer import bartzHeatTransferCoefficient, measuredAxialFactor
+from NOVA.regenStations import stationGasProperties
 
 #----------------------------------------------------------------------#
 # -- Constants -- #
@@ -728,13 +730,59 @@ def marchedHeatFlux(location, radius, gas: dict, wallTemperature, drivingPotenti
 
     return coefficient / specificHeat * (recoveryEnthalpy - enthalpyAtWall), layer
 
+def stationGas(radius, gas: dict) -> tuple:
+
+    '''
+
+    The ratio of specific heats, gas constant and molecular weight at each wall station as the
+    jacket solve reads them: CEA at the station's own area ratio, through
+    `regenStations.stationGasProperties`, a contraction ratio upstream of the wall's minimum and an
+    expansion ratio from it on.
+
+    Parameters:
+    -----------
+    radius : array_like
+        The wall [m].
+    gas : dict
+        From `gasState`, for its operating point.
+
+    Returns:
+    --------
+    tuple of numpy.ndarray : gamma [-], gas constant [J/kg-K], molecular weight [kg/kmol]
+
+    '''
+
+    radius = np.asarray(radius, dtype = float)
+    throat = int(np.argmin(radius))
+    areaRatio = (radius / radius[throat])**2
+    point = operatingPoint(gas['pointName'])
+    state = types.SimpleNamespace(Fuel = point['fuel'], Oxidizer = point['oxidizer'],
+                                  fuelInitialTemperature = None,
+                                  oxidizerInitialTemperature = point['oxidizerTemperature'],
+                                  chamberPressure = point['chamberPressure'], OFRatio = point['mixtureRatio'])
+
+    converging = stationGasProperties(state, areaRatio[:throat], 'converging')
+    diverging = stationGasProperties(state, areaRatio[throat:], 'diverging')
+
+    # stationGasProperties returns conductivity, viscosity, Prandtl number, gamma, gas constant,
+    # specific heat and molecular weight, in that order
+    return tuple(np.concatenate([converging[slot], diverging[slot]]) for slot in (3, 4, 6))
+
 def bartzHeatFlux(location, radius, gas: dict, wallTemperature, axialModel: str = 'uniform',
-                  throatCurvature: float = throatInletCurvature) -> np.ndarray:
+                  throatCurvature: float = throatInletCurvature,
+                  gasProperties: str = 'station') -> np.ndarray:
 
     '''
 
     Wall heat flux from the Bartz correlation as `regenThermal` evaluates it, on a one-dimensional
     edge state, with Bartz's own recovery temperature.
+
+    Bartz forms its stagnation specific heat, Prandtl number and viscosity from the ratio of
+    specific heats, gas constant and molecular weight it is handed. `regenThermal` hands it each
+    station's own, from CEA at the station's area ratio, and so does 'station'. 'chamber' hands it
+    the chamber's at every station, which is how
+    docs/reports/calorimeter40k_2026-10-04.md ran it. The edge state is the chamber gas's either
+    way, as the jacket solve's near-wall state is.
 
     Parameters:
     -----------
@@ -749,6 +797,8 @@ def bartzHeatFlux(location, radius, gas: dict, wallTemperature, axialModel: str 
     throatCurvature : float
         Upstream throat radius of curvature over the throat radius [-], which Bartz carries as
         (D_t / R_c)^0.1.
+    gasProperties : str
+        'station' or 'chamber', as above.
 
     Returns:
     --------
@@ -766,13 +816,22 @@ def bartzHeatFlux(location, radius, gas: dict, wallTemperature, axialModel: str 
     curvature = throatCurvature * radius[throat]
     prandtl = 4.0 * gamma / (9.0 * gamma - 5.0)
 
+    if gasProperties == 'station':
+        stationGamma, stationGasConstant, stationMolecularWeight = stationGas(radius, gas)
+    elif gasProperties == 'chamber':
+        stationGamma = np.full(location.shape, gamma)
+        stationGasConstant = np.full(location.shape, gas['gasConstant'])
+        stationMolecularWeight = np.full(location.shape, gas['molecularWeight'])
+    else:
+        raise ValueError(f"gasProperties must be 'station' or 'chamber', got {gasProperties!r}")
+
     flux = np.zeros_like(location)
     for index in range(location.size):
         localArea = math.pi * radius[index]**2
         coefficient = bartzHeatTransferCoefficient(
-            temperature[index], mach[index], gamma, gas['gasConstant'], gas['molecularWeight'],
-            wall[index], gas['chamberPressure'], gas['characteristicVelocity'],
-            2.0 * radius[throat], curvature, throatArea, localArea)
+            temperature[index], mach[index], stationGamma[index], stationGasConstant[index],
+            stationMolecularWeight[index], wall[index], gas['chamberPressure'],
+            gas['characteristicVelocity'], 2.0 * radius[throat], curvature, throatArea, localArea)
         if axialModel == 'measured':
             coefficient *= measuredAxialFactor(localArea / throatArea, index < throat)
         recovery = gas['stagnationTemperature'] * (1.0 + prandtl**(1.0 / 3.0) * 0.5 * (gamma - 1.0) * mach[index]**2) \

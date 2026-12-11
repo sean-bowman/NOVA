@@ -6,7 +6,7 @@ This document covers NOVA's gas-side heat transfer read from an integral boundar
 
 ## Why
 
-Bartz is an algebraic correlation whose only axial variable is the area ratio. It carries no boundary-layer history and cannot distinguish the two sides of a throat, because mass flux per unit area is identical on both branches by continuity and that is all its area term knows. On Test 024 of the MSFC 40k calorimeter chamber it runs the throat 38 percent high against the barrel.
+Bartz is an algebraic correlation whose only axial variable is the area ratio. It carries no boundary-layer history and cannot distinguish the two sides of a throat, because mass flux per unit area is identical on both branches by continuity and that is all its area term knows. On Test 024 of the MSFC 40k calorimeter chamber it runs the throat 36 percent high against the barrel on the station gas properties the jacket solve gives it, and 38 percent high on the chamber's, as the comparison report ran it.
 
 At matched area ratio the measured heat flux downstream of that throat is a fraction of the upstream value. Every model below runs on the hot-wall temperature the test's reduction used, which falls from about 860 K at the throat to between 300 and 500 K on the diverging side, so each model's diverging flux sits higher against its converging flux than it would on a uniform wall:
 

@@ -28,15 +28,21 @@ returns the gas composition, transport properties and near-wall state there.
 `tests/testCeaInterface.py` against CEARun for the worked LOX/LH2 case. What is not validated is
 the assumption that a one-dimensional station property describes the gas at the wall.
 
-**That assumption is the largest disclosed approximation in the cooling model.** The near-wall
-Mach number the method of characteristics returns departs from the one-dimensional value at the
-same area ratio by up to 42 percent near the throat. Every gas-side transport property the
-thermal model reads comes from here, one-dimensionally, while the geometry it is applied to
-came from the characteristics solve. The two are inconsistent with each other, and the throat
-is where the heat flux is highest.
-
-Closing that gap means sampling the flowfield rather than a one-dimensional station, which is a
-change to what is modeled rather than to how it is computed.
+**What that assumption costs is measured, not validated.** The near-wall Mach number the method
+of characteristics returns departs from the one-dimensional value at the same area ratio by up to
+42 percent near the throat, so a station's properties belong to a gas state its wall does not
+see. Just past the throat the wall's Mach number is the one the one-dimensional flow reaches at an
+area ratio 47 to 68 percent larger; toward the exit, at one 25 to 32 percent smaller.
+`featureShowcase/buildStationPropertyStudy.py` reads each station at that matching area ratio
+instead, with the chamber's ratio of specific heats the field is solved in. On the shipped nozzle
+and the five examples the peak heat flux moves 0.2 to 2.0 percent, a station's flux up to 4.9
+percent and its gas-side wall up to 35 K. The sized wall peaks hold and the coolant leaves within
+3 K. The pressure drop moves within 1.6 percent except on the SSME example's chamber circuit, 9.0
+percent, and the methalox booster's extension shell runs 31 K hotter. Most of it reaches the heat
+flux through Bartz, which forms its stagnation specific heat, Prandtl number and viscosity from
+the station's ratio of specific heats, gas constant and molecular weight. No measurement chooses
+between the two: the 40k calorimeter's edge state is one-dimensional, so it cannot see the
+difference.
 
 **The split itself is arithmetic**: an interpolation onto a temperature or an area ratio, and
 the tests hold it to the station it names.
