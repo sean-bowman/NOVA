@@ -216,10 +216,29 @@ def testMarchedLayerScorecardUnderBartzsInteraction(gas, wall, wallTemperature):
 def testBartzScorecard(gas, wall, wallTemperature):
     '''
     Bartz with one constant along the wall, on the same wall, edge state and wall temperature, with
-    the entrant arc RPA's wall was fitted to.
+    the entrant arc RPA's wall was fitted to, and each station's gas properties from CEA at its
+    area ratio, as the jacket solve runs it.
     '''
     location, radius = wall
     heatFlux = case.bartzHeatFlux(location, radius, gas, wallTemperature)
+    card = case.scorecard(location, heatFlux, location, radius)
+    assert card['barrelError'] == pytest.approx(-0.1034, abs = 2e-3)
+    assert card['throatToBarrelError'] == pytest.approx(0.3592, abs = 2e-3)
+    assert card['peakError'] == pytest.approx(0.1400, abs = 2e-3)
+    assert card['throatError'] == pytest.approx(0.2186, abs = 2e-3)
+    assert card['convergingSlope']['model'] == pytest.approx(2.023, abs = 5e-3)
+    assert card['asymmetry']['model'] == pytest.approx([0.993, 1.087, 1.009], abs = 5e-3)
+    assert card['rmsError'] == pytest.approx(0.8416, abs = 5e-3)
+
+def testBartzScorecardOnChamberProperties(gas, wall, wallTemperature):
+    '''
+    The same with the chamber's gas properties at every station, as
+    docs/reports/calorimeter40k_2026-10-04.md ran it. The station properties take two points off the
+    throat-to-barrel ratio and 19 off the RMS, almost all of it in the diverging section, where
+    Bartz runs 170 to 230 percent above the measurement on either.
+    '''
+    location, radius = wall
+    heatFlux = case.bartzHeatFlux(location, radius, gas, wallTemperature, gasProperties = 'chamber')
     card = case.scorecard(location, heatFlux, location, radius)
     assert card['barrelError'] == pytest.approx(-0.1041, abs = 2e-3)
     assert card['throatToBarrelError'] == pytest.approx(0.3789, abs = 2e-3)

@@ -24,7 +24,9 @@ each as a table of scorecards. Each step is a function so one can be rerun alone
 Every model runs at Test 024's operating point on the hot-wall temperature the test's own data
 reduction used, `case.reductionWallTemperature`, unless a step says otherwise. Phases 0 to 2 run
 the marched layer under Bartz's thickness interaction exponent of 0.1, which is what the comparison
-started from; Phase 4 chooses the exponent.
+started from; Phase 4 chooses the exponent. Bartz runs on the chamber's gas properties at every
+station, as the report ran it; the jacket solve, and `tests/testCalorimeter40k.py`'s Bartz
+scorecard, give it each station's own.
 
 The NOVA builds take most of a minute each and are cached under `runs/calorimeter40k/`; delete
 that folder to rebuild them.
@@ -204,7 +206,7 @@ def phase0() -> dict:
         heatFlux, _ = baselineMarch(x, r, gas, uniform)
         cards[f'march{uniform:.0f}'] = show(f'march, defaults, RPA wall, 1-D edge, uniform {uniform:.0f} K', x, heatFlux, x, r)
     for model in ('uniform', 'measured'):
-        heatFlux = case.bartzHeatFlux(x, r, gas, wall, model)
+        heatFlux = case.bartzHeatFlux(x, r, gas, wall, model, gasProperties = 'chamber')
         cards[f'bartz_{model}'] = show(f'Bartz {model}, RPA wall, 1-D edge', x, heatFlux, x, r)
 
     rpaX, rpaQ = case.rpaHeatFlux()
@@ -632,7 +634,8 @@ def phase4() -> dict:
                   + f'   rms log error {error:.3f}')
     for model, label in (('uniform', 'Bartz uniform (reference)'), ('measured', 'Bartz measured (calibrated on this chamber)')):
         function = lambda x, r, gas, wall, point, model = model: case.bartzHeatFlux(x, r, gas, wall, model,
-                                                                                    throatCurvature = tn.throatCurvature)
+                                                                                    throatCurvature = tn.throatCurvature,
+                                                                                    gasProperties = 'chamber')
         shapes = holdoutShapes(function, wallX, wallR)
         errors[label] = [tn.shapeError(shape) for shape in shapes]
         print(f'     600 psia  {label:40s} ' + ' '.join(f'{v:.3f}' for v in shapes[1]) + f'   rms log error {errors[label][1]:.3f}')
@@ -696,7 +699,7 @@ def figures() -> None:
                                          gridspec_kw = {'height_ratios': [3.0, 1.0, ]})
     fig.subplots_adjust(left = 0.09, right = 0.91, top = 0.93, bottom = 0.07, hspace = 0.07)
     rpaWall = testWall(rpaX, gas)
-    bartz = case.bartzHeatFlux(rpaX, rpaR, gas, rpaWall)
+    bartz = case.bartzHeatFlux(rpaX, rpaR, gas, rpaWall, gasProperties = 'chamber')
     baseline, _ = case.marchedHeatFlux(rpaX, rpaR, gas, rpaWall, thicknessInteractionExponent = 0.1)
     band = []
     for prandtlModel in ('frozen', 'equilibrium'):
