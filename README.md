@@ -489,6 +489,8 @@ The contour, field and near-wall views are written twice: a Matplotlib PNG and a
 
 A run's own `export` writes **STL only**. A STEP writer exists in [experimental/stepExport.py](experimental/stepExport.py): it writes each component as the exact surface it is, a surface of revolution for the walls and a B-spline surface for the swept channels and volutes, rather than as triangles. It is not yet wired into `export`, and it does not perform booleans, so a run does not produce an assembled STEP body; see [docs/reports/stepExport_2026-09-20.md](docs/reports/stepExport_2026-09-20.md) for what it covers and what remains. A `rectangular` or `helical` channel needs `channelCornerRadius` above zero for it: the B-spline fit through a sharp corner rings.
 
+[docs/structuralGeometryRoadmap.md](docs/structuralGeometryRoadmap.md) plans the step from these separate bodies to one printable part: closed and fused solids, the lines, flanges, rings and ports around the flow path, the blends between them, and a structural margin for each.
+
 Generated `*Outputs/` directories are gitignored. The curated figures above are kept in [featureShowcase/](featureShowcase/), which is also where the documentation draws its figures from.
 
 ## Worked example: LOX/LH2 upper-stage nozzle
