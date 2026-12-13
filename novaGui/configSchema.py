@@ -1089,7 +1089,7 @@ groups = [
         Field('plotsEnabled', 'Plots', 'bool', default = True, hidden = True,
               help = 'Write every figure the run generates. Every GUI run writes them.'),
         Field('export', 'Export data files', 'bool', default = True, hidden = True,
-              help = 'Write contour text files, STL geometry and the pickled nozzle. Every GUI run '
+              help = 'Write contour text files, STL and STEP geometry and the pickled nozzle. Every GUI run '
                      'writes them, and Export chooses which are kept.'),
     ]),
 ]

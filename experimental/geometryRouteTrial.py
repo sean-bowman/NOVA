@@ -49,8 +49,8 @@ closes on its own seam, a ring as two halves round the axis. `--split-seams` spl
 direction instead, the variant in which the boolean misses the shipped engine's channel
 breakthroughs, and writes to `routeTrial/splitSeams/`.
 
-The B-rep route takes the channel and volute surfaces from `stepExport.fitLoftSurface`, the fit
-NOVA's STEP writer uses, so the trial exercises the surfaces S1 would feed a kernel. The mesh
+The B-rep route takes the channel and volute surfaces from `NOVA.stepWriter.fitSweptSurface`,
+the fit NOVA's STEP writer uses, so the trial exercises the surfaces S1 would feed a kernel. The mesh
 route tessellates the same fitted surfaces to a chord tolerance, so both routes describe the
 same geometry to within that tolerance.
 
@@ -100,7 +100,7 @@ root = os.path.dirname(here)
 sys.path.insert(0, here)
 sys.path.insert(0, os.path.join(root, 'src'))
 
-from stepExport import fitLoftSurface  # noqa: E402
+from NOVA.stepWriter import fitSweptSurface  # noqa: E402
 
 outputFolder = os.path.join(here, 'routeTrial')
 runFolder = os.path.join(root, 'featureShowcase', 'coolingRuns')
@@ -170,7 +170,7 @@ def toFrame(x, y, z) -> np.ndarray:
 
 def fitPlanarSpline(r: np.ndarray, z: np.ndarray) -> tuple:
 
-    '''Interpolating cubic through a meridional curve, the fit `stepExport` writes.'''
+    '''Interpolating cubic through a meridional curve, the fit `NOVA.stepWriter` writes.'''
 
     tck, _ = splprep([np.asarray(r, dtype = float), np.asarray(z, dtype = float)], s = 0, k = 3)
     return tck
@@ -296,63 +296,18 @@ def extractBodies(nozzle) -> list:
 # -- Surface fits -- #
 #----------------------------------------------------------------------#
 
-def fitRingSurface(grid: np.ndarray, degree: int = 3) -> dict:
-
-    '''
-
-    Tensor-product B-spline interpolating a grid closed in both directions.
-
-    `stepExport.fitLoftSurface` pins the seam tangent of the closed direction from a periodic fit
-    and fits the open direction clamped. A ring closes both ways, so this applies the same pin to
-    the second pass as well: clamped knot vectors throughout, tangent-continuous at both seams.
-    The output has the keys `fitLoftSurface` returns.
-
-    '''
-
-    grid = np.asarray(grid, dtype = float).copy()
-    grid[-1] = grid[0]
-    grid[:, -1] = grid[:, 0]
-
-    def chordParameters(points: np.ndarray, axis: int) -> np.ndarray:
-
-        ordered = np.moveaxis(points, axis, 0)
-        steps = np.linalg.norm(np.diff(ordered, axis = 0), axis = -1).reshape(ordered.shape[0] - 1, -1)
-        cumulative = np.vstack([np.zeros((1, steps.shape[1])), np.cumsum(steps, axis = 0)])
-        return (cumulative / cumulative[-1]).mean(axis = 1)
-
-    def pinnedFit(parameters: np.ndarray, values: np.ndarray):
-
-        periodic = make_interp_spline(parameters, values, k = degree, bc_type = 'periodic')
-        tangent = periodic(parameters[0], nu = 1)
-        return make_interp_spline(parameters, values, k = degree,
-                                  bc_type = ([(1, tangent)], [(1, tangent)]))
-
-    aroundParameters = chordParameters(grid, 0)
-    alongParameters = chordParameters(grid, 1)
-
-    intermediate = np.stack([pinnedFit(aroundParameters, grid[:, j]).c
-                             for j in range(grid.shape[1])], axis = 1)
-    aroundKnots = pinnedFit(aroundParameters, grid[:, 0]).t
-
-    rows = [pinnedFit(alongParameters, intermediate[i]) for i in range(intermediate.shape[0])]
-    net = np.stack([row.c for row in rows], axis = 0)
-    alongKnots = rows[0].t
-
-    aroundDistinct, aroundMultiplicities = np.unique(np.round(aroundKnots, 12), return_counts = True)
-    alongDistinct, alongMultiplicities = np.unique(np.round(alongKnots, 12), return_counts = True)
-
-    return {'degree': degree, 'net': net,
-            'aroundKnots': aroundDistinct, 'aroundMultiplicities': aroundMultiplicities,
-            'alongKnots': alongDistinct, 'alongMultiplicities': alongMultiplicities,
-            'aroundKnotVector': aroundKnots, 'alongKnotVector': alongKnots}
-
 def fitBody(body) -> dict:
 
-    '''The fitted surface of a swept body.'''
+    '''
 
-    if isinstance(body, Ring):
-        return fitRingSurface(body.grid)
-    return fitLoftSurface(body.grid)
+    The fitted surface of a swept body: cubic both ways, the seam tangent of each closed direction
+    pinned from a periodic fit, so a ring is tangent-continuous at both seams.
+
+    '''
+
+    fit = fitSweptSurface(body.grid, closedSweep = isinstance(body, Ring))
+    fit['degree'] = fit['aroundDegree']
+    return fit
 
 def evaluateSurface(fit: dict, aroundParameters: np.ndarray, alongParameters: np.ndarray) -> np.ndarray:
 
