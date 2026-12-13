@@ -50,6 +50,9 @@ featureShowcase/coolingRuns/
 # from the cached showcase nozzle. The single revolved wall beside it is kept, since it is
 # the file the SolidWorks check was run against.
 experimental/stepComponents/
+# The fused parts, meshes and timings experimental/geometryRouteTrial.py writes, hundreds of
+# megabytes that regenerate from the cached cooling showcase engines.
+experimental/routeTrial/
 src/*.egg-info/
 *.egg-info/
 build/
