@@ -19,6 +19,7 @@ and features taken out of the package that are worth keeping the source of.
 | `keepOut.py` | The keep-out envelope behind the chamber, which the sunken throat wraps around, removed from the package |
 | `eggVolute.py` | The egg volute cross section, removed from the package |
 | `stepExport.py` | STEP export of every nozzle component as exact surfaces, described below |
+| `geometryRouteTrial.py` | The nozzle's bodies fused into one part by OpenCASCADE and by manifold3d, the trial that chose the geometry route, described below |
 | `plumeDevelopmentState.md` | Where the plume solver stands, written to be picked up cold |
 | `coolingModelState.md` | Where the film, radiative and extension cooling work stands, and what is open |
 | `internalShockState.md` | How the shock inside an optimized contour is detected and captured, and what a correct rotational solve would take |
@@ -115,6 +116,19 @@ Every written component was read back with OpenCASCADE, which accepted all of th
 match a closed-form reference to 5e-10 for the revolved case and 1e-7 for the swept case.
 [docs/reports/stepExport_2026-09-20.md](../docs/reports/stepExport_2026-09-20.md) carries the
 measurements, the seam study behind the fit, and what booleans would take.
+
+## Geometry route trial
+
+`geometryRouteTrial.py` fuses a finished nozzle's bodies into one part twice, with OpenCASCADE through OCP and with manifold3d, from the same bodies and the same surface fits, and holds both to the same checks: each body's volume against a closed-form reference, the fused part's validity, the networks its passages form, the passage volume lying outside the metal, and the STL each route writes, read back for the volume it encloses and for its edges. It runs on the cooling showcase's cached `novaSinglePass` and `NOVANozzle` engines, each engine and route in a fresh process so that import time and peak memory are its own.
+
+```bash
+python experimental/geometryRouteTrial.py
+python experimental/geometryRouteTrial.py --split-seams
+```
+
+It needs `cadquery-ocp-novtk`, `manifold3d` and `psutil`, and `build123d` for its size and import comparison only. Its outputs go to `routeTrial/`, which is gitignored; a full run writes about 4 GB, most of it the shipped engine's 0.01 mm STL.
+
+The trial chose OpenCASCADE for S1 of the [structural geometry roadmap](../docs/structuralGeometryRoadmap.md). [docs/reports/geometryRouteTrial_2026-12-13.md](../docs/reports/geometryRouteTrial_2026-12-13.md) carries the measurements, the wrong parts OpenCASCADE produced and the comparison with manifold3d that caught them, and the gaps the trial found in NOVA's bodies.
 
 ## Station marching
 

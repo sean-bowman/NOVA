@@ -19,15 +19,15 @@ LEAP 71's computationally generated engines show the kind of end product: one pr
 
 ## Geometry route
 
-Joining bodies needs booleans, which NOVA does not have. [stepExport_2026-09-20.md](reports/stepExport_2026-09-20.md) recommends build123d over OpenCASCADE behind an optional `cad` extra, imported lazily, because the kernel takes 7.0 s to load and 89.9 MB to install. A mesh boolean library is the other credible route, and an implicit kernel a third.
+Joining bodies needs booleans, which NOVA does not have. Three routes are credible: a B-rep kernel, a mesh boolean library and an implicit kernel. The implicit route makes blending trivial, but it gives up the exact surfaces NOVA already writes and validates, and with them the STEP output. The other two were measured against each other on two engines ([geometryRouteTrial_2026-12-13.md](reports/geometryRouteTrial_2026-12-13.md)), and S1 builds on the B-rep route.
 
-| Route | Joins and blends | Output | Cost |
+| Route | Joins and blends | Output | Measured cost |
 |---|---|---|---|
-| B-rep: build123d over OpenCASCADE | Exact booleans and native fillets; fillets fail on some edge configurations | STEP, and STL or 3MF by tessellation | 7.0 s import, 89.9 MB installed |
-| Mesh: manifold3d | Robust, fast booleans on closed meshes; every blend must be drawn as its own surface | STL or 3MF only | One compiled dependency |
+| B-rep: OpenCASCADE through OCP | Exact booleans and native fillets | STEP, and STL or 3MF by tessellation | Boolean about 80 s on the sixty-channel jacket with both volutes, peaking near 4 GB; 171 MB installed, 46 MB in the desktop zip; 2.1 s to import |
+| Mesh: manifold3d | Robust, fast booleans on closed meshes; every blend must be drawn as its own surface | STL or 3MF only | Boolean about 7 s on the same jacket, peaking below 1 GB; 3 MB installed; 0.01 s to import |
 | Implicit: voxels on OpenVDB, as PicoGK | Smooth blends by construction; marks and lattices are easy | Mesh only; the voxels must resolve the thinnest wall, so memory grows quickly with part size | Discards NOVA's exact surfaces |
 
-The implicit route makes blending trivial, but it gives up the exact surfaces NOVA already writes and validates, and with them the STEP output. The choice between the first two is S1's to make, by measurement.
+Both measured routes fused both engines into one valid solid. OpenCASCADE is the only one that keeps the exact surfaces the STEP output needs, and the blends of S3 and the mark of S10 are features of that exact solid. It is driven through OCP alone: build123d adds 137 MB and seven seconds of import for conveniences NOVA does not use. Its answers depend on how the bodies' faces enter it, and its own validity check passed a part whose channels never broke into their volute; manifold3d was right in every case the trial ran, so it goes beside OpenCASCADE as the check on every fused part.
 
 ---
 
@@ -52,15 +52,17 @@ S1 comes first, because every other item joins something to something. The bodie
 
 ### S1. Closed bodies and one fused part
 
-Each body closes into a solid. The hot wall and shell become the region between their two profiles, revolved, which the STEP report names as the writer's next extension. The channels, the turnaround and the volute passages become tubes subtracted from it, and the volute shells and print supports become solids of their own. One boolean union then makes the part, with the passages as voids. The same solid writes STEP and STL or 3MF, so the two cannot disagree. The experimental STEP writer moves into `exports.py` as part of this item, which the report recommends doing first.
+Each body closes into a solid. The hot wall and shell become the region between their two profiles, revolved, which the STEP report names as the writer's next extension. The channels, the turnaround and the volute passages become tubes subtracted from it, and the volute shells and print supports become solids of their own. One boolean union then makes the part, with the passages as voids, and the part writes STEP for CAD and STL or 3MF for printing. The experimental STEP writer moves into `exports.py` as part of this item, which the report recommends doing first.
 
-The route is chosen by a trial on the shipped engine before anything is built on it: build123d over OpenCASCADE against manifold3d. The criteria are fixed before the trial runs:
-- a valid result on the sixty-channel jacket with both volutes (`BRepCheck_Analyzer`, or a manifold mesh with no self-intersections);
-- wall time and memory;
-- installed size, since the desktop bundle carries it;
-- whether the result keeps exact surfaces.
+The kernel is OpenCASCADE through OCP, under an optional `cad` extra imported inside the export function, with manifold3d beside it ([geometryRouteTrial_2026-12-13.md](reports/geometryRouteTrial_2026-12-13.md)). The trial that chose them fixes how S1 uses them:
+- the bodies enter OpenCASCADE with as few faces as sewing allows, since splitting a volute bore at the seam its channels cut through lost the shipped engine's sixty breakthroughs with no error raised;
+- manifold3d fuses the same bodies on every export, and the two parts must agree on passage networks, shell count and volume within the mesh's chord bias, since OpenCASCADE's own validity check passed that part;
+- the print mesh is manifold3d's until the part carries features only the exact solid has, since OpenCASCADE's mesher did not pass the STL checks on every engine; before S3's blends or S10's mark land, its own mesh has to;
+- the fused export runs in a process of its own, since the B-rep boolean peaks at four to six gigabytes.
 
-Two checks hold the fused part. Its volume and wetted area match the sum of its bodies less their overlaps, computed independently. A flood fill through the voids confirms every passage still connects its inlet to its outlet.
+The trial also found bodies NOVA does not build yet, which S1 adds: the interface body that carries the channels' climb from the jacket into each volute, the inlet ring manifold of a multi-pass circuit, the ports from both channel families into the turnaround ring, and the jacket's aft end closed around them. Without them the shipped engine's passages fall into 62 networks rather than one, and its channel mouths lie flush with the jacket's aft face, which leaves double faces in the B-rep part. The volute sections also move their start away from the line the channels break in along.
+
+Three checks hold the fused part. Its volume and wetted area match the sum of its bodies less their overlaps, computed independently. The passages, united on their own, form one network per coolant circuit in both kernels, which confirms every passage still connects its inlet to its outlet. Every exported STL encloses the solid's volume to within its deflection's bias and shares every edge between exactly two facets. A failed check fails the export.
 
 ### S2. Feed and drain lines
 
