@@ -7,3 +7,6 @@ httpx==0.28.1
 # here; pyproject.toml asks for setuptools 68 or later
 setuptools==68.2.2
 wheel==0.41.2
+# OpenCASCADE, which reads back every STEP file NOVA writes: tests/testStepWriter.py and the
+# export checks in tests/testDefectGuards.py skip their read-back without it
+cadquery-ocp-novtk==8.0.1.1.0

@@ -341,6 +341,16 @@ def runConfiguration(directory, **overrides):
         Nozzle._getOutputRoot = original
     return nozzle
 
+def stlVertices(path: str) -> np.ndarray:
+
+    '''Every facet corner of a binary STL, in facet order, as an (n, 3) array [file units].'''
+
+    record = np.dtype([('normal', '<f4', 3), ('corners', '<f4', (3, 3)), ('attribute', '<u2')])
+    with open(path, 'rb') as handle:
+        handle.seek(84)
+        facets = np.fromfile(handle, dtype = record)
+    return facets['corners'].reshape(-1, 3).astype(float)
+
 @pytest.fixture(scope = 'module')
 def outletOnly(tmp_path_factory):
 
@@ -358,6 +368,62 @@ class TestTheOutletOnlyBuild:
         assert nozzle.inletVolute is None
         assert any(name.endswith('OutletVolute.stl') for name in written)
         assert any(name.endswith('Performance.json') for name in written)
+
+    def testItWritesEveryBodyToStep(self, outletOnly):
+
+        nozzle, _ = outletOnly
+        written = set(os.listdir(nozzle.dataFolder))
+
+        for body in ('HotWall', 'Jacket', 'Channel', 'OutletVolute', 'OutletVoluteShell'):
+            assert f'guard{body}.step' in written
+
+    def testItsGeometryFilesShareOneFrameInMillimeters(self, outletOnly):
+
+        nozzle, _ = outletOnly
+        folder = nozzle.dataFolder
+        channel = stlVertices(os.path.join(folder, 'guardChannel.stl'))
+        volute = stlVertices(os.path.join(folder, 'guardOutletVolute.stl'))
+        contour = np.loadtxt(os.path.join(folder, 'guardHotWallRegenContour.txt'))
+
+        # NOVA's (x, y, z) [m] lands at (-x, -y, z) [mm] in every file
+        expected = np.array([-nozzle.xChannel[0, 0], -nozzle.yChannel[0, 0], nozzle.zChannel[0, 0]]) * 1e3
+        np.testing.assert_allclose(channel[0], expected, rtol = 1e-6)
+        np.testing.assert_allclose(contour[0], [-nozzle.xRegenNozzle[0] * 1e3, 0.0,
+                                                nozzle.rRegenNozzle[0] * 1e3])
+
+        # So the channel runs into its volute in the files as it does in the solve: its forward end
+        # lies inside the volute's axial span, and it lies outside the hot wall. The wall between
+        # two stations is taken as the lower of their radii, since a chord across the throat's
+        # curve sits above the wall.
+        assert volute[:, 0].min() <= channel[:, 0].max() <= volute[:, 0].max()
+        wall = np.loadtxt(os.path.join(folder, 'guardHotWallUntruncatedContour.txt'))
+        stations = np.clip(np.searchsorted(-wall[:, 0], -channel[:, 0]), 1, len(wall) - 1)
+        wallRadius = np.minimum(wall[stations - 1, 2], wall[stations, 2])
+        assert np.all(np.hypot(channel[:, 1], channel[:, 2]) > wallRadius)
+
+    def testItsStepBodiesReadBackWhole(self, outletOnly):
+
+        pytest.importorskip('OCP')
+        from NOVA import exports, stepWriter
+        from testStepWriter import Kernel, expectedMessages, revolvedMeasures
+
+        nozzle, _ = outletOnly
+        kernel = Kernel()
+        paths = sorted(os.path.join(nozzle.dataFolder, name) for name in os.listdir(nozzle.dataFolder)
+                       if name.endswith('.step'))
+        for path in paths:
+            shape, messages = kernel.read(path)
+            assert kernel.valid(shape) and messages <= expectedMessages, path
+
+        # The jacket is one solid whose volume is Pappus's on the profiles it was written from
+        outline = exports.jacketOutline(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed,
+                                        nozzle.xNozzleShell, nozzle.rNozzleShell)
+        volume, _ = revolvedMeasures([stepWriter.fitProfileSpline(a * 1e3, r * 1e3) for a, r in outline])
+        shape, messages = kernel.read(os.path.join(nozzle.dataFolder, 'guardJacket.step'))
+
+        assert not messages
+        assert kernel.count(shape, kernel.solid) == 1 and kernel.count(shape, kernel.face) == 4
+        assert kernel.volume(shape) == pytest.approx(volume, rel = 1e-8)
 
     def testAScrollPastTheBoreLimitIsRefused(self, outletOnly):
 

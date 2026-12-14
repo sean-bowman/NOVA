@@ -7,28 +7,31 @@ Writing a finished nozzle out in the forms other tools read.
 
 Four kinds of thing come out of a run and each has its own consumer:
 
-    contours      Text files of wall coordinates, in millimeters, which is what a CAD package
-                  imports as a sketch.
-    geometry      STL of the channels, the jacket, the shell and the volutes, for CAD and for
-                  print preparation.
+    contours      Text files of wall coordinates, which is what a CAD package imports as a
+                  sketch.
+    geometry      STL of the channels, the volutes and their print supports and the turnaround,
+                  for print preparation; and STEP of the same bodies, the hot wall and the solid
+                  jacket, as the exact surfaces a CAD package can work on (`stepWriter`).
     the profile   The channel size distribution as a JSON profile, which a later run reads back
                   to rebuild the same jacket without the sizing search.
     the run       The pickled nozzle, so a later session can reopen the result without re-solving.
 
-Everything is written into the run's own output directory, which the nozzle resolves through
-`_getOutputRoot`. Nothing is written beside the source.
+Every contour and geometry file is written in millimeters, in one frame (`exportFrame`), so the
+files of a run overlay one another when imported together. Everything is written into the run's own
+output directory, which the nozzle resolves through `_getOutputRoot`. Nothing is written beside the
+source.
 
 ----------------------------------------------------------------------
                             Validation status
 ----------------------------------------------------------------------
 
-**Nothing here is a model.** Export can lose a field, change its units or write a file the
-consumer cannot read; it cannot get physics wrong, because it computes nothing. The unit
-conversions are the one thing worth checking and the tests check them: contours are written in
-millimeters, the object is meter-based, and the factor between them appears once per array.
+**Export transcribes; the STEP fits are validated in `stepWriter`.** Export can lose a field,
+change its units or write a file the consumer cannot read. The frame and the units are what the
+tests check here: every geometry file of a run lands in the same frame and in millimeters, with the
+channel inside the jacket and the volutes at its ends. The STEP surfaces interpolate NOVA's points
+and are checked against OpenCASCADE and closed forms in `stepWriter`.
 
-All units are mass base SI on the object. Contour and geometry files are written in
-millimeters, which is the convention CAD packages expect.
+All units are mass base SI on the object.
 
 Author: Sean Bowman
 
@@ -51,7 +54,6 @@ def exportData(nozzle, filename: str = 'default'):
 
     '''
 
-
     # Check for default inputs or user defined filenames
     if filename == 'default' and nozzle.filename is None:
         filename = 'default'
@@ -63,38 +65,39 @@ def exportData(nozzle, filename: str = 'default'):
     elif nozzle.filename is not None:
         filename = os.path.join(nozzle.dataFolder, nozzle.filename + '.stl')
 
-    # Nozzle contours
+    # Nozzle contours, as profiles in the frame's XZ plane
     print('Writing Nozzle Contour(s) and Shell to .txt')
-    hotWallRegenArray       = np.array([-nozzle.xRegenNozzle,np.zeros((len(nozzle.xRegenNozzle))),nozzle.rRegenNozzle]).T
-    hotWallUntruncatedArray = np.array([-nozzle.xNozzleWall, np.zeros((len(nozzle.xNozzleWall))), nozzle.rNozzleWall ]).T
-    writeFile(filename[:-4] + 'HotWallRegenContour.txt',       hotWallRegenArray*1e3)
-    writeFile(filename[:-4] + 'HotWallUntruncatedContour.txt', hotWallUntruncatedArray*1e3)
+    writeFile(filename[:-4] + 'HotWallRegenContour.txt',
+              profileArray(nozzle.xRegenNozzle, nozzle.rRegenNozzle))
+    writeFile(filename[:-4] + 'HotWallUntruncatedContour.txt',
+              profileArray(nozzle.xNozzleWall, nozzle.rNozzleWall))
     # The shell and channel geometry only exist when cooling channels were
     # generated, so a hot-wall-only run still produces a usable export.
     cooledGeometry = nozzle.makeCoolingChannels != 'off' and len(nozzle.xNozzleShell) > 0
     if cooledGeometry:
-        shellRegenArray = np.array([-nozzle.xNozzleShell,np.zeros((len(nozzle.xNozzleShell))),nozzle.rNozzleShell]).T
-        writeFile(filename[:-4] + 'ShellRegenContour.txt', shellRegenArray*1e3)
+        writeFile(filename[:-4] + 'ShellRegenContour.txt',
+                  profileArray(nozzle.xNozzleShell, nozzle.rNozzleShell))
 
     # Channels
     if cooledGeometry:
         print('Writing Channel Centerline to .txt and Surfaces to .stl')
-        centerlineArray = np.array([nozzle.zChannelCenterline3D, nozzle.yChannelCenterline3D, nozzle.xChannelCenterline3D]).T
-        writeFile(filename[:-4] + 'ChannelCenterline3D.txt', centerlineArray*1e3)
-        py2cad(filename[:-4] + 'Channel.stl', nozzle.zChannel, nozzle.yChannel, -nozzle.xChannel)
-        # A split channel's two daughters, each patterned with the parent; their union through the
-        # transition is the fork
+        writeFile(filename[:-4] + 'ChannelCenterline3D.txt',
+                  np.stack(exportFrame(nozzle.xChannelCenterline3D, nozzle.yChannelCenterline3D,
+                                       nozzle.zChannelCenterline3D), axis = -1))
+        writeStl(filename[:-4] + 'Channel.stl', nozzle.xChannel, nozzle.yChannel, nozzle.zChannel)
         # A multi-pass jacket's down channel and the ring it turns in
         if getattr(nozzle, 'xChannelDown', None) is not None:
-            py2cad(filename[:-4] + 'ChannelDown.stl', nozzle.zChannelDown, nozzle.yChannelDown,
-                   -nozzle.xChannelDown)
-            py2cad(filename[:-4] + 'Turnaround.stl', nozzle.zTurnaround, nozzle.yTurnaround,
-                   -nozzle.xTurnaround)
+            writeStl(filename[:-4] + 'ChannelDown.stl', nozzle.xChannelDown, nozzle.yChannelDown,
+                     nozzle.zChannelDown)
+            writeStl(filename[:-4] + 'Turnaround.stl', nozzle.xTurnaround, nozzle.yTurnaround,
+                     nozzle.zTurnaround)
+        # A split channel's two daughters, each patterned with the parent; their union through the
+        # transition is the fork
         if getattr(nozzle, 'xChannelSplitA', None) is not None:
-            py2cad(filename[:-4] + 'ChannelSplitA.stl', nozzle.zChannelSplitA, nozzle.yChannelSplitA,
-                   -nozzle.xChannelSplitA)
-            py2cad(filename[:-4] + 'ChannelSplitB.stl', nozzle.zChannelSplitB, nozzle.yChannelSplitB,
-                   -nozzle.xChannelSplitB)
+            writeStl(filename[:-4] + 'ChannelSplitA.stl', nozzle.xChannelSplitA, nozzle.yChannelSplitA,
+                     nozzle.zChannelSplitA)
+            writeStl(filename[:-4] + 'ChannelSplitB.stl', nozzle.xChannelSplitB, nozzle.yChannelSplitB,
+                     nozzle.zChannelSplitB)
 
     # The channel size distribution the run built, which a later run rebuilds by naming this
     # file as its manualChannelProfile instead of searching for the sizes again.
@@ -111,34 +114,233 @@ def exportData(nozzle, filename: str = 'default'):
 
     # Volutes. A volute is grown onto the cooling channels, so one is built only with them; the
     # volute object, not the flag that asks for it, says whether there is one to write.
-    if getattr(nozzle, 'inletVolute', None) is not None:
-        print('Exporting Inlet Volute Surface Mesh to .stl')
-        py2cad(filename[:-4] + 'InletVolute.stl', nozzle.xInletVolute, nozzle.yInletVolute, nozzle.zInletVolute)
-        if nozzle.inletVolute.wallThickness is not None:
-            print('Exporting Inlet Volute Shell Surface Mesh to .stl')
-            py2cad(filename[:-4] + 'InletVoluteShell.stl', nozzle.xInletVoluteShell, nozzle.yInletVoluteShell, nozzle.zInletVoluteShell)
-        if nozzle.inletVolute.circlePrintability == 'thick' or nozzle.inletVolute.circlePrintability == 'thin':
-            print('Exporting Inlet Volute Print Supports to .stl')
-            py2cad(filename[:-4] + 'InletVolutePrintSupportsWall.stl', nozzle.xInletVoluteSupportWall, nozzle.yInletVoluteSupportWall, nozzle.zInletVoluteSupportWall)
-            py2cad(filename[:-4] + 'InletVolutePrintSupportsUpper.stl', nozzle.xInletVoluteSupportUpper, nozzle.yInletVoluteSupportUpper, nozzle.zInletVoluteSupportUpper)
-            if nozzle.inletVolute.circlePrintability == 'thick':
-                py2cad(filename[:-4] + 'InletVolutePrintSupportsLower.stl', nozzle.xInletVoluteSupportLower, nozzle.yInletVoluteSupportLower, nozzle.zInletVoluteSupportLower)
-    if getattr(nozzle, 'outletVolute', None) is not None:
-        print('Exporting Outlet Volute Surface Mesh to .stl')
-        py2cad(filename[:-4] + 'OutletVolute.stl', nozzle.xOutletVolute, nozzle.yOutletVolute, nozzle.zOutletVolute)
-        if nozzle.outletVolute.wallThickness is not None:
-            print('Exporting Outlet Volute Shell Surface Mesh to .stl')
-            py2cad(filename[:-4] + 'OutletVoluteShell.stl', nozzle.xOutletVoluteShell, nozzle.yOutletVoluteShell, nozzle.zOutletVoluteShell)
-        if nozzle.outletVolute.circlePrintability == 'thick' or nozzle.outletVolute.circlePrintability == 'thin':
-            print('Exporting Outlet Volute Print Supports to .stl')
-            py2cad(filename[:-4] + 'OutletVolutePrintSupportsWall.stl', nozzle.xOutletVoluteSupportWall, nozzle.yOutletVoluteSupportWall, nozzle.zOutletVoluteSupportWall)
-            py2cad(filename[:-4] + 'OutletVolutePrintSupportsUpper.stl', nozzle.xOutletVoluteSupportUpper, nozzle.yOutletVoluteSupportUpper, nozzle.zOutletVoluteSupportUpper)
-            if nozzle.outletVolute.circlePrintability == 'thick':
-                py2cad(filename[:-4] + 'OutletVolutePrintSupportsLower.stl', nozzle.xOutletVoluteSupportLower, nozzle.yOutletVoluteSupportLower, nozzle.zOutletVoluteSupportLower)
+    for side in ('Inlet', 'Outlet'):
+        volute = getattr(nozzle, f'{side.lower()}Volute', None)
+        if volute is None:
+            continue
+        print(f'Exporting {side} Volute Surface Mesh to .stl')
+        writeStl(filename[:-4] + f'{side}Volute.stl', *voluteArrays(nozzle, f'{side}Volute'))
+        if volute.wallThickness is not None:
+            print(f'Exporting {side} Volute Shell Surface Mesh to .stl')
+            writeStl(filename[:-4] + f'{side}VoluteShell.stl', *voluteArrays(nozzle, f'{side}VoluteShell'))
+        if volute.circlePrintability in ('thick', 'thin'):
+            print(f'Exporting {side} Volute Print Supports to .stl')
+            parts = ('Wall', 'Upper', 'Lower') if volute.circlePrintability == 'thick' else ('Wall', 'Upper')
+            for part in parts:
+                writeStl(filename[:-4] + f'{side}VolutePrintSupports{part}.stl',
+                         *voluteArrays(nozzle, f'{side}VoluteSupport{part}'))
 
     # Each geometry above is written as its own .stl. A single assembly file would be more
     # convenient to open, but py2cad writes one solid per call and a multi-solid STL needs a
     # writer that concatenates the facet lists under one header.
+
+    # The same bodies as exact surfaces, with the hot wall and the solid jacket besides
+    exportStep(nozzle, filename[:-4])
+
+#--------------------------------------------------------------------------------------------------------------------------#
+# -- The export frame -- #
+#--------------------------------------------------------------------------------------------------------------------------#
+
+def exportFrame(x, y, z, scale: float = 1e3) -> tuple:
+
+    '''
+
+    NOVA's (axial, y, z) [m] to the frame every contour and geometry file is written in.
+
+    The frame is NOVA's own turned a half turn about its z axis: (-x, -y, z). That puts the axial
+    direction on -X, as the contour files have it, with a revolved profile in the XZ plane. A turn
+    rather than a reflection keeps the part's handedness, so a wrapped channel keeps the sense of
+    its helix.
+
+    Parameters:
+    -----------
+    x, y, z : array_like
+        Points in NOVA's frame [m]
+    scale : float
+        Factor onto the file's unit, 1e3 for the millimeters every file is written in
+
+    '''
+
+    return (-np.asarray(x, dtype = float) * scale, -np.asarray(y, dtype = float) * scale,
+            np.asarray(z, dtype = float) * scale)
+
+def profileArray(axial, radial) -> np.ndarray:
+
+    '''A wall profile as (n, 3) points [mm] in the export frame's XZ plane.'''
+
+    axial = np.asarray(axial, dtype = float)
+    return np.stack(exportFrame(axial, np.zeros_like(axial), radial), axis = -1)
+
+def voluteArrays(nozzle, component: str) -> tuple:
+
+    '''A volute body's x, y and z arrays, named as the nozzle carries them.'''
+
+    return tuple(getattr(nozzle, f'{c}{component}') for c in 'xyz')
+
+def writeStl(filename: str, x, y, z) -> None:
+
+    '''One surface grid [m], written as STL in the export frame [mm].'''
+
+    py2cad(filename, *exportFrame(x, y, z))
+
+#--------------------------------------------------------------------------------------------------------------------------#
+# -- STEP -- #
+#--------------------------------------------------------------------------------------------------------------------------#
+
+def _sectionDegree(shape: str | None) -> int:
+
+    '''
+
+    Spline degree round a swept body's section, from the shape it is drawn as.
+
+    A circle is fitted cubic. Every other section NOVA draws is straight runs and arcs: the
+    rectangular and helical channels' rounded rectangle, the squircle volute's square corner and
+    quarter rounds, the print supports. Each join between a run and an arc is a point of the outline
+    (`channelGeometry.rectangularProfile`), and a cubic through those points rings near every join:
+    by 0.12 mm off a corner whose true sagitta is 15 um on the SSME channel, and by up to 2.3 mm at
+    the square corner of a squircle volute drawn with 24 points. A polyline through the same points
+    is exact on the runs and stays inside each arc by the arc's sagitta over one interval, the error
+    the STL already carries.
+
+    '''
+
+    return 3 if shape == 'circle' else 1
+
+def exportStep(nozzle, stem: str) -> list:
+
+    '''
+
+    Write every body of a finished nozzle to STEP, one file each, beside its STL.
+
+    The hot wall is a surface of revolution, and the jacket between the hot wall and the shell is
+    the solid their two profiles sweep. The channels, the turnaround, the volutes and their print
+    supports are B-spline surfaces interpolating the grids their STL is drawn from, in the same
+    frame. Nothing is joined: each body is its own file, and assembling them is a CAD
+    operation (`docs/structuralGeometryRoadmap.md`, S1).
+
+    A body the run did not build is skipped, as its STL is. A body whose points cannot be fitted is
+    named and skipped, so one bad grid does not cost the rest of the export.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A generated nozzle
+    stem : str
+        Path and name each body's name is appended to
+
+    Returns:
+    --------
+    list : paths written
+
+    '''
+
+    from . import stepWriter
+
+    written, skipped = [], []
+
+    def present(*arrays) -> bool:
+
+        '''Whether every array exists, is non-empty and is finite.'''
+
+        for value in arrays:
+            if value is None:
+                return False
+            value = np.asarray(value, dtype = float)
+            if value.size == 0 or not np.all(np.isfinite(value)):
+                return False
+        return True
+
+    def attempt(body: str, write) -> None:
+
+        path = f'{stem}{body}.step'
+        try:
+            write(path)
+        except (ValueError, np.linalg.LinAlgError) as error:
+            skipped.append(f'{body}: {error}')
+            return
+        written.append(path)
+
+    def swept(body: str, x, y, z, sectionOnAxis: int, sectionDegree: int) -> None:
+
+        '''
+
+        One swept body, with its section turned onto axis 0, where the writer wants the closed
+        direction. A thin print support is a sheet whose section is an open line swept round the
+        axis, so there the sweep closes and goes first instead.
+
+        '''
+
+        if not present(x, y, z):
+            return
+        grid = np.stack(exportFrame(x, y, z, scale = 1.0), axis = -1)
+        if sectionOnAxis == 1:
+            grid = np.transpose(grid, (1, 0, 2))
+        degrees = (sectionDegree, 3)
+        if not stepWriter.gridCloses(grid, axis = 0) and stepWriter.gridCloses(grid, axis = 1):
+            grid, degrees = np.transpose(grid, (1, 0, 2)), (3, sectionDegree)
+        attempt(body, lambda path: stepWriter.writeSweptSurface(
+            path, grid, name = f'{os.path.basename(stem)}{body}', sectionDegree = degrees[0],
+            sweepDegree = degrees[1]))
+
+    # -- Revolved: the hot wall, and the jacket between it and the shell -- #
+    if present(nozzle.xNozzleWall, nozzle.rNozzleWall):
+        attempt('HotWall', lambda path: stepWriter.writeRevolvedContour(
+            path, -np.asarray(nozzle.xNozzleWall), nozzle.rNozzleWall,
+            name = f'{os.path.basename(stem)}HotWall'))
+
+    wall = (getattr(nozzle, 'xRegenNozzleTrimmed', None), getattr(nozzle, 'rRegenNozzleTrimmed', None))
+    shell = (getattr(nozzle, 'xNozzleShell', None), getattr(nozzle, 'rNozzleShell', None))
+    if nozzle.makeCoolingChannels != 'off' and present(*wall, *shell):
+        attempt('Jacket', lambda path: stepWriter.writeRevolvedSolid(
+            path, jacketOutline(*wall, *shell), name = f'{os.path.basename(stem)}Jacket'))
+
+    # -- Channels and the ring a multi-pass jacket turns in, each grid running round its section
+    # on axis 0 -- #
+    channelDegree = _sectionDegree(getattr(nozzle, 'channelType', None))
+    for body in ('Channel', 'ChannelDown', 'ChannelSplitA', 'ChannelSplitB'):
+        swept(body, *(getattr(nozzle, f'{c}{body}', None) for c in 'xyz'), 0, channelDegree)
+    swept('Turnaround', *(getattr(nozzle, f'{c}Turnaround', None) for c in 'xyz'), 0,
+          _sectionDegree('circle'))
+
+    # -- Volutes, whose grids run round the section on axis 1 -- #
+    for side in ('Inlet', 'Outlet'):
+        if getattr(nozzle, f'{side.lower()}Volute', None) is None:
+            continue
+        voluteDegree = _sectionDegree(getattr(nozzle, f'{side.lower()}VoluteCrossSection', None))
+        swept(f'{side}Volute', *voluteArrays(nozzle, f'{side}Volute'), 1, voluteDegree)
+        swept(f'{side}VoluteShell', *voluteArrays(nozzle, f'{side}VoluteShell'), 1, voluteDegree)
+        # A print support is straight runs and arcs, which `_sectionDegree` fits at degree one
+        for part in ('Wall', 'Upper', 'Lower'):
+            swept(f'{side}VolutePrintSupports{part}',
+                  *voluteArrays(nozzle, f'{side}VoluteSupport{part}'), 1, 1)
+
+    if written:
+        print(f'Writing {len(written)} bodies to .step')
+    for message in skipped:
+        print(f'  STEP skipped {message}')
+
+    return written
+
+def jacketOutline(xWall, rWall, xShell, rShell) -> list:
+
+    '''
+
+    The closed meridional outline of the jacket, as pieces in the export frame [m].
+
+    The shell is the hot wall offset along its normal, station by station, so the hot wall and the
+    shell span the same stations and their end points pair up. The outline runs along the hot wall,
+    out along the last station's normal to the shell, back along the shell and in along the first
+    station's normal.
+
+    '''
+
+    wallAxial, wallRadial = -np.asarray(xWall, dtype = float), np.asarray(rWall, dtype = float)
+    shellAxial, shellRadial = -np.asarray(xShell, dtype = float), np.asarray(rShell, dtype = float)
+
+    return [(wallAxial, wallRadial),
+            (np.array([wallAxial[-1], shellAxial[-1]]), np.array([wallRadial[-1], shellRadial[-1]])),
+            (shellAxial[::-1], shellRadial[::-1]),
+            (np.array([shellAxial[0], wallAxial[0]]), np.array([shellRadial[0], wallRadial[0]]))]
 
 def writeChannelProfile(filename: str, nozzle) -> None:
 
