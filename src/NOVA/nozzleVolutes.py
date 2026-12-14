@@ -191,6 +191,7 @@ class RegenVoluteState:
     inletVoluteAlignment:                  Any = None
     inletVoluteCrossSection:               Any = None
     inletVolutePrintability:               Any = None
+    inletVoluteSupportThickness:           Any = None
     jacketFlowDirection:                   Any = None
     material:                              Any = None
     inletVoluteTilt:                       Any = None
@@ -208,6 +209,7 @@ class RegenVoluteState:
     outletVoluteAlignment:                 Any = None
     outletVoluteCrossSection:              Any = None
     outletVolutePrintability:              Any = None
+    outletVoluteSupportThickness:          Any = None
     outletVoluteTilt:                      Any = None
     voluteFOS:                             Any = None
     voluteRelativeRoll:                    Any = None
@@ -505,6 +507,8 @@ def solveRegenVolutes(state):
         # cross section properties
         inletVolute.crossSectionType               = state.inletVoluteCrossSection
         inletVolute.circlePrintability             = state.inletVolutePrintability
+        if state.inletVoluteSupportThickness is not None:
+            inletVolute.supportThickness           = state.inletVoluteSupportThickness
         inletVolute.anchorBy                       = state.inletVoluteAlignment
         inletVolute.printabilityAngle              = state.inletVoluteTilt # [deg]
         inletVolute.crossSectionResolution         = state.numCSPointsVolute
@@ -620,6 +624,8 @@ def solveRegenVolutes(state):
         # cross section properties
         outletVolute.crossSectionType           = state.outletVoluteCrossSection
         outletVolute.circlePrintability         = state.outletVolutePrintability
+        if state.outletVoluteSupportThickness is not None:
+            outletVolute.supportThickness       = state.outletVoluteSupportThickness
         outletVolute.anchorBy                   = state.outletVoluteAlignment
         outletVolute.printabilityAngle          = state.outletVoluteTilt
         outletVolute.crossSectionResolution     = state.numCSPointsVolute

@@ -41,8 +41,14 @@ nominal circle as the area the coolant sees.
 **The wall is a hoop stress and an offset.** The thickness follows `t = p D / 2 sigma` on the local
 hydraulic diameter, times the factor a torus carries at its inner crotch,
 `(2R - a)/(2(R - a))`, which tends to one as the bend radius grows. The relation inverts, a
-printable minimum floors it, and the shell stands off the inner section by that thickness
-everywhere except the closure point each section is stitched at.
+printable minimum floors it, and the shell stands off the swept passage by that thickness along
+the passage's normal, square to the surface where it leans out of its section planes. At a ring's
+tongue and throat, where the area law kinks, it stands that far off the faces either side.
+
+**A support is as wide as asked.** A print support's wall takes `supportThickness`, one value or
+one per section. A thin support's wall is a closed section like a thick one's, and the flow area
+it books is the area it draws inside the section. A support reaches its own width into the volute
+wall, so one as wide as the wall is refused.
 
 Author: Sean Bowman
 
@@ -54,8 +60,11 @@ import io
 import numpy as np
 import pytest
 
+from matplotlib.path import Path
+
 from NOVA.Volute import Volute, hoopStressCalculator, toroidalCrotchFactor
-from NOVA.voluteSections import SCROLLTYPES, VOLUTESECTIONS, anchorOffset, tongueGapAngle
+from NOVA.voluteSections import (SCROLLTYPES, VOLUTESECTIONS, anchorOffset, scrollAreaCreases,
+                                 tongueGapAngle)
 
 interfaceDiameter = 0.008
 expandedDiameter = 0.0254
@@ -88,6 +97,15 @@ def sectionPerimeter(volute, index):
 
 def sectionRadius(volute, index):
     return np.sqrt(volute.xVolute[index]**2 + volute.yVolute[index]**2)
+
+def unit(vector):
+    return vector/np.linalg.norm(vector, axis = -1, keepdims = True)
+
+def grid(volute, body):
+
+    '''A body's swept coordinates as one (sections, points, 3) array.'''
+
+    return np.stack([getattr(volute, f'{axis}{body}') for axis in 'xyz'], axis = -1)
 
 class TestCircleSection:
 
@@ -425,8 +443,48 @@ class TestWall:
             outer = np.column_stack([volute.xShell[index], volute.yShell[index],
                                      volute.zShell[index]])
             gap = np.linalg.norm(outer[:, None, :] - inner[None, :, :], axis = 2).min(axis = 1)
-            # The first and last point of a section are the closure the shell is stitched at.
-            assert np.allclose(gap[1:-1], thickness, rtol = 2e-3)
+            assert np.allclose(gap, thickness, rtol = 1e-9)
+
+    def testTheShellIsSquareToThePassage(self):
+
+        # Eight times the area over the turn leans the passage well out of its section planes
+        thickness = 5.0e-4
+        volute = buildVolute(wallThickness = thickness, numCrossSections = 24,
+                             expandedHydraulicDiameter = 2*np.sqrt(8)*interfaceDiameter)
+        passage, shell = grid(volute, 'Volute')[:, :-1], grid(volute, 'Shell')[:, :-1]
+        offset = (shell - passage)[1:-1]
+        around = (np.roll(passage, -1, axis = 1) - np.roll(passage, 1, axis = 1))[1:-1]
+        along = passage[2:] - passage[:-2]
+
+        assert np.allclose(np.linalg.norm(offset, axis = -1), thickness, rtol = 1e-12)
+        assert np.abs(np.einsum('spc,spc->sp', unit(offset), unit(around))).max() < 1e-12
+        assert np.abs(np.einsum('spc,spc->sp', unit(offset), unit(along))).max() < 1e-12
+
+        # The offset leaves the section's plane, which an offset drawn in that plane cannot
+        planeNormal = np.array([np.linalg.svd(section - section.mean(axis = 0))[2][-1]
+                                for section in passage[1:-1]])
+        tilt = np.degrees(np.arcsin(np.abs(np.einsum('spc,sc->sp', unit(offset), planeNormal))))
+        assert tilt.max() > 3.0
+
+    def testARingShellIsMiteredWhereTheAreaLawKinks(self):
+
+        thickness = 5.0e-4
+        sections = 24
+        volute = buildVolute(wallThickness = thickness, numCrossSections = sections,
+                             scrollType = 'ring')
+        # The ring's last section is its first, and every section's last point its first
+        passage, shell = grid(volute, 'Volute')[:-1, :-1], grid(volute, 'Shell')[:-1, :-1]
+        count = passage.shape[0]
+        around = np.roll(passage, -1, axis = 1) - np.roll(passage, 1, axis = 1)
+
+        for index in sorted({crease % count for crease in scrollAreaCreases(sections, 'ring')}):
+            centre = passage[index].mean(axis = 0)
+            for facet in (passage[index] - passage[index - 1],
+                          passage[(index + 1) % count] - passage[index]):
+                normal = unit(np.cross(around[index], facet))
+                normal *= np.sign(np.einsum('pc,pc->p', normal, passage[index] - centre))[:, None]
+                standoff = np.einsum('pc,pc->p', shell[index] - passage[index], normal)
+                assert standoff.min() >= thickness*(1.0 - 1e-12)
 
     def testTheShellEnclosesTheSection(self):
 
@@ -576,7 +634,7 @@ class TestRefusals:
     def testASupportSurvivesOuterWallAlignment(self, support):
 
         volute = buildVolute(circlePrintability = support, wallThickness = 5.0e-4,
-                            alignWallBy = 'outer')
+                            supportThickness = 3.0e-4, alignWallBy = 'outer')
 
         assert np.size(volute.xInternalSupportWall) > 0
         assert np.isfinite(volute.xInternalSupportWall).all()
@@ -596,3 +654,76 @@ class TestRefusals:
 
         with pytest.raises(ValueError, match = "scaledBy must be 'linear'"):
             buildVolute(scaledBy = 'momentum')
+
+def meridional(points):
+
+    '''Points of one section as (radial, axial) in its own meridional plane.'''
+
+    return np.column_stack([np.hypot(points[:, 0], points[:, 1]), points[:, 2]])
+
+class TestSupportThickness:
+
+    '''A print support's wall takes the width asked of it, section by section.'''
+
+    @pytest.mark.parametrize('support', ['thick', 'thin'])
+    @pytest.mark.parametrize('width', [3.0e-4, 1.2e-3])
+    def testTheWallIsAsWideAsAsked(self, support, width):
+
+        wall = grid(buildVolute(circlePrintability = support, supportThickness = width),
+                    'InternalSupportWall')
+
+        assert np.allclose(np.linalg.norm(wall[:, 0] - wall[:, 1], axis = -1), width, rtol = 1e-12)
+
+    @pytest.mark.parametrize('support', ['thick', 'thin'])
+    def testTheWidthCanChangeRoundTheScroll(self, support):
+
+        widths = np.linspace(3.0e-4, 9.0e-4, 8)
+        wall = grid(buildVolute(circlePrintability = support, supportThickness = widths),
+                    'InternalSupportWall')
+
+        assert np.allclose(np.linalg.norm(wall[:, 0] - wall[:, 1], axis = -1), widths, rtol = 1e-12)
+
+    def testAThinSupportsWallClosesIntoASolid(self):
+
+        wall = grid(buildVolute(circlePrintability = 'thin'), 'InternalSupportWall')
+
+        assert wall.shape[1] == 5
+        assert np.allclose(wall[:, 0], wall[:, -1], rtol = 0, atol = 1e-15)
+
+    def testAThinSupportBooksTheAreaItDraws(self):
+
+        volute = buildVolute(circlePrintability = 'thin', supportThickness = 8.0e-4)
+        passage, wall = grid(volute, 'Volute'), grid(volute, 'InternalSupportWall')
+        wedge = grid(volute, 'InternalSupportFilletUpper')
+        for index in (0, volute.numCrossSections - 1):
+            section = meridional(passage[index])
+            # Count a fine lattice over the section: inside the passage and inside either body
+            lower, upper = section.min(axis = 0), section.max(axis = 0)
+            step = (upper - lower).max()/1500
+            radial, axial = np.meshgrid(np.arange(lower[0], upper[0], step),
+                                        np.arange(lower[1], upper[1], step))
+            lattice = np.column_stack([radial.ravel(), axial.ravel()])
+            blocked = Path(section).contains_points(lattice) \
+                & (Path(meridional(wall[index])).contains_points(lattice)
+                   | Path(meridional(wedge[index])).contains_points(lattice))
+
+            assert blocked.sum()*step**2 == pytest.approx(volute.supportArea[index], rel = 1e-2)
+            assert volute.flowArea[index] == pytest.approx(
+                volute.drawnArea[index] - volute.supportArea[index], rel = 1e-15)
+
+    def testASupportAsWideAsTheWallIsRefused(self):
+
+        with pytest.raises(ValueError, match = 'thinner than the wall'):
+            buildVolute(circlePrintability = 'thick', wallThickness = 5.0e-4,
+                        supportThickness = 5.0e-4)
+
+    def testASupportTooWideForItsSectionIsRefused(self):
+
+        with pytest.raises(ValueError, match = 'does not fit a section'):
+            buildVolute(circlePrintability = 'thin', supportThickness = 3.0e-3)
+
+    @pytest.mark.parametrize('width', [0.0, -1.0e-4, np.full(5, 5.0e-4)])
+    def testANonsenseWidthIsRefused(self, width):
+
+        with pytest.raises(ValueError, match = 'support thickness'):
+            buildVolute(circlePrintability = 'thick', supportThickness = width)

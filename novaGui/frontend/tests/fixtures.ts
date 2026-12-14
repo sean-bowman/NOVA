@@ -101,6 +101,11 @@ export const designVariables = field({
     key: 'divergingSectionDesignVariables', label: 'Design vector', kind: 'text', fold: 'Advanced settings',
 });
 
+export const supportThickness = field({
+    key: 'inletVoluteSupportThickness', label: 'Inlet support thickness', kind: 'floatList', default: 0.75e-3,
+    unit: 'm', dimension: 'length',
+});
+
 export const throatInletCurvature = field({
     key: 'throatInletCurvature', label: 'Throat inlet curvature', kind: 'float', default: 1.5, fold: 'Advanced settings',
 });

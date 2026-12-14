@@ -414,6 +414,8 @@ class TestTheOutletOnlyBuild:
         for path in paths:
             shape, messages = kernel.read(path)
             assert kernel.valid(shape) and messages <= expectedMessages, path
+            # Every body but the hot wall closes into one solid
+            assert kernel.count(shape, kernel.solid) == (0 if path.endswith('HotWall.step') else 1), path
 
         # The jacket is one solid whose volume is Pappus's on the profiles it was written from
         outline = exports.jacketOutline(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed,
@@ -424,6 +426,25 @@ class TestTheOutletOnlyBuild:
         assert not messages
         assert kernel.count(shape, kernel.solid) == 1 and kernel.count(shape, kernel.face) == 4
         assert kernel.volume(shape) == pytest.approx(volume, rel = 1e-8)
+
+    def testItsVoluteShellHoldsItsPassageClear(self, outletOnly):
+
+        pytest.importorskip('OCP')
+        from testStepWriter import Kernel
+
+        nozzle, _ = outletOnly
+        kernel = Kernel()
+        shape, _ = kernel.read(os.path.join(nozzle.dataFolder, 'guardOutletVoluteShell.step'))
+        outer, inner = kernel.shells(shape)
+        thinnest = float(np.min(nozzle.outletVolute.wallThickness)) * 1e3     # [mm]
+
+        # The shell stands the sized thickness off the passage along its normal at every grid
+        # point. Between sections the cubic fit rounds the ring's tongue, where the area law kinks,
+        # and the fitted wall there comes 1.7 per cent under at this run's 24 sections. An offset
+        # in each section's plane also thins it by the cosine of the passage's lean, to 0.969 of
+        # the sized wall here, which the bound refuses (docs/structuralGeometryRoadmap.md, Where
+        # NOVA stands)
+        assert 0.975 * thinnest < kernel.gap(outer, inner) <= thinnest + 1e-6
 
     def testAScrollPastTheBoreLimitIsRefused(self, outletOnly):
 

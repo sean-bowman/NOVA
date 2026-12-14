@@ -475,6 +475,135 @@ def revolveContour(xContour: list | np.ndarray, rContour: list | np.ndarray, num
 
     return xContourRevolved, yContourRevolved, zContourRevolved
 
+def offsetSweptSurface(x: ArrayLike, y: ArrayLike, z: ArrayLike, distance: ArrayLike,
+                       sectionCorners: tuple = (), sweepCreases: tuple = ()) -> tuple:
+
+    '''
+
+    Offset a swept surface along its own normal.
+
+    The surface is a grid of sections, (numSections, numPoints), each closed on itself with its last
+    point repeating its first. Each point moves along the unit normal, the cross product of the
+    tangent round its section and the tangent along the sweep, so the offset stands `distance` off
+    the surface square to it, wherever the surface leans out of its section planes. A positive
+    distance moves away from the region each section encloses.
+
+    Both tangents are central differences. On a polygon inscribed in a circle the central difference
+    is the exact tangent, so a circular section offsets to a circle of the radius plus the distance.
+    The sweep closes on itself when its first and last sections coincide, and the differences then
+    run across that seam.
+
+    A crease has no normal: the faces either side of it lean different ways. At a point named a
+    corner of its section, or on a section named a crease of the sweep, each face beside the point
+    gives its own normal, from one-sided differences, and the point moves along their mean, far
+    enough to stand `distance` off every one of them. Where two faces meet, that is the miter of
+    their two offsets. Offsetting a crease along one averaged normal instead leaves the wall thinner
+    than `distance` by the cosine of half the angle between the faces.
+
+    Parameters:
+    -----------
+    x, y, z : array-like
+        Grid coordinates, (numSections, numPoints) [length].
+    distance : float or array-like
+        Offset of each section, one value or one per section [length].
+    sectionCorners : tuple of int
+        Points round every section where it has a corner. Point 0 is also the last point.
+    sweepCreases : tuple of int
+        Sections where the sweep creases. With a closed sweep the last section is also section 0.
+
+    Returns:
+    --------
+    tuple
+        The offset grid's (x, y, z), shaped as the input.
+
+    Raises:
+    -------
+    ValueError
+        When a section does not close, the distances do not match the sections, or a point has
+        no normal because its section has no area or the faces either side of it fold back.
+
+    '''
+
+    points = np.stack([np.asarray(value, dtype = float) for value in (x, y, z)], axis = -1)
+    if points.ndim != 3 or points.shape[0] < 2 or points.shape[1] < 4:
+        raise ValueError('offsetSweptSurface needs a grid of two or more sections, each of three or '
+                         'more points with its first repeated at the end.')
+    sections = points.shape[0]
+
+    # Closure is judged against the size of the surface, so a grid in meters and one in millimeters
+    # are held alike.
+    tolerance = 1e-9*float(np.max(np.ptp(points.reshape(-1, 3), axis = 0)))
+    if np.max(np.linalg.norm(points[:, 0] - points[:, -1], axis = -1)) > tolerance:
+        raise ValueError('offsetSweptSurface needs every section closed, its last point repeating '
+                         'its first.')
+
+    distance = np.asarray(distance, dtype = float)
+    if distance.ndim == 0:
+        distance = np.full(sections, float(distance))
+    elif distance.shape != (sections,):
+        raise ValueError(f'An offset carries one distance per section, {sections} of them, or a single '
+                         f'value. It carried {distance.size}.')
+
+    # The repeated last point, and the repeated last section of a closed sweep, are put back after
+    ring = points[:, :-1]
+    closedSweep = sections > 2 and np.max(np.linalg.norm(ring[0] - ring[-1], axis = -1)) <= tolerance
+    body = ring[:-1] if closedSweep else ring
+    count = body.shape[0]
+
+    # Round each section: central differences everywhere, one-sided at a corner
+    around = np.roll(body, -1, axis = 1) - np.roll(body, 1, axis = 1)
+    aroundBehind, aroundAhead = around.copy(), around.copy()
+    for corner in sectionCorners:
+        corner = int(corner) % body.shape[1]
+        aroundBehind[:, corner] = body[:, corner] - body[:, corner - 1]
+        aroundAhead[:, corner] = body[:, (corner + 1) % body.shape[1]] - body[:, corner]
+
+    # Along the sweep: central differences, one-sided at a crease and at the ends of an open sweep
+    if closedSweep:
+        behind = body - np.roll(body, 1, axis = 0)
+        ahead = np.roll(body, -1, axis = 0) - body
+    else:
+        step = np.diff(body, axis = 0)
+        behind = np.concatenate([step[:1], step], axis = 0)
+        ahead = np.concatenate([step, step[-1:]], axis = 0)
+    sweep = behind + ahead
+    sweepBehind, sweepAhead = sweep.copy(), sweep.copy()
+    creased = {int(crease) % count for crease in sweepCreases} if closedSweep \
+        else {int(crease) for crease in sweepCreases if 0 <= int(crease) < count}
+    for crease in creased:
+        sweepBehind[crease], sweepAhead[crease] = behind[crease], ahead[crease]
+
+    def unit(vector):
+        length = np.linalg.norm(vector, axis = -1, keepdims = True)
+        if np.any(length <= 1e-12*np.max(length)):
+            raise ValueError('A point of the swept surface has no normal: its section has collapsed or '
+                             'two sections coincide.')
+        return vector/length
+
+    # Each section runs one way or the other about the sweep. Newell's area vector says which, and
+    # the sign turns every normal away from the region its section encloses.
+    area = 0.5*np.sum(np.cross(body, np.roll(body, -1, axis = 1)), axis = 1)
+    facing = np.einsum('sc,sc->s', area, sweep.mean(axis = 1))
+    if np.any(np.abs(facing) <= 1e-12*np.max(np.abs(facing))):
+        raise ValueError('A section of the swept surface lies along its sweep, so it encloses no '
+                         'region to offset away from.')
+    sign = np.sign(facing)[:, None, None]
+
+    normals = np.stack([sign*unit(np.cross(tangent, along))
+                        for tangent in (aroundBehind, aroundAhead) for along in (sweepBehind, sweepAhead)])
+    direction = unit(normals.sum(axis = 0))
+    reach = np.min(np.einsum('nspc,spc->nsp', normals, direction), axis = 0)
+    if np.any(reach <= 0.1):
+        raise ValueError('The faces either side of a crease fold back on each other, so no offset '
+                         'stands clear of both.')
+
+    offset = body + distance[:count, None, None]*direction/reach[..., None]
+    offset = np.concatenate([offset, offset[:, :1]], axis = 1)
+    if closedSweep:
+        offset = np.concatenate([offset, offset[:1]], axis = 0)
+
+    return offset[..., 0], offset[..., 1], offset[..., 2]
+
 def DCM(eulerAngles: ArrayLike, valueMatrix: ArrayLike, transpose: bool = False, rotationOrder: str = 'zyx') -> np.ndarray:
 
     '''

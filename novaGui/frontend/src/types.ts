@@ -16,7 +16,7 @@ export interface Choice {
     value: ConfigValue;
 }
 
-export type FieldKind = 'bool' | 'int' | 'float' | 'text' | 'choice' | 'floatText';
+export type FieldKind = 'bool' | 'int' | 'float' | 'text' | 'choice' | 'floatText' | 'floatList';
 
 export interface FieldSpec {
     type: 'field';

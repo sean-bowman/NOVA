@@ -16,7 +16,8 @@ import { sameValue, toSI, unitsFor } from '../src/design/units';
 import type { ConfigValue, GroupSpec } from '../src/types';
 import {
     chamberPressure, combustion, coolant, defaults, designVariables, divergingSectionType, engineSize, field,
-    maxWallTemperature, nChannel, nozzleExpansion, ofRatio, regenTruncation, throatInletCurvature, units,
+    maxWallTemperature, nChannel, nozzleExpansion, ofRatio, regenTruncation, supportThickness, throatInletCurvature,
+    units,
 } from './fixtures';
 
 /** The value of an entry that parsed; fails the test on one that did not. */
@@ -188,6 +189,11 @@ describe('valueToText', () => {
         expect(valueToText(designVariables, [0.1, 0.25, 1 / 3], units, null)).toBe('0.1, 0.25, 0.3333333333');
     });
 
+    it('shows a list of lengths in the unit the row displays, and one length as a number', () => {
+        expect(valueToText(supportThickness, [0.0005, 0.00075, 0.001], units, 'mm')).toBe('0.5, 0.75, 1');
+        expect(valueToText(supportThickness, 0.00075, units, 'mm')).toBe('0.75');
+    });
+
     it('shows a structured value as JSON, and text, flags and nothing as they are', () => {
         const slots = field({ key: 'extensionFilmSlots', label: 'Film slots', kind: 'text' });
         expect(valueToText(slots, [{ position: 0.5 }], units, null)).toBe('[{"position":0.5}]');
@@ -234,6 +240,14 @@ describe('textToValue', () => {
         expect(valueOf(textToValue(designVariables, '1,,2', units, null))).toEqual([1, 2]);
         expect(messageOf(textToValue(designVariables, '1, two', units, null)))
             .toBe('Design vector: \'1, two\' is not a list of numbers');
+    });
+
+    it('reads one length as a number and several as a list, each from the unit shown', () => {
+        expect(valueOf(textToValue(supportThickness, '0.75', units, 'mm'))).toBeCloseTo(0.00075, 15);
+        expect(valueOf(textToValue(supportThickness, '0.5, 0.75, 1', units, 'mm'))).toEqual([0.0005, 0.00075, 0.001]);
+        expect(valueOf(textToValue(supportThickness, '[0.5, 1]', units, 'mm'))).toEqual([0.0005, 0.001]);
+        expect(messageOf(textToValue(supportThickness, '0.5, thick', units, 'mm')))
+            .toBe('Inlet support thickness: \'0.5, thick\' is not a number or a list of numbers');
     });
 
     it('reads a structured entry as JSON and plain text as text', () => {

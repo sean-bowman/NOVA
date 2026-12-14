@@ -18,11 +18,14 @@ Every NOVA body takes one of three forms, and each has an exact STEP statement:
     ring        The same, closed in both directions. The volutes, their shells and print
                 supports, and the turnaround.
 
-A closed meridional outline of revolved pieces closes into a solid, a MANIFOLD_SOLID_BREP: the
-jacket between the hot wall and the shell is one. Every other body is written as the surface it
-is. Nothing is trimmed against or united with anything else, since that needs the intersection of
-two surfaces, which is what a B-rep kernel is for. The file is assembled as text and imports no
-CAD kernel.
+Each form closes into a solid, a MANIFOLD_SOLID_BREP. A closed meridional outline of revolved
+pieces sweeps one: the jacket between the hot wall and the shell. A ring's one face is a closed
+shell on its own. A tube's ends are flat, and a PLANE face across each, bounded by the edge the
+swept face ends on, closes it. A solid may hold voids, each a ring or tube inside it, as a
+BREP_WITH_VOIDS: the volute shell holds its passage. A swept face can also be written on its own,
+as a surface (`writeSweptSurface`). Nothing is trimmed against or united with anything else, since
+that needs the intersection of two surfaces, which is what a B-rep kernel is for. The file is
+assembled as text and imports no CAD kernel.
 
 Conventions:
 
@@ -41,7 +44,13 @@ Conventions:
                 revolved face's normal lies to the left of its profile's direction in the
                 (axial, radial) half plane, so a solid's outline runs clockwise there and every
                 face points out of the material. OpenCASCADE's own writer encodes a revolved
-                B-spline face the same way.
+                B-spline face the same way. A swept face's normal is S_u x S_v, so a grid whose
+                enclosed volume comes out negative has its section walked the other way first.
+                A cap's plane normal is set from the way its loop walks its edge.
+    voids       A void's closed shell faces out of the void, as a solid's would, and the solid
+                holds it through an ORIENTED_CLOSED_SHELL of orientation .F., which turns it to
+                face out of the material: the encoding OpenCASCADE's writer gives a box with a
+                spherical void.
 
 ----------------------------------------------------------------------
                             Validation status
@@ -51,42 +60,61 @@ Conventions:
 8.0.1.1) reads back every body `tests/testStepWriter.py` writes, and the 51 bodies eight engines
 export: the six cooling showcase engines, among them split channels, a turnaround ring and the
 SSME's rectangular channels, and two small runs with squircle volutes and with both kinds of print
-support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface type
-(`Geom_SurfaceOfRevolution` or `Geom_BSplineSurface`) and transfers with no failure. The transfer
-record matters for the solid: OpenCASCADE repairs a face oriented against its shell and records
-that it did, so a solid that transfers with no warning has its faces oriented as written. The one
-warning recorded is OpenCASCADE converting each closed B-spline surface to a periodic one, which
-keeps the geometry: the areas below are measured after it.
+support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface types
+(`Geom_SurfaceOfRevolution`, `Geom_BSplineSurface`, `Geom_Plane`) and transfers with no failure.
+Of the 51, 43 are solids: the eight jackets and 35 swept bodies, eight of them volute shells
+holding a void and both kinds of print support among them. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
+a periodic one, which keeps the geometry: the measures below are taken after it.
+
+OpenCASCADE quietly turns an inverted shell or loop the right way round as it reads, so a clean
+read does not show that a solid's faces point out. The tests read that from the file instead: each
+swept face's fit encloses a positive volume with its normal as written, each cap's plane normal
+points out of its tube with its loop counterclockwise about it, and every edge of a closed shell is
+used once in each direction.
 
     annular solid with a conical end    volume 2e-15 and area 2e-16 from the closed form, its
                                         straight pieces at degree one
     frustum                             area 2e-16 from the closed form
-    square pipe, section at degree one  area 2e-15 from perimeter times length
+    square pipe, section at degree one  area 2e-15 from perimeter times length; capped, volume
+                                        1e-15 from section area times length
     curved revolved solid               volume 4e-13 and area 7e-11 from Pappus's theorem,
                                         integrated exactly on the fitted profiles
     circular pipe, 40 intervals round   area 4e-13 from the fitted surface's own integral, which
-                                        is 8.5e-7 under 2*pi*r*L: the cubic's error on a circle
+                                        is 8.5e-7 under 2*pi*r*L: the cubic's error on a circle.
+                                        Capped, volume 1.7e-6 under pi*r^2*L
+    helical tube, sections square to    volume 1.8e-6 under pi*r^2 times the helix's length
+    the helix
     torus, 40 by 60 intervals           area 5e-11 from the fit's integral, which is 1.1e-6 under
-                                        4*pi^2*R*r
+                                        4*pi^2*R*r. As a solid, volume 2.0e-6 under 2*pi^2*R*r^2,
+                                        and the same holding a thinner torus as a void
+    every swept solid above             volume within 4e-10 of its fit's own integral by the
+                                        divergence theorem
 
 On the engines, every body's area matches the integral of its own fit to 4e-9, one jacket's to
-2e-8, and every jacket's volume matches Pappus's theorem on its fitted profiles to 2e-9. The
-kernel's volume comes from its Gauss-Kronrod integral; its adaptive one wanders by 1e-6 between
-requested tolerances on these solids. Every fit passes through its source points to rounding.
+2e-8, every jacket's volume matches Pappus's theorem on its fitted profiles to 2e-9, and every
+swept solid's volume matches the divergence theorem on its fits to 2.3e-9. The kernel's volume
+comes from its Gauss-Kronrod integral, except on a face fitted at degree one, whose creases that
+integral misses by up to 1e-5; its adaptive integral holds there, and wanders by 1e-6 on smooth
+faces. Every fit passes through its source points to rounding.
 
 What is not validated: no commercial CAD package has read these files. SolidWorks opened a revolved
 wall written with the same header, units, product structure and surface entities, whose face loop
 ran clockwise; both it and OpenCASCADE accept either sense. A profile that reaches the axis closes
-its surface to a point, which needs a degenerate seam the writer does not emit, so it raises.
+its surface to a point, which needs a degenerate seam the writer does not emit, so it raises. The
+writer checks that a void lies inside its body's bounding box and no further, since finding where
+two surfaces meet is a kernel's job; the tests measure the volute shell's clearance round its
+passage with OpenCASCADE.
 
 Author: Sean Bowman
 
 '''
 
 import numpy as np
-from scipy.interpolate import make_interp_spline, splprep
+from scipy.interpolate import BSpline, make_interp_spline, splprep
 
 closureTolerance = 1e-9     # [m] how near a grid's last row must come to its first to close
+fileUncertainty = 1e-7      # [mm] distance accuracy every file declares, and how far a capped
+                            # end's edge may leave the plane that caps it
 
 #----------------------------------------------------------------------#
 # -- The physical file -- #
@@ -94,12 +122,17 @@ closureTolerance = 1e-9     # [m] how near a grid's last row must come to its fi
 
 def _real(value: float) -> str:
 
-    '''STEP reals must carry a decimal point or an exponent, which %G does not guarantee.'''
+    '''
 
-    text = f'{float(value):.12G}'
-    if 'E' not in text and '.' not in text:
-        text += '.'
-    return text
+    A real as ISO 10303-21 writes one: its mantissa always carries a decimal point, which %G drops
+    from a whole mantissa such as the 1 of 1E-13.
+
+    '''
+
+    mantissa, marker, exponent = f'{float(value):.12G}'.partition('E')
+    if '.' not in mantissa:
+        mantissa += '.'
+    return mantissa + marker + exponent
 
 def _point(values) -> str:
 
@@ -166,8 +199,8 @@ def _writeUnitsAndFrame(step: StepFile) -> tuple:
     lengthUnit = step.add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))')
     angleUnit = step.add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))')
     solidAngleUnit = step.add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())')
-    uncertainty = step.add(f"UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),{lengthUnit},"
-                           "'distance_accuracy_value','confusion accuracy')")
+    uncertainty = step.add(f'UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({_real(fileUncertainty)}),'
+                           f"{lengthUnit},'distance_accuracy_value','confusion accuracy')")
     context = step.add(f'(GEOMETRIC_REPRESENTATION_CONTEXT(3)'
                        f'GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT(({uncertainty}))'
                        f'GLOBAL_UNIT_ASSIGNED_CONTEXT(({lengthUnit},{angleUnit},'
@@ -196,7 +229,8 @@ def _writeProduct(step: StepFile, name: str, representation: str, item: str, wor
         MANIFOLD_SURFACE_SHAPE_REPRESENTATION for a surface model, or
         ADVANCED_BREP_SHAPE_REPRESENTATION for a solid
     item : str
-        The SHELL_BASED_SURFACE_MODEL or MANIFOLD_SOLID_BREP the representation holds
+        The SHELL_BASED_SURFACE_MODEL, MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS the representation
+        holds
 
     '''
 
@@ -484,7 +518,7 @@ def _face(step: StepFile, surface: str, loop: list) -> str:
     return step.add(f"ADVANCED_FACE('',({bound}),{surface},.T.)")
 
 def _tubeFace(step: StepFile, surface: str, seamCurve: str, startCurve: str, endCurve: str,
-              startVertex: str, endVertex: str) -> str:
+              startVertex: str, endVertex: str) -> tuple:
 
     '''
 
@@ -504,13 +538,18 @@ def _tubeFace(step: StepFile, surface: str, seamCurve: str, startCurve: str, end
     startVertex, endVertex : str
         The seam's two ends, which are also the one vertex on each end curve
 
+    Returns:
+    --------
+    tuple : the face, then the start and end edges, which a cap across either end shares
+
     '''
 
     seam = _edge(step, startVertex, endVertex, seamCurve)
     start = _edge(step, startVertex, startVertex, startCurve)
     end = _edge(step, endVertex, endVertex, endCurve)
 
-    return _face(step, surface, [(start, True), (seam, True), (end, False), (seam, False)])
+    face = _face(step, surface, [(start, True), (seam, True), (end, False), (seam, False)])
+    return face, start, end
 
 def _ringFace(step: StepFile, surface: str, aroundCurve: str, alongCurve: str, vertex: str) -> str:
 
@@ -623,9 +662,9 @@ def writeRevolvedContour(path: str, axial: np.ndarray, radial: np.ndarray,
     start = (float(fit['controlAxial'][0]), float(fit['controlRadial'][0]))
     end = (float(fit['controlAxial'][-1]), float(fit['controlRadial'][-1]))
 
-    face = _tubeFace(step, surface, profile, _axialCircle(step, *start), _axialCircle(step, *end),
-                     _vertex(step, (start[0], 0.0, start[1])),
-                     _vertex(step, (end[0], 0.0, end[1])))
+    face, _, _ = _tubeFace(step, surface, profile, _axialCircle(step, *start),
+                           _axialCircle(step, *end), _vertex(step, (start[0], 0.0, start[1])),
+                           _vertex(step, (end[0], 0.0, end[1])))
 
     _writeProduct(step, name, 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION',
                   _surfaceModel(step, [face], closed = False), worldFrame, context)
@@ -743,6 +782,142 @@ def writeRevolvedSolid(path: str, pieces: list, name: str = 'revolvedSolid', sca
 # -- Swept geometry -- #
 #----------------------------------------------------------------------#
 
+def _sweptFace(step: StepFile, fit: dict) -> tuple:
+
+    '''
+
+    The B-spline surface of a swept fit and the one face its boundary closes it into.
+
+    A clamped tensor-product surface carries its boundary curves on its boundary control rows, so
+    the edges are read off the net rather than fitted again.
+
+    Returns:
+    --------
+    tuple : the face, then the edges round the start and end of an open sweep, None for a ring
+
+    '''
+
+    net = fit['net']
+
+    # -- The control net, indexed [u][v] as the surface entity expects -- #
+    rows = ','.join('(' + ','.join(step.add(f"CARTESIAN_POINT('',{_point(net[i, j])})")
+                                   for j in range(net.shape[1])) + ')'
+                    for i in range(net.shape[0]))
+    surface = step.add(
+        f"B_SPLINE_SURFACE_WITH_KNOTS('',{fit['aroundDegree']},{fit['alongDegree']},({rows}),"
+        f".UNSPECIFIED.,.T.,{'.T.' if fit['closedSweep'] else '.F.'},.F.,"
+        f"{_integers(fit['aroundMultiplicities'])},{_integers(fit['alongMultiplicities'])},"
+        f"{_reals(fit['aroundKnots'])},{_reals(fit['alongKnots'])},.UNSPECIFIED.)")
+
+    def aroundCurve(column: int) -> str:
+        return _bsplineCurve(step, net[:, column], fit['aroundDegree'], fit['aroundKnots'],
+                             fit['aroundMultiplicities'])
+
+    alongCurve = _bsplineCurve(step, net[0, :], fit['alongDegree'], fit['alongKnots'],
+                               fit['alongMultiplicities'])
+
+    if fit['closedSweep']:
+        return _ringFace(step, surface, aroundCurve(0), alongCurve, _vertex(step, net[0, 0])), None, None
+    return _tubeFace(step, surface, alongCurve, aroundCurve(0), aroundCurve(-1),
+                     _vertex(step, net[0, 0]), _vertex(step, net[0, -1]))
+
+def enclosedVolume(grid: np.ndarray, closedSweep: bool) -> float:
+
+    '''
+
+    Signed volume a swept grid encloses, positive when the normal of its surface points out.
+
+    The grid's quadrilaterals, each split in two, and for an open sweep a fan of triangles across
+    each end section, close into a polyhedron. Its volume is the sum of the tetrahedra its
+    triangles make with the origin. Each triangle is wound as the surface's normal S_u x S_v runs,
+    with u round the section on axis 0 and v along the sweep on axis 1, and each fan as the cap
+    that closes the end, so the sign says which way the fitted surface faces.
+
+    Parameters:
+    -----------
+    grid : np.ndarray
+        (m, n, 3) points, closed along axis 0
+    closedSweep : bool
+        Whether axis 1 closes too
+
+    '''
+
+    grid = np.asarray(grid, dtype = float)
+    a, b, c, d = grid[:-1, :-1], grid[1:, :-1], grid[1:, 1:], grid[:-1, 1:]
+    volume = np.sum(a * np.cross(b, c)) + np.sum(a * np.cross(c, d))
+
+    if not closedSweep:
+        # The start cap walks the first section backward and the end cap walks the last forward,
+        # each against the way the surface's own boundary walks it
+        for column, forward in ((0, False), (-1, True)):
+            section = grid[:, column]
+            centre = section.mean(axis = 0)
+            first, second = (section[:-1], section[1:]) if forward else (section[1:], section[:-1])
+            volume += np.sum(centre * np.cross(first, second))
+
+    return float(volume) / 6.0
+
+def _planarCap(step: StepFile, edge: str, fit: dict, column: int, forward: bool) -> str:
+
+    '''
+
+    A plane face across one end of an open sweep, bounded by the edge round that end.
+
+    The face walks the edge forward or backward, whichever uses it the other way from the swept
+    face, and its plane's normal is set from that walk so the loop runs counterclockwise about it.
+    The edge is the B-spline the swept face ends on, so its control points must lie in one plane to
+    within the file's distance accuracy.
+
+    Parameters:
+    -----------
+    edge : str
+        The closed edge round the end
+    fit : dict
+        The swept fit, whose net column holds the edge's control points
+    column : int
+        0 for the start of the sweep, -1 for its end
+    forward : bool
+        Whether the cap walks the edge as it runs
+
+    Raises:
+    -------
+    ValueError : if the end leaves its plane by more than the file's distance accuracy
+
+    '''
+
+    points = fit['net'][:, column]
+    centroid = points.mean(axis = 0)
+    _, _, axes = np.linalg.svd(points - centroid)
+    planeNormal = axes[-1]
+    departure = float(np.abs((points - centroid) @ planeNormal).max())
+    if departure > fileUncertainty:
+        raise ValueError(f'an end of the sweep leaves its plane by {departure:.3e} mm, so no flat '
+                         'face caps it')
+
+    # The vector area the end curve encloses, 0.5 * integral of C x C' over its parameter, exact by
+    # Gauss-Legendre on every knot span since the integrand is a polynomial there
+    curve = BSpline(fit['aroundKnotVector'], points, fit['aroundDegree'])
+    nodes, weights = np.polynomial.legendre.leggauss(2 * fit['aroundDegree'])
+    spans = np.unique(fit['aroundKnotVector'])
+    vectorArea = np.zeros(3)
+    for low, high in zip(spans[:-1], spans[1:]):
+        t = 0.5 * (high - low) * nodes + 0.5 * (low + high)
+        vectorArea += 0.5 * np.sum(0.5 * (high - low) * weights[:, None]
+                                   * np.cross(curve(t), curve.derivative()(t)), axis = 0)
+    normal = (vectorArea if forward else -vectorArea) / np.linalg.norm(vectorArea)
+
+    # The plane's reference direction is any direction in it: here toward its farthest point
+    reach = points[np.argmax(np.linalg.norm(points - centroid, axis = 1))] - centroid
+    reference = reach - (reach @ normal) * normal
+    reference /= np.linalg.norm(reference)
+
+    location = step.add(f"CARTESIAN_POINT('',{_point(centroid)})")
+    axis = step.add(f"DIRECTION('',{_point(normal)})")
+    direction = step.add(f"DIRECTION('',{_point(reference)})")
+    placement = step.add(f"AXIS2_PLACEMENT_3D('',{location},{axis},{direction})")
+    plane = step.add(f"PLANE('',{placement})")
+    return _face(step, plane, [(edge, forward)])
+
 def writeSweptSurface(path: str, grid: np.ndarray, name: str = 'component', scale: float = 1e3,
                       sectionDegree: int = 3, sweepDegree: int = 3) -> dict:
 
@@ -783,39 +958,98 @@ def writeSweptSurface(path: str, grid: np.ndarray, name: str = 'component', scal
     closedSweep = gridCloses(grid, axis = 1)
 
     fit = fitSweptSurface(grid * scale, sectionDegree, sweepDegree, closedSweep)
-    net = fit['net']
 
     step = StepFile(name)
     context, worldFrame = _writeUnitsAndFrame(step)
-
-    # -- The control net, indexed [u][v] as the surface entity expects -- #
-    rows = ','.join('(' + ','.join(step.add(f"CARTESIAN_POINT('',{_point(net[i, j])})")
-                                   for j in range(net.shape[1])) + ')'
-                    for i in range(net.shape[0]))
-    surface = step.add(
-        f"B_SPLINE_SURFACE_WITH_KNOTS('',{fit['aroundDegree']},{fit['alongDegree']},({rows}),"
-        f".UNSPECIFIED.,.T.,{'.T.' if closedSweep else '.F.'},.F.,"
-        f"{_integers(fit['aroundMultiplicities'])},{_integers(fit['alongMultiplicities'])},"
-        f"{_reals(fit['aroundKnots'])},{_reals(fit['alongKnots'])},.UNSPECIFIED.)")
-
-    # -- The boundary isocurves, whose control points are edges of the net -- #
-    # A clamped tensor-product surface carries its boundary curves on its boundary control rows,
-    # so these are read off the net rather than fitted again.
-    def aroundCurve(column: int) -> str:
-        return _bsplineCurve(step, net[:, column], fit['aroundDegree'], fit['aroundKnots'],
-                             fit['aroundMultiplicities'])
-
-    alongCurve = _bsplineCurve(step, net[0, :], fit['alongDegree'], fit['alongKnots'],
-                               fit['alongMultiplicities'])
-
-    if closedSweep:
-        face = _ringFace(step, surface, aroundCurve(0), alongCurve, _vertex(step, net[0, 0]))
-    else:
-        face = _tubeFace(step, surface, alongCurve, aroundCurve(0), aroundCurve(-1),
-                         _vertex(step, net[0, 0]), _vertex(step, net[0, -1]))
+    face, _, _ = _sweptFace(step, fit)
 
     _writeProduct(step, name, 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION',
                   _surfaceModel(step, [face], closed = closedSweep), worldFrame, context)
     step.write(path)
 
-    return {'entities': len(step.lines), 'controlPoints': net.shape[0] * net.shape[1], **fit}
+    return {'entities': len(step.lines), 'controlPoints': fit['net'].shape[0] * fit['net'].shape[1],
+            **fit}
+
+def writeSweptSolid(path: str, grid: np.ndarray, name: str = 'component', scale: float = 1e3,
+                    sectionDegree: int = 3, sweepDegree: int = 3, voids: tuple = ()) -> dict:
+
+    '''
+
+    Write one swept body as a STEP solid, with any voids inside it.
+
+    A ring closes on itself, so its one face is a closed shell. A tube is open at both ends of its
+    sweep, and each end section must lie in a plane: a plane face across it, bounded by the edge the
+    swept face ends on, closes the shell. Every shell faces out of the region it bounds, the grid's
+    section being walked the other way first if it does not. A void is written as such a shell,
+    turned inside out by the solid that holds it, as OpenCASCADE's own writer does.
+
+    Parameters:
+    -----------
+    path : str
+        Destination .step file
+    grid : np.ndarray
+        (m, n, 3) points [m], closed along axis 0
+    name : str
+        Product name carried in the file
+    scale : float
+        Factor onto the file's unit
+    sectionDegree, sweepDegree : int
+        Spline degree round the section and along the sweep, for the body and its voids alike
+    voids : tuple
+        Grids of the same kind, each lying wholly inside the body and clear of the others. Only
+        their bounding boxes are checked; nothing here intersects two surfaces.
+
+    Returns:
+    --------
+    dict : the body's fit, its voids' fits and the entity count
+
+    Raises:
+    -------
+    ValueError : if a grid does not close along axis 0, an end of a tube is not flat, or a void
+        reaches outside the body's bounding box
+
+    '''
+
+    shells = []
+    for source in (grid, *voids):
+        source = np.asarray(source, dtype = float)
+        if not gridCloses(source, axis = 0):
+            raise ValueError('the grid does not close along axis 0, so it is not a swept section')
+        closedSweep = gridCloses(source, axis = 1)
+        source = source * scale
+        if enclosedVolume(source, closedSweep) < 0.0:
+            source = source[::-1]
+        shells.append((source, closedSweep))
+
+    outer = shells[0][0].reshape(-1, 3)
+    for source, _ in shells[1:]:
+        points = source.reshape(-1, 3)
+        if (np.any(points.min(axis = 0) <= outer.min(axis = 0))
+                or np.any(points.max(axis = 0) >= outer.max(axis = 0))):
+            raise ValueError('a void reaches outside the body it is a void of')
+
+    step = StepFile(name)
+    context, worldFrame = _writeUnitsAndFrame(step)
+
+    fits, closedShells = [], []
+    for source, closedSweep in shells:
+        fit = fitSweptSurface(source, sectionDegree, sweepDegree, closedSweep)
+        face, start, end = _sweptFace(step, fit)
+        faces = [face]
+        if not closedSweep:
+            # The swept face walks its start edge forward and its end edge backward
+            faces += [_planarCap(step, start, fit, 0, forward = False),
+                      _planarCap(step, end, fit, -1, forward = True)]
+        fits.append(fit)
+        closedShells.append(step.add(f"CLOSED_SHELL('',({','.join(faces)}))"))
+
+    if voids:
+        inverted = [step.add(f"ORIENTED_CLOSED_SHELL('',*,{shell},.F.)") for shell in closedShells[1:]]
+        solid = step.add(f"BREP_WITH_VOIDS('{name}',{closedShells[0]},({','.join(inverted)}))")
+    else:
+        solid = step.add(f"MANIFOLD_SOLID_BREP('{name}',{closedShells[0]})")
+
+    _writeProduct(step, name, 'ADVANCED_BREP_SHAPE_REPRESENTATION', solid, worldFrame, context)
+    step.write(path)
+
+    return {'entities': len(step.lines), 'body': fits[0], 'voids': fits[1:]}

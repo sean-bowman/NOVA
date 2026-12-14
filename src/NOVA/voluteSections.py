@@ -297,6 +297,41 @@ def scrollAreaDistribution(interfaceArea: float, expandedArea: float, sections: 
 
     return interfaceArea + (expandedArea - interfaceArea)*np.abs(2.0*fraction - 1.0)
 
+def scrollAreaCreases(sections: int, scrollType: str = 'cutwater') -> tuple:
+
+    '''
+
+    Sections that sit on a kink of the area law.
+
+    The area is linear in wrap angle on either side of a turning point, so its slope jumps there and
+    the swept surface creases along the section. A cutwater rises once and has none. A ring turns at
+    its throat, the seam where its two ends meet, and at its tongue half a turn away. With an even
+    number of sections the tongue falls between two of them, and each of the two carries part of
+    the kink.
+
+    Parameters:
+    -----------
+    sections : int
+        Cross sections swept around the scroll.
+    scrollType : str
+        One of `SCROLLTYPES`.
+
+    Returns:
+    --------
+    tuple of int
+        Indices of the creased sections, in order.
+
+    '''
+
+    checkScrollType(scrollType)
+
+    if scrollType == 'cutwater':
+        return ()
+
+    tongue = 0.5*(sections - 1)
+
+    return tuple(sorted({0, sections - 1, int(np.floor(tongue)), int(np.ceil(tongue))}))
+
 def tongueGapAngle(scrollRadius: float, wallThickness, sections: int) -> float:
 
     '''

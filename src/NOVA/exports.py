@@ -213,10 +213,11 @@ def exportStep(nozzle, stem: str) -> list:
     Write every body of a finished nozzle to STEP, one file each, beside its STL.
 
     The hot wall is a surface of revolution, and the jacket between the hot wall and the shell is
-    the solid their two profiles sweep. The channels, the turnaround, the volutes and their print
-    supports are B-spline surfaces interpolating the grids their STL is drawn from, in the same
-    frame. Nothing is joined: each body is its own file, and assembling them is a CAD
-    operation (`docs/structuralGeometryRoadmap.md`, S1).
+    the solid their two profiles sweep. Every swept body is a solid bounded by a B-spline surface
+    interpolating the grid its STL is drawn from, in the same frame. A channel is a tube capped
+    flat at both ends. The turnaround, each volute passage and each print support close on
+    themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
+    is joined: each body is its own file (`docs/structuralGeometryRoadmap.md`, S1).
 
     A body the run did not build is skipped, as its STL is. A body whose points cannot be fitted is
     named and skipped, so one bad grid does not cost the rest of the export.
@@ -260,27 +261,23 @@ def exportStep(nozzle, stem: str) -> list:
             return
         written.append(path)
 
-    def swept(body: str, x, y, z, sectionOnAxis: int, sectionDegree: int) -> None:
+    def sectionFirst(x, y, z, sectionOnAxis: int) -> np.ndarray:
 
-        '''
+        '''A body's grid [m] in the export frame, its section turned onto axis 0.'''
 
-        One swept body, with its section turned onto axis 0, where the writer wants the closed
-        direction. A thin print support is a sheet whose section is an open line swept round the
-        axis, so there the sweep closes and goes first instead.
+        grid = np.stack(exportFrame(x, y, z, scale = 1.0), axis = -1)
+        return np.transpose(grid, (1, 0, 2)) if sectionOnAxis == 1 else grid
 
-        '''
+    def swept(body: str, x, y, z, sectionOnAxis: int, sectionDegree: int, voids: tuple = ()) -> None:
+
+        '''One swept body, a solid closed round its section.'''
 
         if not present(x, y, z):
             return
-        grid = np.stack(exportFrame(x, y, z, scale = 1.0), axis = -1)
-        if sectionOnAxis == 1:
-            grid = np.transpose(grid, (1, 0, 2))
-        degrees = (sectionDegree, 3)
-        if not stepWriter.gridCloses(grid, axis = 0) and stepWriter.gridCloses(grid, axis = 1):
-            grid, degrees = np.transpose(grid, (1, 0, 2)), (3, sectionDegree)
-        attempt(body, lambda path: stepWriter.writeSweptSurface(
-            path, grid, name = f'{os.path.basename(stem)}{body}', sectionDegree = degrees[0],
-            sweepDegree = degrees[1]))
+        grid = sectionFirst(x, y, z, sectionOnAxis)
+        name = f'{os.path.basename(stem)}{body}'
+        attempt(body, lambda path: stepWriter.writeSweptSolid(
+            path, grid, name = name, sectionDegree = sectionDegree, sweepDegree = 3, voids = voids))
 
     # -- Revolved: the hot wall, and the jacket between it and the shell -- #
     if present(nozzle.xNozzleWall, nozzle.rNozzleWall):
@@ -302,13 +299,16 @@ def exportStep(nozzle, stem: str) -> list:
     swept('Turnaround', *(getattr(nozzle, f'{c}Turnaround', None) for c in 'xyz'), 0,
           _sectionDegree('circle'))
 
-    # -- Volutes, whose grids run round the section on axis 1 -- #
+    # -- Volutes, whose grids run round the section on axis 1; the shell holds the passage as a
+    # void -- #
     for side in ('Inlet', 'Outlet'):
         if getattr(nozzle, f'{side.lower()}Volute', None) is None:
             continue
         voluteDegree = _sectionDegree(getattr(nozzle, f'{side.lower()}VoluteCrossSection', None))
-        swept(f'{side}Volute', *voluteArrays(nozzle, f'{side}Volute'), 1, voluteDegree)
-        swept(f'{side}VoluteShell', *voluteArrays(nozzle, f'{side}VoluteShell'), 1, voluteDegree)
+        passage = voluteArrays(nozzle, f'{side}Volute')
+        swept(f'{side}Volute', *passage, 1, voluteDegree)
+        swept(f'{side}VoluteShell', *voluteArrays(nozzle, f'{side}VoluteShell'), 1, voluteDegree,
+              voids = (sectionFirst(*passage, 1),) if present(*passage) else ())
         # A print support is straight runs and arcs, which `_sectionDegree` fits at degree one
         for part in ('Wall', 'Upper', 'Lower'):
             swept(f'{side}VolutePrintSupports{part}',
