@@ -22,10 +22,10 @@ Each form closes into a solid, a MANIFOLD_SOLID_BREP. A closed meridional outlin
 pieces sweeps one: the jacket between the hot wall and the shell. A ring's one face is a closed
 shell on its own. A tube's ends are flat, and a PLANE face across each, bounded by the edge the
 swept face ends on, closes it. A solid may hold voids, each a ring or tube inside it, as a
-BREP_WITH_VOIDS: the volute shell holds its passage. A swept body whose section is an open line,
-a thin print support's wall, is written as the surface it is. Nothing is trimmed against or united
-with anything else, since that needs the intersection of two surfaces, which is what a B-rep
-kernel is for. The file is assembled as text and imports no CAD kernel.
+BREP_WITH_VOIDS: the volute shell holds its passage. A swept face can also be written on its own,
+as a surface (`writeSweptSurface`). Nothing is trimmed against or united with anything else, since
+that needs the intersection of two surfaces, which is what a B-rep kernel is for. The file is
+assembled as text and imports no CAD kernel.
 
 Conventions:
 
@@ -62,8 +62,8 @@ export: the six cooling showcase engines, among them split channels, a turnaroun
 SSME's rectangular channels, and two small runs with squircle volutes and with both kinds of print
 support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface types
 (`Geom_SurfaceOfRevolution`, `Geom_BSplineSurface`, `Geom_Plane`) and transfers with no failure.
-Of the 51, 42 are solids: the eight jackets and 34 swept bodies, eight of them volute shells
-holding a void. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
+Of the 51, 43 are solids: the eight jackets and 35 swept bodies, eight of them volute shells
+holding a void and both kinds of print support among them. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
 a periodic one, which keeps the geometry: the measures below are taken after it.
 
 OpenCASCADE quietly turns an inverted shell or loop the right way round as it reads, so a clean
@@ -92,7 +92,7 @@ used once in each direction.
 
 On the engines, every body's area matches the integral of its own fit to 4e-9, one jacket's to
 2e-8, every jacket's volume matches Pappus's theorem on its fitted profiles to 2e-9, and every
-swept solid's volume matches the divergence theorem on its fits to 2.7e-9. The kernel's volume
+swept solid's volume matches the divergence theorem on its fits to 2.3e-9. The kernel's volume
 comes from its Gauss-Kronrod integral, except on a face fitted at degree one, whose creases that
 integral misses by up to 1e-5; its adaptive integral holds there, and wanders by 1e-6 on smooth
 faces. Every fit passes through its source points to rounding.

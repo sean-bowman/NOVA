@@ -215,10 +215,9 @@ def exportStep(nozzle, stem: str) -> list:
     The hot wall is a surface of revolution, and the jacket between the hot wall and the shell is
     the solid their two profiles sweep. Every swept body is a solid bounded by a B-spline surface
     interpolating the grid its STL is drawn from, in the same frame. A channel is a tube capped
-    flat at both ends. The turnaround, each volute passage and each thick print support close on
-    themselves. Each volute shell holds its passage as a void, so it is the volute's metal. A thin
-    print support's wall has no thickness, so it stays the surface it is drawn as. Nothing is
-    joined: each body is its own file (`docs/structuralGeometryRoadmap.md`, S1).
+    flat at both ends. The turnaround, each volute passage and each print support close on
+    themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
+    is joined: each body is its own file (`docs/structuralGeometryRoadmap.md`, S1).
 
     A body the run did not build is skipped, as its STL is. A body whose points cannot be fitted is
     named and skipped, so one bad grid does not cost the rest of the export.
@@ -271,23 +270,12 @@ def exportStep(nozzle, stem: str) -> list:
 
     def swept(body: str, x, y, z, sectionOnAxis: int, sectionDegree: int, voids: tuple = ()) -> None:
 
-        '''
-
-        One swept body, a solid when its section closes. A thin print support is a sheet whose
-        section is an open line swept round the axis, so it is written as a surface, with the
-        sweep on axis 0 where the writer wants the closed direction.
-
-        '''
+        '''One swept body, a solid closed round its section.'''
 
         if not present(x, y, z):
             return
         grid = sectionFirst(x, y, z, sectionOnAxis)
         name = f'{os.path.basename(stem)}{body}'
-        if not stepWriter.gridCloses(grid, axis = 0) and stepWriter.gridCloses(grid, axis = 1):
-            attempt(body, lambda path: stepWriter.writeSweptSurface(
-                path, np.transpose(grid, (1, 0, 2)), name = name, sectionDegree = 3,
-                sweepDegree = sectionDegree))
-            return
         attempt(body, lambda path: stepWriter.writeSweptSolid(
             path, grid, name = name, sectionDegree = sectionDegree, sweepDegree = 3, voids = voids))
 

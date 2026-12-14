@@ -168,6 +168,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             unset = value is None or (isinstance(value, float) and np.isnan(value))
             return default if unset else float(value)
 
+        # A width that may change round a volute: one number, or a list with one per cross section
+        def valuesOr(name, default):
+            value = inputsPath.get(name)
+            if isinstance(value, (list, tuple, np.ndarray)):
+                return [float(entry) for entry in value]
+            return valueOr(name, default)
+
         # -- Read dict and assign values -- #
 
         # -- Contour Definition Inputs -- #
@@ -383,6 +390,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.inletVoluteCrossSection        = inputsPath['inletVoluteCrossSection']
         nozzle.inletVoluteAlignment           = inputsPath['inletVoluteAlignment']
         nozzle.inletVolutePrintability        = inputsPath['inletVolutePrintability']
+        nozzle.inletVoluteSupportThickness    = valuesOr('inletVoluteSupportThickness', 0.75e-3)
         nozzle.inletVoluteTilt                = inputsPath['inletVoluteTilt']
         nozzle.inletGraylocDiameter           = inputsPath['inletGraylocDiameter']
         nozzle.inletVoluteAxialOffset         = inputsPath['inletVoluteAxialOffset']
@@ -391,6 +399,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.outletVoluteCrossSection       = inputsPath['outletVoluteCrossSection']
         nozzle.outletVoluteAlignment          = inputsPath['outletVoluteAlignment']
         nozzle.outletVolutePrintability       = inputsPath['outletVolutePrintability']
+        nozzle.outletVoluteSupportThickness   = valuesOr('outletVoluteSupportThickness', 0.75e-3)
         nozzle.outletVoluteTilt               = inputsPath['outletVoluteTilt']
         nozzle.outletGraylocDiameter          = inputsPath['outletGraylocDiameter']
         nozzle.outletVoluteAxialOffset        = inputsPath['outletVoluteAxialOffset']
@@ -596,6 +605,21 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = key,
                 value = getattr(nozzle, key),
                 validRange = ', '.join(VOLUTEPRINTABILITY))
+
+    # A drawn support takes its wall's width, one value or one per cross section of its volute
+    for flag, key, widthKey in (('makeInletVolute', 'inletVolutePrintability', 'inletVoluteSupportThickness'),
+                                ('makeOutletVolute', 'outletVolutePrintability', 'outletVoluteSupportThickness')):
+        if getattr(nozzle, flag) != 'on' or getattr(nozzle, key) == 'off':
+            continue
+        width = np.atleast_1d(np.asarray(getattr(nozzle, widthKey), dtype = float))
+        sections = getattr(nozzle, 'numCSVolute', None)
+        if width.size not in (1, sections) or not np.all(np.isfinite(width)) or np.any(width <= 0.0):
+            raise InvalidInputError(
+                message = (f'{widthKey} is the print support wall\'s width: one positive value, or '
+                           f'one per volute cross section ({sections} of them).'),
+                parameterName = widthKey,
+                value = getattr(nozzle, widthKey),
+                validRange = f'a positive width [m], or {sections} of them')
 
     if (nozzle.makeInletVolute == 'on' or nozzle.makeOutletVolute == 'on') \
             and nozzle.voluteScrollType not in SCROLLTYPES:

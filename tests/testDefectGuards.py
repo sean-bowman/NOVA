@@ -438,10 +438,13 @@ class TestTheOutletOnlyBuild:
         outer, inner = kernel.shells(shape)
         thinnest = float(np.min(nozzle.outletVolute.wallThickness)) * 1e3     # [mm]
 
-        # The shell is the passage offset by the sized thickness in each section's plane, so where
-        # the passage leans out of that plane the wall square to the surface is thinner by the
-        # cosine of the lean (docs/structuralGeometryRoadmap.md, Where NOVA stands)
-        assert 0.9 * thinnest < kernel.gap(outer, inner) <= thinnest + 1e-6
+        # The shell stands the sized thickness off the passage along its normal at every grid
+        # point. Between sections the cubic fit rounds the ring's tongue, where the area law kinks,
+        # and the fitted wall there comes 1.7 per cent under at this run's 24 sections. An offset
+        # in each section's plane also thins it by the cosine of the passage's lean, to 0.969 of
+        # the sized wall here, which the bound refuses (docs/structuralGeometryRoadmap.md, Where
+        # NOVA stands)
+        assert 0.975 * thinnest < kernel.gap(outer, inner) <= thinnest + 1e-6
 
     def testAScrollPastTheBoreLimitIsRefused(self, outletOnly):
 

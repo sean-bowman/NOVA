@@ -29,8 +29,23 @@ CAD softwares.
 thickness, array of wall thickness, or hoop stress parameters. To size
 walls by hoop stress, both the target hoop stress and pressure 
 differential between the fluid volume and ambient must be passed in.
-Hoop stress wall thickness calculations are done with respect to the 
+Hoop stress wall thickness calculations are done with respect to the
 hydraulic diameter by calling the utils hoop stress calculator.
+
+> The shell stands off the swept passage along the passage's own normal
+(`geometryTools.offsetSweptSurface`), not in each section's plane. Where
+the area grows or shrinks around the scroll the passage leans out of its
+section planes, and an offset drawn in the plane leaves the wall thinner
+than sized by the cosine of that lean: 13.9 degrees and 0.971 of the
+sized wall on the shipped nozzle's outlet volute. The area law kinks at a
+ring's tongue and throat, and a squircle has a corner, so the shell is
+mitered there and stands the full thickness off the faces either side.
+
+> A circular section can carry a print support inside it, 'thick' (a
+wall and two filleted transitions) or 'thin' (a wall and a wedge under
+the crown). Its wall is `supportThickness` wide, one value or one per
+cross section, and reaches that far into the volute wall to join it, so
+it must be thinner than that wall.
 
 > The numbers a cross section measures live in voluteSections.py: the area, perimeter and
 hydraulic diameter of each family, the area law that distributes them around the wrap, and where
@@ -54,12 +69,12 @@ import numpy as np
 
 from . import progress
 from .exports import py2cad
-from .geometryTools import DCM, intersection, parallelOffset
+from .geometryTools import DCM, intersection, offsetSweptSurface, parallelOffset
 from .voluteSections import (VOLUTEPRINTABILITY, anchorOffset,
                              characteristicLengthFromArea, checkFamily,
                              checkScrollType, resolveScrollAreas,
-                             scrollAreaDistribution, sectionHydraulicDiameter,
-                             tongueGapAngle)
+                             scrollAreaCreases, scrollAreaDistribution,
+                             sectionHydraulicDiameter, tongueGapAngle)
 
 def sweptSectionAreas(x, y, z):
 
@@ -130,6 +145,81 @@ def rollAboutAxis(rollAngle, source, destination) -> None:
                 valueMatrix = [sourceX[i,:], sourceY[i,:], sourceZ[i,:]],
                 rotationOrder = 'xyz')
 
+def wallThicknessDistribution(sections: int, wallThickness = None, wallHoopStress: float = None,
+                              pressureDifferential: float = None, hydraulicDiameter = None,
+                              bendRadius = None, minimumThickness: float = 0.0) -> np.ndarray:
+
+    '''
+
+    The volute wall's thickness at each cross section [m]: as given, or sized by hoop stress.
+
+    Parameters:
+    -----------
+    sections : int
+        Number of cross sections.
+    wallThickness : float or array-like, optional
+        One thickness, or one per cross section [m].
+    wallHoopStress : float, optional
+        Allowable hoop stress, including the factor of safety, to size the wall by instead [Pa].
+    pressureDifferential : float, optional
+        Pressure across the wall, needed to size by stress [Pa].
+    hydraulicDiameter : array-like, optional
+        Hydraulic diameter of each section, needed to size by stress [m].
+    bendRadius : float or array-like, optional
+        Distance from the scroll axis to each section's centre, which carries the toroidal crotch
+        correction [m].
+    minimumThickness : float
+        Floor a stress-sized wall is held at, the thinnest the process prints [m].
+
+    Returns:
+    --------
+    np.ndarray
+        Thickness of each section [m].
+
+    Raises:
+    -------
+    Exception : when both a thickness and a stress are given, or a stress without its pressure
+    ValueError : when a thickness array does not carry one value per section
+
+    '''
+
+    N = sections
+
+    # catch invalid inputs
+    if wallThickness is not None and wallHoopStress is not None:
+        raise Exception('Please specify EITHER wall thickness OR wall hoop stress and pressure differential and hydraulic diameter.')
+    # generate wall thicknesses if not specified
+    if wallHoopStress is not None:
+
+        if pressureDifferential is None or hydraulicDiameter is None:
+            raise Exception('If sizing shell by hoop stress, please specify pressure differential.')
+
+        wallThickness = np.zeros((N))
+        bend = np.full(N, np.nan) if bendRadius is None \
+            else np.broadcast_to(np.asarray(bendRadius, dtype = float), (N,))
+        for i in range(N):
+            wallThickness[i] = hoopStressCalculator(hoopStress = wallHoopStress,
+                                                    pressureDifferential = pressureDifferential,
+                                                    diameter = hydraulicDiameter[i],
+                                                    bendRadius = None if np.isnan(bend[i])
+                                                    else bend[i])
+        # A printed wall cannot be thinner than the process draws, whatever the stress allows.
+        wallThickness = np.maximum(wallThickness, minimumThickness)
+    # catch prespecified wall thickness
+    if np.isscalar(wallThickness) or (np.ndim(wallThickness) == 0
+                                     and wallThickness is not None):
+        # constant wall thickness
+        return float(wallThickness)*np.ones((N))
+
+    # dynamic wall thickness
+    wallThickness = np.atleast_1d(np.asarray(wallThickness, dtype = float))
+    if wallThickness.size == 1:
+        return np.full(N, float(wallThickness[0]))
+    if wallThickness.size != N:
+        raise ValueError(f'A wall thickness array must carry one value per cross section, '
+                         f'{N} of them, or a single value. It carried {wallThickness.size}.')
+    return wallThickness
+
 def dynamicEggShell(yInnerCS, zInnerCS,
                     wallThickness:float=None,
                     wallHoopStress:float=None, pressureDifferential:float=None, hydraulicDiameter:float=None,
@@ -141,6 +231,10 @@ def dynamicEggShell(yInnerCS, zInnerCS,
     inner cross sections should be passed in BEFORE rolling (i.e. all CSs still in the YZ plane)
     includes automatic linear gap closure
     requires parallelOffset() and intersection() from utils
+
+    The offset lies in each section's plane. The volute's own shell is offset along the swept
+    passage's normal instead (Volute._offsetShell); this one places a squircle volute aligned by
+    its outer wall, through the corner it moves to.
 
     (N = number of cross sections, M = number of points p. cross section)
     inputs:
@@ -171,40 +265,8 @@ def dynamicEggShell(yInnerCS, zInnerCS,
     N = np.shape(yInnerCS)[0] # numCrossSections
     M = np.shape(yInnerCS)[1] # crossSectionResolution
 
-    ## Determine wall thickness
-    # catch invalid inputs
-    if wallThickness is not None and wallHoopStress is not None:
-        raise Exception('Please specify EITHER wall thickness OR wall hoop stress and pressure differential and hydraulic diameter.')
-    # generate wall thicknesses if not specified
-    if wallHoopStress is not None:
-
-        if pressureDifferential is None or hydraulicDiameter is None:
-            raise Exception('If sizing shell by hoop stress, please specify pressure differential.')
-
-        wallThickness = np.zeros((N))
-        bend = np.full(N, np.nan) if bendRadius is None \
-            else np.broadcast_to(np.asarray(bendRadius, dtype = float), (N,))
-        for i in range(N):
-            wallThickness[i] = hoopStressCalculator(hoopStress = wallHoopStress,
-                                                    pressureDifferential = pressureDifferential,
-                                                    diameter = hydraulicDiameter[i],
-                                                    bendRadius = None if np.isnan(bend[i])
-                                                    else bend[i])
-        # A printed wall cannot be thinner than the process draws, whatever the stress allows.
-        wallThickness = np.maximum(wallThickness, minimumThickness)
-    # catch prespecified wall thickness
-    if np.isscalar(wallThickness) or (np.ndim(wallThickness) == 0
-                                     and wallThickness is not None):
-        # constant wall thickness
-        wallThickness = float(wallThickness)*np.ones((N))
-    else:
-        # dynamic wall thickness
-        wallThickness = np.atleast_1d(np.asarray(wallThickness, dtype = float))
-        if wallThickness.size == 1:
-            wallThickness = np.full(N, float(wallThickness[0]))
-        elif wallThickness.size != N:
-            raise ValueError(f'A wall thickness array must carry one value per cross section, '
-                             f'{N} of them, or a single value. It carried {wallThickness.size}.')
+    wallThickness = wallThicknessDistribution(N, wallThickness, wallHoopStress, pressureDifferential,
+                                              hydraulicDiameter, bendRadius, minimumThickness)
 
     # preallocate
     yShellCS, zShellCS = [np.zeros((N,M)) for _ in range(2)]
@@ -373,6 +435,7 @@ class Volute:
                  expandedCharLen:               float = None,
                  printabilityAngle:             float = 0,
                  circlePrintability:            str   = 'off',
+                 supportThickness:              float = 0.75e-3,
                  wallThickness:                 float = None,
                  minWallThickness:              float = 0.0,
                  wallHoopStress:                float = None,
@@ -409,7 +472,8 @@ class Volute:
 
         # Printability criteria
         self.printabilityAngle  = printabilityAngle  # [deg] Angle of geometry with printability concerns
-        self.circlePrintability = circlePrintability # 'on' , 'off' flag for interior support wall for circle volute
+        self.circlePrintability = circlePrintability # 'off' , 'thick' , 'thin' support inside a circular section
+        self.supportThickness   = supportThickness   # [m] support wall width, scalar or one per cross section
 
         # Wall options
         self.wallThickness        = wallThickness        # [m] scalar or vector or None
@@ -501,6 +565,8 @@ class Volute:
             raise ValueError(f'A printability support is drawn for a circular cross section only, '
                              f'not for {family!r}. Draw the section as a circle, or leave the '
                              f'support off.')
+        if support in ('thick', 'thin'):
+            self.supportThickness = self._supportThicknesses()
 
         match family:
             case 'circle':
@@ -546,6 +612,54 @@ class Volute:
 
         return tongueGapAngle(self.voluteScrollRadius, self.wallThickness, self.numCrossSections)
 
+    def _supportThicknesses(self) -> np.ndarray:
+
+        '''
+
+        The print support's wall width at each cross section [m].
+
+        Raises:
+        -------
+        ValueError : unless it is one positive value or one per cross section
+
+        '''
+
+        value = np.atleast_1d(np.asarray(self.supportThickness, dtype = float))
+        if value.size == 1:
+            value = np.full(self.numCrossSections, float(value[0]))
+        elif value.size != self.numCrossSections:
+            raise ValueError(f'A support thickness carries one value per cross section, '
+                             f'{self.numCrossSections} of them, or a single value. It carried '
+                             f'{value.size}.')
+        if not np.all(np.isfinite(value)) or np.any(value <= 0.0):
+            raise ValueError(f'A support thickness must be positive, not {self.supportThickness!r}.')
+        return value
+
+    def _offsetShell(self, x: np.ndarray, y: np.ndarray, z: np.ndarray, corners: tuple = ()) -> tuple:
+
+        '''
+
+        The shell round the swept passage, offset along the passage's normal by the wall thickness.
+
+        The ring's tongue and throat are kinks of the area law and `corners` are the section's own,
+        and the shell is mitered at both, so it stands the full thickness off the faces either side.
+        A support reaches its own width into the wall to join it, so a support as wide as the wall
+        at any section would stand out through it, and is refused.
+
+        '''
+
+        if str(self.circlePrintability).lower() in ('thick', 'thin'):
+            short = np.nonzero(np.asarray(self.supportThickness) >= self.wallThickness)[0]
+            if short.size:
+                raise ValueError(f'A print support reaches its own width into the volute wall to join '
+                                 f'it, so it must be thinner than the wall. At cross section '
+                                 f'{short[0]} the support is {self.supportThickness[short[0]]*1e3:.3f} '
+                                 f'mm wide and the wall {self.wallThickness[short[0]]*1e3:.3f} mm.')
+
+        creases = scrollAreaCreases(self.numCrossSections, str(self.scrollType).lower())
+        return offsetSweptSurface(x, y, z, self.wallThickness, sectionCorners = corners,
+                                  sweepCreases = creases)
+
     def generateCircleVolute(self):
 
         '''
@@ -564,13 +678,12 @@ class Volute:
         
         '''
 
-        def drawCircleSupportThick(R):
+        def drawCircleSupportThick(R, t):
 
-            # scope inputs
+            # scope inputs; t is the support wall's width [m]
             thetaCirc   = np.linspace(0, 2*np.pi, self.crossSectionResolution)
             yCircleWall = R*np.cos(thetaCirc)
             zCircleWall = R*np.sin(thetaCirc)
-            t           = 0.00075        # printability thickness, [m]
             r           = 0.001          # printability fillet radius, [m]
             a           = np.deg2rad(30) # printability angle, [deg]->[rad]
 
@@ -730,10 +843,9 @@ class Volute:
                     xInternalSupportFilletLowerCS,yInternalSupportFilletLowerCS,zInternalSupportFilletLowerCS,\
                     supportArea
 
-        def drawCircleSupportThin(R):
+        def drawCircleSupportThin(R, t):
 
-            # scope inputs
-            t           = 0.00075        # printability thickness, [m]
+            # scope inputs; t is the support wall's width [m]
             a           = np.deg2rad(30) # printability angle, [deg]->[rad]
 
             ## upper fillet
@@ -754,12 +866,23 @@ class Volute:
             yInternalSupportFilletUpperCS = np.concatenate([yArc,yTri,[yArc[0]]])
             zInternalSupportFilletUpperCS = np.concatenate([zArc,zTri,[zArc[0]]])
 
-            ## sheet
-            xInternalSupportWallCS = [0,0]
-            yInternalSupportWallCS = [0,0]
-            zInternalSupportWallCS = [-R,triCenter[1]]
+            ## wall: t wide, from t into the volute wall at the foot of the section to t into the wedge
+            half = t/2
+            zTop = triCenter[1] + t
+            if zTop >= np.sqrt(R**2 - half**2):
+                raise ValueError(f'A thin print support {t*1e3:.3f} mm wide does not fit a section of '
+                                 f'radius {R*1e3:.3f} mm: its wall would reach through the crown.')
+            xInternalSupportWallCS = np.zeros(5)
+            yInternalSupportWallCS = np.array([half, -half, -half, half, half])
+            zInternalSupportWallCS = np.array([zTop, zTop, -R - t, -R - t, zTop])
 
-            supportArea = np.abs(np.trapezoid(zInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS)) + 0.002*abs(zInternalSupportWallCS[0]-zInternalSupportWallCS[1])
+            # Area the support blocks inside the section: the wedge under the crown, and the wall
+            # between the foot of the circle and the wedge's sloped underside, integrated exactly
+            wedge = np.abs(np.trapezoid(np.concatenate([zArc - t, zTri, [zArc[0] - t]]),
+                                        yInternalSupportFilletUpperCS))
+            wall = t*triCenter[1] + half**2*np.tan(a) + half*np.sqrt(R**2 - half**2) \
+                + R**2*np.arcsin(half/R)
+            supportArea = wedge + wall
 
             return xInternalSupportWallCS,       yInternalSupportWallCS,       zInternalSupportWallCS,\
                     xInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS,\
@@ -798,12 +921,13 @@ class Volute:
                 [np.zeros((self.numCrossSections,int(self.crossSectionResolution+1))) for _ in range(3)]
         if self.circlePrintability.lower() == 'thin':
             xInternalSupportWallCS,yInternalSupportWallCS,zInternalSupportWallCS = \
-                [np.zeros((self.numCrossSections,2)) for _ in range(3)]
+                [np.zeros((self.numCrossSections,5)) for _ in range(3)]
             xInternalSupportFilletUpperCS,yInternalSupportFilletUpperCS,zInternalSupportFilletUpperCS = \
                 [np.zeros((self.numCrossSections,self.crossSectionResolution)) for _ in range(3)]
         thetaCirc = np.linspace(0, 2*np.pi, self.crossSectionResolution)
         counter = np.zeros((self.numCrossSections))
         supportAreaDistribution = np.zeros((self.numCrossSections))
+        supportWidth = np.asarray(self.supportThickness, dtype = float)
         # loop
         if str(self.progressbar).lower() == 'on':
             print('Generating Volute Cross Sections:')
@@ -816,10 +940,15 @@ class Volute:
             # draw circle support
             if self.circlePrintability.lower() == 'thick':
 
-                xInternalSupportWallCS[i,:],       yInternalSupportWallCS[i,:],       zInternalSupportWallCS[i,:],       \
-                xInternalSupportFilletUpperCS[i,:],yInternalSupportFilletUpperCS[i,:],zInternalSupportFilletUpperCS[i,:],\
-                xInternalSupportFilletLowerCS[i,:],yInternalSupportFilletLowerCS[i,:],zInternalSupportFilletLowerCS[i,:],\
-                supportArea = drawCircleSupportThick(R)
+                try:
+                    xInternalSupportWallCS[i,:],       yInternalSupportWallCS[i,:],       zInternalSupportWallCS[i,:],       \
+                    xInternalSupportFilletUpperCS[i,:],yInternalSupportFilletUpperCS[i,:],zInternalSupportFilletUpperCS[i,:],\
+                    xInternalSupportFilletLowerCS[i,:],yInternalSupportFilletLowerCS[i,:],zInternalSupportFilletLowerCS[i,:],\
+                    supportArea = drawCircleSupportThick(R, supportWidth[i])
+                except IndexError as error:
+                    raise ValueError(f'A thick print support {supportWidth[i]*1e3:.3f} mm wide does '
+                                     f'not fit a section of radius {R*1e3:.3f} mm: its fillets find '
+                                     f'no wall to meet.') from error
 
                 nominalArea = np.pi*(R**2)
                 usableArea = nominalArea - supportArea
@@ -833,7 +962,7 @@ class Volute:
                     xInternalSupportWallCS[i,:],       yInternalSupportWallCS[i,:],       zInternalSupportWallCS[i,:],       \
                     xInternalSupportFilletUpperCS[i,:],yInternalSupportFilletUpperCS[i,:],zInternalSupportFilletUpperCS[i,:],\
                     xInternalSupportFilletLowerCS[i,:],yInternalSupportFilletLowerCS[i,:],zInternalSupportFilletLowerCS[i,:],\
-                    supportArea = drawCircleSupportThick(R)
+                    supportArea = drawCircleSupportThick(R, supportWidth[i])
 
                     nominalArea = np.pi*(R**2)
                     usableArea  = nominalArea - supportArea
@@ -845,7 +974,7 @@ class Volute:
 
                 xInternalSupportWallCS[i,:],       yInternalSupportWallCS[i,:],       zInternalSupportWallCS[i,:],       \
                 xInternalSupportFilletUpperCS[i,:],yInternalSupportFilletUpperCS[i,:],zInternalSupportFilletUpperCS[i,:],\
-                supportArea = drawCircleSupportThin(R)
+                supportArea = drawCircleSupportThin(R, supportWidth[i])
 
                 nominalArea = np.pi*(R**2)
                 usableArea = nominalArea - supportArea
@@ -858,12 +987,13 @@ class Volute:
                     # draw circle support
                     xInternalSupportWallCS[i,:],       yInternalSupportWallCS[i,:],       zInternalSupportWallCS[i,:],       \
                     xInternalSupportFilletUpperCS[i,:],yInternalSupportFilletUpperCS[i,:],zInternalSupportFilletUpperCS[i,:],\
-                    supportArea = drawCircleSupportThin(R)
+                    supportArea = drawCircleSupportThin(R, supportWidth[i])
 
                     nominalArea = np.pi*(R**2)
                     usableArea  = nominalArea - supportArea
 
                 radiusDistribution[i] = R
+                supportAreaDistribution[i] = supportArea
 
             # move to anchor point
             dy, dz = anchorOffset(self.anchorBy, R)
@@ -887,30 +1017,20 @@ class Volute:
         self.hydraulicDiameter  = radiusDistribution*2
         self.crossSectionalArea = np.pi*(radiusDistribution**2)
 
-        # generate shell
+        # size the wall; the shell is drawn round the swept passage once it is in place
         if self.wallThickness is not None or self.wallHoopStress is not None:
             # Each section is a tube on its own bend radius, the radius of its centre, which is
             # where the toroidal correction to the hoop stress comes from.
             bendRadius = self.voluteScrollRadius + np.array(
                 [anchorOffset(self.anchorBy, R)[0] for R in radiusDistribution])
-            yShellCS, zShellCS, _, _, wallThickness= dynamicEggShell(yCS,zCS,
-                                                        self.wallThickness,
-                                                        self.wallHoopStress, self.pressureDifferential, self.hydraulicDiameter,
-                                                        bendRadius, self.minWallThickness)
-            self.wallThickness = wallThickness
-            xShellCS = np.zeros_like(xCS)
-            # catch inverted wall
-            if abs(np.trapezoid(yShellCS[0,:],zShellCS[0,:])) < abs(np.trapezoid(yCS[0,:],zCS[0,:])):
-                self.wallThickness *= -1
-                yShellCS, zShellCS, _, _, wallThickness= dynamicEggShell(yCS,zCS,
-                                                        self.wallThickness)
-            self.wallThickness = abs(wallThickness)
+            self.wallThickness = np.abs(wallThicknessDistribution(
+                self.numCrossSections, self.wallThickness, self.wallHoopStress,
+                self.pressureDifferential, self.hydraulicDiameter, bendRadius,
+                self.minWallThickness))
 
         # move cross sections to correct radius
         if self.alignWallBy == 'inner':
             yCS += self.voluteScrollRadius
-            if self.wallThickness is not None:
-                yShellCS += self.voluteScrollRadius
             if self.circlePrintability.lower() ==  'thick':
                 yInternalSupportWallCS += self.voluteScrollRadius
                 yInternalSupportFilletUpperCS += self.voluteScrollRadius
@@ -923,8 +1043,6 @@ class Volute:
             if self.wallThickness is None:
                 print('No outer wall to align by.')
                 yCS += self.voluteScrollRadius
-                if self.wallThickness is not None:
-                    yShellCS += self.voluteScrollRadius
                 if self.circlePrintability.lower() ==  'thick':
                     yInternalSupportWallCS += self.voluteScrollRadius
                     yInternalSupportFilletUpperCS += self.voluteScrollRadius
@@ -960,8 +1078,6 @@ class Volute:
                 for i in range(self.numCrossSections):
                     yCS[i,:] += self.voluteScrollRadius - y1p[i]
                     zCS[i,:] += -z1p[i]
-                    yShellCS[i,:] += self.voluteScrollRadius - y1p[i]
-                    zShellCS[i,:] += -z1p[i]
                     if self.circlePrintability.lower() ==  'thick':
                         yInternalSupportWallCS[i,:]        += self.voluteScrollRadius - y1p[i]
                         zInternalSupportWallCS[i,:]        += -z1p[i]
@@ -989,12 +1105,6 @@ class Volute:
         rollAboutAxis(rollAngle, (xCS, yCS, zCS),
                       (xVolute, yVolute, zVolute))
 
-        # roll outer wall cross sections about scroll axis to create mesh
-        if self.wallThickness is not None:
-            xShell, yShell, zShell = [np.zeros((self.numCrossSections,self.crossSectionResolution)) for _ in range(3)]
-            rollAboutAxis(rollAngle, (xShellCS, yShellCS, zShellCS),
-                          (xShell, yShell, zShell))
-
         # roll inner support cross sections about scroll axis to create mesh
         if self.circlePrintability.lower() == 'thick':
             xInternalSupportWall, yInternalSupportWall, zInternalSupportWall =                      \
@@ -1011,7 +1121,7 @@ class Volute:
                           (xInternalSupportFilletLower, yInternalSupportFilletLower, zInternalSupportFilletLower))
         if self.circlePrintability.lower() == 'thin':
             xInternalSupportWall, yInternalSupportWall, zInternalSupportWall =                      \
-                [np.zeros((self.numCrossSections,2)) for _ in range(3)]
+                [np.zeros((self.numCrossSections,5)) for _ in range(3)]
             xInternalSupportFilletUpper, yInternalSupportFilletUpper, zInternalSupportFilletUpper = \
                 [np.zeros((self.numCrossSections,self.crossSectionResolution)) for _ in range(3)]
             rollAboutAxis(rollAngle, (xInternalSupportWallCS, yInternalSupportWallCS, zInternalSupportWallCS),
@@ -1021,8 +1131,6 @@ class Volute:
 
         # axial location
         zVolute += self.axialOffset
-        if self.wallThickness is not None:
-            zShell += self.axialOffset
         if self.circlePrintability.lower() == 'thick':
             zInternalSupportWall        += self.axialOffset
             zInternalSupportFilletUpper += self.axialOffset
@@ -1030,6 +1138,11 @@ class Volute:
         if self.circlePrintability.lower() == 'thin':
             zInternalSupportWall        += self.axialOffset
             zInternalSupportFilletUpper += self.axialOffset
+
+        # The shell stands off the swept passage along its normal, which leans out of the section
+        # planes wherever the area changes round the scroll
+        if self.wallThickness is not None:
+            xShell, yShell, zShell = self._offsetShell(xVolute, yVolute, zVolute)
 
         # assign
         self.xVolute = xVolute
@@ -1413,12 +1526,13 @@ class Volute:
             # A squircle is drawn with its corner on the scroll radius, so its centre, and the bend
             # radius the toroidal correction reads, sits one characteristic length outboard.
             bendRadius = self.voluteScrollRadius + charLenDistribution
+            # The in-plane offset places a section aligned by its outer wall, through the corner
+            # it moves to; the shell itself is drawn round the swept passage further down
             yShellCS, zShellCS, y1p, z1p, wallThickness= dynamicEggShell(yCS,zCS,
                                                         self.wallThickness,
                                                         self.wallHoopStress, self.pressureDifferential, self.hydraulicDiameter,
                                                         bendRadius, self.minWallThickness)
             self.wallThickness = wallThickness
-            xShellCS = np.zeros_like(xCS)
             # catch inverted wall
             if abs(np.trapezoid(yShellCS[0,:],zShellCS[0,:])) < abs(np.trapezoid(yCS[0,:],zCS[0,:])):
                 self.wallThickness *= -1
@@ -1429,8 +1543,6 @@ class Volute:
         # move cross sections to correct radius
         if self.alignWallBy == 'inner':
             yCS += self.voluteScrollRadius
-            if self.wallThickness is not None:
-                yShellCS += self.voluteScrollRadius
             if self.circlePrintability.lower() ==  'thick':
                 yInternalSupportWallCS += self.voluteScrollRadius
                 yInternalSupportFilletUpperCS += self.voluteScrollRadius
@@ -1443,8 +1555,6 @@ class Volute:
             if self.wallThickness is None:
                 print('No outer wall to align by.')
                 yCS += self.voluteScrollRadius
-                if self.wallThickness is not None:
-                    yShellCS += self.voluteScrollRadius
                 if self.circlePrintability.lower() ==  'thick':
                     yInternalSupportWallCS += self.voluteScrollRadius
                     yInternalSupportFilletUpperCS += self.voluteScrollRadius
@@ -1456,8 +1566,6 @@ class Volute:
                 for i in range(self.numCrossSections):
                     yCS[i,:] -= self.voluteScrollRadius - y1p[i]
                     zCS[i,:] -= -z1p[i]
-                    yShellCS[i,:] -= self.voluteScrollRadius - y1p[i]
-                    zShellCS[i,:] -= -z1p[i]
                     if self.circlePrintability.lower() ==  'thick':
                         yInternalSupportWallCS[i,:]        -= self.voluteScrollRadius - y1p[i]
                         zInternalSupportWallCS[i,:]        -= -z1p[i]
@@ -1485,12 +1593,6 @@ class Volute:
         rollAboutAxis(rollAngle, (xCS, yCS, zCS),
                       (xVolute, yVolute, zVolute))
 
-        # roll outer wall cross sections about scroll axis to create mesh
-        if self.wallThickness is not None:
-            xShell, yShell, zShell = [np.zeros((self.numCrossSections,self.crossSectionResolution)) for _ in range(3)]
-            rollAboutAxis(rollAngle, (xShellCS, yShellCS, zShellCS),
-                          (xShell, yShell, zShell))
-
         # roll inner support cross sections about scroll axis to create mesh
         if self.circlePrintability.lower() == 'thick':
             xInternalSupportWall, yInternalSupportWall, zInternalSupportWall =                      \
@@ -1517,8 +1619,6 @@ class Volute:
 
         # axial location
         zVolute += self.axialOffset
-        if self.wallThickness is not None:
-            zShell += self.axialOffset
         if self.circlePrintability.lower() == 'thick':
             zInternalSupportWall        += self.axialOffset
             zInternalSupportFilletUpper += self.axialOffset
@@ -1526,6 +1626,11 @@ class Volute:
         if self.circlePrintability.lower() == 'thin':
             zInternalSupportWall        += self.axialOffset
             zInternalSupportFilletUpper += self.axialOffset
+
+        # The shell stands off the swept passage along its normal, mitered at the section's corner,
+        # which is its first point and its last
+        if self.wallThickness is not None:
+            xShell, yShell, zShell = self._offsetShell(xVolute, yVolute, zVolute, corners = (0,))
 
         # assign
         self.xVolute = xVolute

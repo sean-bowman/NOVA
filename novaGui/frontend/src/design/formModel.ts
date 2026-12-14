@@ -125,6 +125,11 @@ export function valueToText(spec: FieldSpec, value: ConfigValue, units: UnitTabl
     if (Array.isArray(value) && numberListKeys.has(spec.key)) {
         return value.map((number) => formatNumber(Number(number))).join(', ');
     }
+    if (Array.isArray(value) && spec.kind === 'floatList') {
+        // One number per entry, each shown in the row's unit
+        return value.map((number) => formatNumber(spec.dimension && unit
+            ? fromSI(units, Number(number), spec.dimension, unit) : Number(number))).join(', ');
+    }
     if (typeof value === 'object') {
         // A structured value, the film slots, round-trips as JSON text
         return JSON.stringify(value);
@@ -136,7 +141,8 @@ export type Parsed = { ok: true; value: ConfigValue } | { ok: false; message: st
 
 /**
  * An entry's text as a config value in SI: blank is null, int and float must parse, floatText
- * falls back to text, and a dimensioned value is converted from the unit shown.
+ * falls back to text, floatList takes one number or a comma-separated list, and a dimensioned
+ * value is converted from the unit shown.
  */
 export function textToValue(spec: FieldSpec, raw: string, units: UnitTable, unit: string | null, label?: string): Parsed {
     const text = raw.trim();
@@ -164,6 +170,16 @@ export function textToValue(spec: FieldSpec, raw: string, units: UnitTable, unit
         case 'floatText': {
             const number = Number(text);
             return { ok: true, value: Number.isFinite(number) ? convert(number) : text };
+        }
+        case 'floatList': {
+            // One number stays a number; several are a list, each converted from the unit shown
+            const parts = text.replace(/^\[|\]$/g, '').split(',').map((part) => part.trim()).filter(Boolean);
+            const numbers = parts.map(Number);
+            if (numbers.length === 0 || numbers.some((number) => !Number.isFinite(number))) {
+                return { ok: false, message: `${name}: '${text}' is not a number or a list of numbers` };
+            }
+            const converted = numbers.map(convert);
+            return { ok: true, value: converted.length === 1 ? converted[0] : converted };
         }
         default:
             break;

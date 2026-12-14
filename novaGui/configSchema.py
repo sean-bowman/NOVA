@@ -12,8 +12,10 @@ Each field is a Field record:
 
     key        config-dictionary key, verbatim
     label      human label shown in the form
-    kind       'bool' | 'int' | 'float' | 'text' | 'choice' | 'floatText'
-               ('floatText' parses as a float when it can, else stays a string)
+    kind       'bool' | 'int' | 'float' | 'text' | 'choice' | 'floatText' | 'floatList'
+               ('floatText' parses as a float when it can, else stays a string;
+               'floatList' is one number, or comma-separated numbers held as a list,
+               every one in the unit the row shows)
     choices    for 'choice': a list of (displayLabel, backendValue) pairs. A bare
                string is shorthand for a pair with the same label and value. The
                form shows the labels; get() returns the backend value.
@@ -97,7 +99,7 @@ class Field:
                 normalized.append((str(entry), entry))
         self.choices = normalized
 
-        if self.kind in ('float', 'int', 'floatText') and self.unit:
+        if self.kind in ('float', 'int', 'floatText', 'floatList') and self.unit:
             from .units import dimensionForUnit
             self.dimension = dimensionForUnit(self.unit)
 
@@ -306,6 +308,12 @@ def _inletVoluteOn(config: dict) -> bool:
 
 def _outletVoluteOn(config: dict) -> bool:
     return config.get('makeOutletVolute') in (True, 'on')
+
+def _inletSupportOn(config: dict) -> bool:
+    return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
+
+def _outletSupportOn(config: dict) -> bool:
+    return _outletVoluteOn(config) and config.get('outletVolutePrintability') in ('thick', 'thin')
 
 def _radiativeExtensionOn(config: dict) -> bool:
     return config.get('makeRadiativeExtension') in (True, 'on')
@@ -1031,8 +1039,14 @@ groups = [
               choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin')], default = 'off',
               showWhen = _inletVoluteOn,
               help = 'Overhang support drawn inside the inlet scroll. Thick braces it with a wall '
-                     'and two filleted transitions, thin with a sheet and one. Circular sections '
-                     'only.'),
+                     'and two filleted transitions, thin with a wall and a wedge under the crown. '
+                     'Circular sections only.'),
+        Field('inletVoluteSupportThickness', 'Inlet support thickness', 'floatList', default = 0.75e-3,
+              unit = 'm', showWhen = _inletSupportOn, fold = 'Inlet volute',
+              help = 'Width of the inlet support\'s wall. One value, or a comma-separated list with '
+                     'one per volute cross section to vary it round the scroll. The wall reaches '
+                     'its own width into the volute wall to join it, so it must be thinner than '
+                     'that wall.'),
         Field('inletVoluteTilt', 'Inlet volute tilt', 'float',
               default = None, unit = 'deg', showWhen = _inletVoluteOn, fold = 'Inlet volute',
               help = 'Tilt of the inlet volute cross section.'),
@@ -1064,8 +1078,14 @@ groups = [
               choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin')], default = 'off',
               showWhen = _outletVoluteOn,
               help = 'Overhang support drawn inside the outlet scroll. Thick braces it with a wall '
-                     'and two filleted transitions, thin with a sheet and one. Circular sections '
-                     'only.'),
+                     'and two filleted transitions, thin with a wall and a wedge under the crown. '
+                     'Circular sections only.'),
+        Field('outletVoluteSupportThickness', 'Outlet support thickness', 'floatList', default = 0.75e-3,
+              unit = 'm', showWhen = _outletSupportOn, fold = 'Outlet volute',
+              help = 'Width of the outlet support\'s wall. One value, or a comma-separated list with '
+                     'one per volute cross section to vary it round the scroll. The wall reaches '
+                     'its own width into the volute wall to join it, so it must be thinner than '
+                     'that wall.'),
         Field('outletVoluteTilt', 'Outlet volute tilt', 'float',
               default = None, unit = 'deg', showWhen = _outletVoluteOn, fold = 'Outlet volute',
               help = 'Tilt of the outlet volute cross section.'),

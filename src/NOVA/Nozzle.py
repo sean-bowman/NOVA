@@ -519,6 +519,7 @@ class Nozzle:
         self.inletVoluteCrossSection                  = None     # 'circle' , 'squarc'
         self.inletVoluteAlignment                     = None     # 'n' , 's' , 'o' , 'i' , 'no' , 'ni' , 'so' , 'si' , 'c'  (outward is 'i')
         self.inletVolutePrintability                  = None     # 'off' , 'thick' , 'thin
+        self.inletVoluteSupportThickness              = 0.75e-3  # [m] support wall width, one or one per section
         self.inletVoluteTilt                          = None     # [deg]
         self.inletGraylocDiameter: float | None       = None     # [in]
         self.inletVoluteAxialOffset                   = None     # [m]
@@ -526,6 +527,7 @@ class Nozzle:
         self.outletVoluteCrossSection                 = None     # 'circle' , 'squarc'
         self.outletVoluteAlignment                    = None     # 'n' , 's' , 'o' , 'i' , 'no' , 'ni' , 'so' , 'si' , 'c'
         self.outletVolutePrintability                 = None     # 'off' , 'thick' , 'thin
+        self.outletVoluteSupportThickness             = 0.75e-3  # [m] support wall width, one or one per section
         self.outletVoluteTilt                         = None     # [deg]
         self.outletGraylocDiameter: float | None      = None     # [in]
         self.outletVoluteAxialOffset                  = None     # [m]
