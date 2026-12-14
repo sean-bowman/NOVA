@@ -97,13 +97,17 @@ comes from its Gauss-Kronrod integral, except on a face fitted at degree one, wh
 integral misses by up to 1e-5; its adaptive integral holds there, and wanders by 1e-6 on smooth
 faces. Every fit passes through its source points to rounding.
 
-What is not validated: no commercial CAD package has read these files. SolidWorks opened a revolved
-wall written with the same header, units, product structure and surface entities, whose face loop
-ran clockwise; both it and OpenCASCADE accept either sense. A profile that reaches the axis closes
-its surface to a point, which needs a degenerate seam the writer does not emit, so it raises. The
-writer checks that a void lies inside its body's bounding box and no further, since finding where
-two surfaces meet is a kernel's job; the tests measure the volute shell's clearance round its
-passage with OpenCASCADE.
+A commercial reader opens them too. eDrawings read a set exported from the shipped engine and the
+two small runs cleanly, each body as the solid it is written as: a volute shell holding its passage
+as a void, a capped channel, the jacket, the turnaround ring, a thin print support's wall and a
+squircle volute shell. SolidWorks opened a revolved wall written with the same header, units,
+product structure and surface entities, whose face loop ran clockwise; both it and OpenCASCADE
+accept either sense.
+
+What is not validated: a profile that reaches the axis closes its surface to a point, which needs a
+degenerate seam the writer does not emit, so it raises. The writer checks that a void lies inside
+its body's bounding box and no further, since finding where two surfaces meet is a kernel's job;
+the tests measure the volute shell's clearance round its passage with OpenCASCADE.
 
 Author: Sean Bowman
 
