@@ -1662,6 +1662,19 @@ def volutesFigure(nozzle):
     if outlet is not None:
         _addVoluteBranch(figure, nozzle, 'Outlet', 'outletVolute', colors)
 
+    # The shroud carrying the jacket along each flare's climb, and a multi-pass jacket's port from
+    # one down channel into its inlet manifold
+    from .nozzleVolutes import outlineSurface
+    for side in ('inlet', 'outlet'):
+        outline = getattr(nozzle, f'{side}ShroudOutline', None)
+        if outline is not None:
+            x, y, z = outlineSurface(outline)
+            figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = grey, opacity = 0.5,
+                                        showscale = False))
+    if getattr(nozzle, 'xInletPort', None) is not None:
+        figure.add_trace(go.Surface(x = nozzle.xInletPort, y = nozzle.yInletPort, z = nozzle.zInletPort,
+                                    colorscale = _solid(_color('accent')), opacity = 1, showscale = False))
+
     figure.update_layout(
         scene = dict(xaxis_title = 'Nozzle Radius [m]', yaxis_title = 'Nozzle Axis [m]',
                     zaxis_title = 'Nozzle Radius [m]'),
@@ -1720,6 +1733,13 @@ def channelMeshFigure(nozzle):
     figure.add_trace(go.Surface(x = nozzle.zChannel, y = nozzle.xChannel, z = nozzle.yChannel,
                                 colorscale = _solid(_color('accent')), opacity = 0.975,
                                 showscale = False))
+    # A multi-pass jacket's down channel, one slot round, and the return bend joining it to the
+    # middle channel at the aft end
+    if getattr(nozzle, 'xChannelDown', None) is not None:
+        for body, color in (('ChannelDown', _color('green')), ('ReturnBend', _color('yellow'))):
+            figure.add_trace(go.Surface(x = getattr(nozzle, f'z{body}'), y = getattr(nozzle, f'x{body}'),
+                                        z = getattr(nozzle, f'y{body}'), colorscale = _solid(color),
+                                        opacity = 0.975, showscale = False))
     # A split channel's daughters, which carry on where the parent's sweep ends
     if getattr(nozzle, 'xChannelSplitA', None) is not None:
         for daughter in ((nozzle.xChannelSplitA, nozzle.yChannelSplitA, nozzle.zChannelSplitA),

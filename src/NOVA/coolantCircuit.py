@@ -9,25 +9,26 @@ Four ways to carry a jacket's coolant are in use, and the first three are solved
 | Circuit | Name | Coolant path | Where it fits | Heritage |
 | --- | --- | --- | --- | --- |
 | `singlePass` | A. Single pass | In at the jacket's aft end, up every channel to the injector | Small chambers, and wherever a manifold at the aft end is acceptable | SSME nozzle tubes, NERVA |
-| `oneAndHalfPass` | B. One and a half pass | In at a manifold partway down the bell, down one family to a turnaround at the aft end, up the other to the injector; forward of the manifold every channel runs up | Hydrogen, which must be warmed before it reaches the throat; upper stages | J-2 (180 tubes down, 360 up), RL10 |
-| `twoPass` | C. Two pass | In at the injector end, down one family to a turnaround at the aft end, up the other | Large tube-wall boosters, which keep both manifolds forward of the gimbal | F-1 (alternating tubes, 70 percent of the fuel) |
+| `oneAndHalfPass` | B. One and a half pass | In at a manifold partway down the bell, down one family to return bends at the aft end, up the other to the injector; forward of the manifold every channel runs up | Hydrogen, which must be warmed before it reaches the throat; upper stages | J-2 (180 tubes down, 360 up), RL10 |
+| `twoPass` | C. Two pass | In at the injector end, down one family to return bends at the aft end, up the other | Large tube-wall boosters, which keep both manifolds forward of the gimbal | F-1 (alternating tubes, 70 percent of the fuel) |
 
 The fourth, a separate circuit over the extension (D), is solved in extensionCircuit.py.
 
-**Two passes in one jacket.** The two families alternate around the circumference, so at each
-station the wall's pitch is shared by every channel of both passes and each pass holds its own
-share of the hot wall. Each pass is marched by the same sizing march as a single pass, in the
-direction its coolant runs, with its own flow per channel; the pitch they share is the bound on
-both. The up pass starts where the down pass ends, less the turnaround's loss.
+**Two passes in one jacket.** The two families alternate around the circumference, one down
+channel beside each up channel, so at each station the wall's pitch is shared by every channel of
+both passes and each pass holds its own share of the hot wall. Each pass is marched by the same
+sizing march as a single pass, in the direction its coolant runs, with its own flow per channel;
+the pitch they share is the bound on both. At the aft end each down channel turns into the up
+channel beside it through a return bend (turnaround.py), so the families are equal in number, and
+the up pass starts where the down pass ends, less the bend's loss.
 
 **The rib between them.** Neighbors of the two passes carry coolant at different temperatures,
 and the warmer hands heat to the colder through the rib between them,
 
     G = 1 / (1 / (h_1 a) + t / (k a) + 1 / (h_2 a))
 
-per rib face (regenThermal.ribExchangeConductance). A down channel has two up neighbors; an up
-channel has two down neighbors at a 1:1 ratio and one at 1:2, so the faces each channel presents
-are counted per pass and the heat the two passes exchange balances. Since each pass's march needs
+per rib face (regenThermal.ribExchangeConductance). Each channel has two neighbors of the other
+pass, so each presents two rib faces and the heat the two passes exchange balances. Since each pass's march needs
 the other's coolant along the whole wall, the two are solved in turn, the down pass beside the up
 pass's profile and the up pass beside the new down pass, until the up coolant moves by less than a
 tolerance (Gauss-Seidel, as the Ievlev outer iteration in regenChannels is solved).
@@ -51,7 +52,7 @@ circuit on all three and the plain within 0.026 K, the methalox booster the furt
 here. What tests/testCoolantCircuit.py holds are the identities the coupling rests on: with the
 rib exchange switched off the passes are two independent marches; the heat the two coolants take
 on together is the heat the wall passes them; the rib heat one pass gains the other loses, to the
-iteration tolerance; the turnaround's loss is charged once and its turn keeps the coolant's
+iteration tolerance; the return bend's loss is charged once and its turn keeps the coolant's
 enthalpy; and the flow splits between the families in the ratio asked for. The rib conductance
 runs 2 to 40 percent above a two-dimensional conduction solve of the web between two circular
 channels (validation/coolingCircuits/phase4), the most for large channels at high coolant
@@ -80,7 +81,7 @@ from .channelSizing import solveChannelRadii
 from .errors import ConvergenceFailureError, InvalidInputError, createErrorContext
 from .fluidProperties import fluidProps
 from .geometryTools import sizedThroatRadius, throatStationIndex
-from .turnaround import DEFAULTVELOCITYRATIO, Turnaround, sizeTurnaround
+from .turnaround import ReturnBend, sizeReturnBend
 
 __all__ = ['COOLANTCIRCUITS', 'PassSolution', 'CircuitSolution', 'legProfile', 'passStations', 'passCounts',
            'solveCoolantCircuit']
@@ -147,8 +148,8 @@ class CircuitSolution:
         'oneAndHalfPass' or 'twoPass'.
     down, up : PassSolution
         The two passes.
-    turnaround : Turnaround
-        The ring the coolant turns in at the aft end.
+    turnaround : ReturnBend
+        The return bends the coolant turns in at the aft end.
     iterations : int
         Passes of the outer iteration.
     history : list
@@ -162,7 +163,7 @@ class CircuitSolution:
     circuit:           str
     down:              PassSolution
     up:                PassSolution
-    turnaround:        Turnaround
+    turnaround:        ReturnBend
     iterations:        int
     history:           list = field(default_factory = list)
     iterationProfiles: list = field(default_factory = list)
@@ -191,7 +192,7 @@ class CircuitSolution:
 
     def report(self) -> str:
 
-        '''A short text summary of the two passes and the turnaround.'''
+        '''A short text summary of the two passes and the return bends.'''
 
         downDrop = float(self.down.state.coolantInitialPressure - self.down.state.coolantExitPressure)
         upDrop = float(self.up.state.coolantInitialPressure - self.up.state.coolantExitPressure)
@@ -202,7 +203,7 @@ class CircuitSolution:
             f'  down: {self.down.channelCount} channels at {1e3*self.down.channelMassFlow:.2f} g/s each, '
             f'{float(self.down.state.coolantInitialTemperature):.1f} to '
             f'{float(self.down.state.coolantExitTemperature):.1f} K, {1e-6*downDrop:.3f} MPa',
-            f'  turnaround: {1e3*self.turnaround.sectionRadius:.1f} mm section radius, '
+            f'  return bends: {1e3*self.turnaround.bendRadius:.1f} mm centerline radius, '
             f'{1e-3*self.turnaround.pressureDrop:.1f} kPa',
             f'  up: {self.up.channelCount} channels at {1e3*self.up.channelMassFlow:.2f} g/s each, '
             f'{float(self.up.state.coolantInitialTemperature):.1f} to '
@@ -284,16 +285,16 @@ def passStations(circuit: str, xWall, rWall, nozzleScalingFactor, inletAreaRatio
             validRange = f'well below {areaRatio[-1]:.3g}')
     return stations[past[0]:], stations
 
-def passCounts(upChannelCount: int, passChannelRatio: float) -> tuple:
+def passCounts(upChannelCount: int) -> tuple:
 
     '''
 
     Channels of each pass, and the rib faces each channel presents to the other pass.
 
-    `upChannelCount` is the jacket's channel count, the channels reaching the injector. The down
-    pass has `passChannelRatio` of them: one for 1:1 alternation (F-1), one half for the J-2's 180
-    down to 360 up. Every down channel sits between two up channels; an up channel has two down
-    neighbors at 1:1 and one at 1:2.
+    `upChannelCount` is the jacket's channel count, the channels reaching the injector. Each down
+    channel turns into the up channel beside it through a return bend at the aft end, so the down
+    pass has as many, alternating with them (F-1), and every channel sits between two of the other
+    pass.
 
     Returns:
     --------
@@ -302,16 +303,12 @@ def passCounts(upChannelCount: int, passChannelRatio: float) -> tuple:
 
     '''
 
-    if passChannelRatio not in (1.0, 0.5):
+    count = int(upChannelCount)
+    if count < 2:
         raise InvalidInputError(
-            message = 'The passes alternate one down to one up, or one down to two up.',
-            parameterName = 'passChannelRatio', value = passChannelRatio, validRange = '1 or 0.5')
-    downCount = int(round(upChannelCount * passChannelRatio))
-    if downCount * round(1.0 / passChannelRatio) != upChannelCount:
-        raise InvalidInputError(
-            message = 'At one down to two up the jacket channel count must be even.',
-            parameterName = 'nChannel', value = upChannelCount, validRange = 'even')
-    return downCount, upChannelCount, 2.0, 2.0 * downCount / upChannelCount
+            message = 'A multi-pass jacket pairs each down channel with an up channel beside it.',
+            parameterName = 'nChannel', value = upChannelCount, validRange = 'at least 2')
+    return count, count, 2.0, 2.0
 
 def stationTemperatures(leaving, direction: str, inletTemperature: float) -> tuple:
 
@@ -463,10 +460,9 @@ def _solvePass(template, geometry, thermal, neighborTemperature, neighborCoeffic
             parameterName = 'nChannel', value = requested, validRange = f'at most {solved.nChannel}')
     return solved
 
-def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio: float = 1.0,
+def solveCoolantCircuit(base, geometry, thermal, circuit: str,
                         inletAreaRatio: float = None, material = None, factorOfSafety: float = 1.5,
                         minWallThickness: float = 0.0,
-                        turnaroundVelocityRatio: float = DEFAULTVELOCITYRATIO,
                         tolerance: float = 0.05, maxIterations: int = 30,
                         ribExchange: bool = True, accelerate: bool = True) -> CircuitSolution:
 
@@ -486,16 +482,12 @@ def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio:
         The thermal context.
     circuit : str
         'oneAndHalfPass' or 'twoPass'.
-    passChannelRatio : float
-        Down channels per up channel, 1 or 0.5.
     inletAreaRatio : float | None
         Where a one-and-a-half-pass circuit's inlet manifold sits on the diverging wall.
     material : str | None
-        Jacket alloy, for the turnaround's wall.
+        Jacket alloy, for the return bends' end wall.
     factorOfSafety, minWallThickness : float
-        For the turnaround's wall [-], [m].
-    turnaroundVelocityRatio : float
-        Turnaround turning velocity over the down channel velocity [-].
+        For the return bends' end wall [-], [m].
     tolerance : float
         Largest change between the up coolant a down pass is solved beside and the up coolant
         solved after it, at which the outer iteration has settled [K].
@@ -522,7 +514,7 @@ def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio:
     xWall, rWall = np.asarray(base.xRegenNozzleTrimmed), np.asarray(base.rRegenNozzleTrimmed)
     downStations, upStations = passStations(circuit, xWall, rWall, base.nozzleScalingFactor,
                                             inletAreaRatio)
-    downCount, upCount, downFaces, upFaces = passCounts(int(base.nChannel), float(passChannelRatio))
+    downCount, upCount, downFaces, upFaces = passCounts(int(base.nChannel))
     totalFlow = float(base.coolantMassFlow)
 
     # Every channel of both passes shares the pitch where both run; forward of a
@@ -534,7 +526,7 @@ def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio:
                               pitchCount, float(base.coolantInitialTemperature),
                               float(base.coolantInitialPressure))
 
-    history, upResults, downState, upState, ring = [], None, None, None, None
+    history, upResults, downState, upState, bend = [], None, None, None, None
     iterationProfiles = []
     downRise, upRise = None, None
     # The up pass the down pass is solved beside, by station: its coolant leaving each station
@@ -557,32 +549,34 @@ def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio:
         downMid, downRise = stationTemperatures(downResults['temperature'], 'coflow',
                                                 float(downState.coolantInitialTemperature))
 
-        # The turn at the aft end, at the down pass's last station
+        # The turn at the aft end, at the down pass's last station: each down channel into the up
+        # channel beside it, round a return bend whose centerline radius is half the pitch between
+        # their centerlines there
         endTemperature, endPressure = float(downState.coolantExitTemperature), float(downState.coolantExitPressure)
         density = float(np.atleast_1d(fluidProps(base.coolant, 'TP', 'D', endTemperature, endPressure))[0])
+        viscosity = float(np.atleast_1d(fluidProps(base.coolant, 'TP', 'VIS', endTemperature, endPressure))[0])
         downRadius = float(np.asarray(downState.channelRadius)[-1])
-        wallRadius = float(rWall[-1])
         upRadiusGuess = downRadius if upState is None else float(np.asarray(upState.channelRadius)[-1])
-        ring = sizeTurnaround(
+        wallSlope = np.hypot(xWall[-1] - xWall[-2], rWall[-1] - rWall[-2])
+        centerlineRadius = float(rWall[-1]) + (float(base.hotWallThickness) + 0.5 * (downRadius + upRadiusGuess)) \
+            * (xWall[-1] - xWall[-2]) / wallSlope
+        bend = sizeReturnBend(
             channelMassFlow  = totalFlow / downCount,
             density          = density,
-            downFlowArea     = np.pi * downRadius**2,
-            upFlowArea       = np.pi * upRadiusGuess**2 * downCount / upCount,
-            pitch            = 2.0 * np.pi * (wallRadius + float(base.hotWallThickness)) / (upCount + downCount),
-            wallRadius       = wallRadius,
-            axialPosition    = float(xWall[-1]),
-            channelDepth     = 2.0 * max(downRadius, upRadiusGuess),
-            hotWallThickness = float(base.hotWallThickness),
+            viscosity        = viscosity,
+            downBoreRadius   = downRadius,
+            upBoreRadius     = upRadiusGuess,
+            pitch            = 2.0 * np.pi * centerlineRadius / (upCount + downCount),
             pressure         = endPressure,
             yieldStrength    = voluteYieldStrength(material, endTemperature),
             factorOfSafety   = factorOfSafety,
             minWallThickness = minWallThickness,
-            velocityRatio    = turnaroundVelocityRatio)
+            surfaceRoughness = getattr(base, 'channelSurfaceRoughness', 0.0))
 
         # Back up the whole jacket, beside the down pass where it runs. The turn is adiabatic: the
         # coolant keeps its enthalpy and loses pressure, so it starts the up pass at the
         # temperature that enthalpy has at the lower pressure.
-        upPressure = endPressure - ring.pressureDrop
+        upPressure = endPressure - bend.pressureDrop
         enthalpy = float(np.atleast_1d(fluidProps(base.coolant, 'TP', 'H', endTemperature, endPressure))[0])
         upTemperature = float(np.atleast_1d(fluidProps(base.coolant, 'PH', 'T', upPressure, enthalpy))[0])
         upTemplate = _passState(base, upStations, 'counterflow', upCount, totalFlow / upCount,
@@ -639,7 +633,7 @@ def solveCoolantCircuit(base, geometry, thermal, circuit: str, passChannelRatio:
         circuit    = circuit,
         down       = PassSolution('down', downStations, downCount, totalFlow / downCount, downFaces, downState),
         up         = PassSolution('up', upStations, upCount, totalFlow / upCount, upFaces, upState),
-        turnaround = ring,
+        turnaround = bend,
         iterations = iteration,
         history    = history,
         iterationProfiles = iterationProfiles)

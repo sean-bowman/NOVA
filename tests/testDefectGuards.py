@@ -374,7 +374,7 @@ class TestTheOutletOnlyBuild:
         nozzle, _ = outletOnly
         written = set(os.listdir(nozzle.dataFolder))
 
-        for body in ('HotWall', 'Jacket', 'Channel', 'OutletVolute', 'OutletVoluteShell'):
+        for body in ('HotWall', 'Jacket', 'Channel', 'OutletVolute', 'OutletVoluteShell', 'OutletShroud'):
             assert f'guard{body}.step' in written
 
     def testItsGeometryFilesShareOneFrameInMillimeters(self, outletOnly):

@@ -1,0 +1,294 @@
+'''
+
+Tests for the inlet manifold of a one-and-a-half-pass jacket and the shroud round each flare's
+climb, in nozzleVolutes.py.
+
+The layout, the port and the end wall are held to closed forms on a cone and a cylinder. The built
+manifold and shrouds are held to what they are for: the scroll runs at the velocity asked, stands
+off the shell with its wall overlapping it, and opens onto every down channel through a port that
+starts inside the channel and ends inside the bore; each shroud starts on the jacket's end face,
+keeps outside the gas wall, and closes the channel's climb in to a hot wall past its end; the
+climb it follows is swept on stations of its own.
+
+Author: Sean Bowman
+
+'''
+
+import numpy as np
+import pytest
+
+from matplotlib.path import Path
+
+from NOVA.errors import InvalidInputError
+from NOVA.fluidProperties import fluidProps
+from NOVA.nozzleVolutes import (manifoldEndWall, manifoldPortLayout, outlineSurface, portOverBore,
+                                portTube)
+from NOVA.regenChannels import interfaceStations, interfacedStationFractions
+
+class TestThePortLayout:
+
+    '''A down family on a cone of half angle atan(0.5), 2 mm channels, 1 mm hot wall, 2 mm shell.'''
+
+    x = np.linspace(0.0, 0.1, 21)
+    r = 0.1 + 0.5 * x
+    angle = np.arctan(0.5)
+    along = np.array([np.cos(angle), np.sin(angle)])
+    normal = np.array([-np.sin(angle), np.cos(angle)])
+
+    def layout(self, lift = 5e-4):
+
+        return manifoldPortLayout(self.x, self.r, np.full(21, 2e-3), np.full(21, 2e-3), 1e-3, 2e-3,
+                                  lift = lift)
+
+    def testThePortStartsOnTheDownCenterlineOneRadiusAftOfItsEnd(self):
+
+        wall = np.array([0.0, 0.1]) + 2e-3 * self.along
+        assert self.layout()['start'] == pytest.approx(wall + 3e-3 * self.normal, abs = 1e-15)
+
+    def testTheBoreStandsTheLiftOffTheShellAlongTheNormal(self):
+
+        wall = np.array([0.0, 0.1]) + 2e-3 * self.along
+        # Hot wall, two channel radii and the shell, then the lift
+        assert self.layout()['anchor'] == pytest.approx(wall + 7.5e-3 * self.normal, abs = 1e-15)
+
+    def testThePortReachesItsOwnRadiusIntoTheBore(self):
+
+        layout = self.layout()
+        assert layout['portRadius'] == pytest.approx(portOverBore * 2e-3, rel = 1e-15)
+        assert layout['end'] == pytest.approx(layout['anchor'] + layout['portRadius'] * self.normal, abs = 1e-15)
+
+    def testTheScrollLeansSquareToTheWall(self):
+
+        assert self.layout()['tilt'] == pytest.approx(-self.angle, rel = 1e-12)
+
+class TestThePortTube:
+
+    def testItIsARoundTubeBetweenItsEnds(self):
+
+        angle = 0.3
+        x, y, z = portTube([0.0, 0.1], [0.01, 0.12], 2e-3, angle, 33, 5)
+        start = np.array([0.0, 0.1 * np.cos(angle), 0.1 * np.sin(angle)])
+        end = np.array([0.01, 0.12 * np.cos(angle), 0.12 * np.sin(angle)])
+        axis = (end - start) / np.linalg.norm(end - start)
+        points = np.stack([x, y, z], axis = -1)
+        for j in range(5):
+            center = start + j / 4 * (end - start)
+            spokes = points[:, j] - center
+            assert np.linalg.norm(spokes, axis = 1) == pytest.approx(np.full(33, 2e-3), rel = 1e-12)
+            assert np.max(np.abs(spokes @ axis)) < 1e-15
+
+class TestTheEndWall:
+
+    '''Up channels on a cylinder of 0.1 m, 4 mm forward of x = 0.08 and 2 mm aft of 0.1.'''
+
+    x = np.linspace(0.0, 0.2, 201)
+    r = np.full(201, 0.1)
+    slot = 2.0 * np.pi / 120
+
+    def upRadius(self, wide = 4e-3):
+
+        return np.interp(self.x, [0.0, 0.08, 0.1, 0.2], [wide, wide, 2e-3, 2e-3])
+
+    def testItRunsToWhereAnUpChannelFirstReachesTheDownLine(self):
+
+        # On the cylinder the up channel reaches the down channel's band where its half width
+        # passes the centerline arc to the down channel less the down channel's radius
+        reach = (0.101 * self.slot - 2e-3) / (1.0 - self.slot)
+        crossing = 0.08 + (4e-3 - reach) / 0.1
+        wall = manifoldEndWall(self.x, self.r, self.upRadius(), 1e-3, self.slot, 0.12, 2e-3, self.x, self.r)
+        assert wall == pytest.approx(0.12 - crossing, abs = 5e-5)
+
+    def testAnUpChannelThatNeverReachesItLeavesTheWholeJacket(self):
+
+        wall = manifoldEndWall(self.x, self.r, self.upRadius(wide = 2e-3), 1e-3, self.slot, 0.12, 2e-3,
+                               self.x, self.r)
+        assert wall == pytest.approx(0.12, rel = 1e-12)
+
+# -- A one-and-a-half-pass jacket with its inlet manifold and outlet volute, built -- #
+
+MANIFOLD = dict(regenTruncationType = 'er', regenTruncationValue = 10.0, makeRadiativeExtension = False,
+                makeInletVolute = True, makeOutletVolute = True, filmCooling = False,
+                numCrossSections = 30, nChannel = 30, coolantCircuit = 'oneAndHalfPass',
+                coolantInletAreaRatio = 3.0, inletManifoldVelocity = 15.0)
+
+@pytest.fixture(scope = 'module')
+def manifold(tmp_path_factory):
+
+    from testDefectGuards import runConfiguration
+
+    return runConfiguration(tmp_path_factory.mktemp('manifold'), **MANIFOLD)
+
+def meridional(x, y, z) -> tuple:
+
+    return np.asarray(x, dtype = float), np.hypot(y, z)
+
+class TestTheBuiltManifold:
+
+    def testItsThroatRunsAtTheVelocityAsked(self, manifold):
+
+        density = float(np.atleast_1d(fluidProps(manifold.coolant, 'TP', 'D', manifold.coolantInitialTemperature,
+                                                 manifold.coolantInitialPressure))[0])
+        # A ring is fed at its throat and runs half the flow each way round
+        assert manifold.inletVoluteVelocity == pytest.approx(15.0, rel = 1e-12)
+        assert manifold.inletVoluteThroatArea == pytest.approx(
+            0.5 * manifold.coolantMassFlow / (density * 15.0), rel = 1e-12)
+
+    def testItsTongueOpensOntoThePortItFeeds(self, manifold):
+
+        port = 2.0 * portOverBore * float(np.asarray(manifold.coolantCircuitSolution.down.state.channelRadius)[0])
+        assert manifold.inletVolute.interfaceHydraulicDiameter >= 1.1 * port * (1.0 - 1e-12)
+
+    def testItsBoreStandsOffTheShellAndItsWallOverlapsIt(self, manifold):
+
+        shellX, shellR = np.asarray(manifold.xNozzleShell), np.asarray(manifold.rNozzleShell)
+        for body, sign in (('InletVolute', 1.0), ('InletVoluteShell', -1.0)):
+            x, r = meridional(*(getattr(manifold, f'{c}{body}') for c in 'xyz'))
+            near = (x > shellX.min()) & (x < shellX.max())
+            gap = r[near] - np.interp(x[near], shellX, shellR)
+            assert sign * gap.min() > 0.0, body
+
+    def testThePortRunsFromTheDownChannelIntoTheBore(self, manifold):
+
+        x, r = meridional(manifold.xInletPort, manifold.yInletPort, manifold.zInletPort)
+        start = np.array([x[:-1, 0].mean(), r[:-1, 0].mean()])
+        end = np.array([x[:-1, -1].mean(), r[:-1, -1].mean()])
+        down = manifold.coolantCircuitSolution.down.state
+        radius = float(np.asarray(down.channelRadius)[0])
+
+        # It starts on the down channel's centerline, a channel radius aft of its forward end
+        xDown, rDown = meridional(manifold.xChannelDown[:-1], manifold.yChannelDown[:-1], manifold.zChannelDown[:-1])
+        centers = np.column_stack([xDown.mean(axis = 0), rDown.mean(axis = 0)])
+        assert np.linalg.norm(start - centers[0]) == pytest.approx(radius, rel = 1e-2)
+
+        # And it ends inside the scroll's bore by its own radius, at the section beside it
+        xV, rV = meridional(manifold.xInletVolute, manifold.yInletVolute, manifold.zInletVolute)
+        portAngle = np.arctan2(manifold.zInletPort[:-1, 0].mean(), manifold.yInletPort[:-1, 0].mean())
+        angles = np.arctan2(manifold.zInletVolute[:, :-1].mean(axis = 1), manifold.yInletVolute[:, :-1].mean(axis = 1))
+        section = int(np.argmin(np.abs(np.angle(np.exp(1j * (angles - portAngle))))))
+        center = np.array([xV[section, :-1].mean(), rV[section, :-1].mean()])
+        sectionRadius = np.hypot(xV[section, :-1] - center[0], rV[section, :-1] - center[1]).mean()
+        assert sectionRadius - np.linalg.norm(end - center) == pytest.approx(portOverBore * radius, rel = 2e-2)
+
+    def testTheDownChannelsForwardEndIsClosed(self, manifold):
+
+        assert manifold.inletManifoldEndWall >= manifold.minVoluteWallThickness
+
+class TestTheManifoldRefusals:
+
+    def testATwoPassJacketTakesNone(self, tmp_path):
+
+        from testDefectGuards import runConfiguration
+
+        with pytest.raises(InvalidInputError, match = 'no inlet manifold is built'):
+            runConfiguration(tmp_path, **{**MANIFOLD, 'coolantCircuit': 'twoPass'})
+
+    def testASquircleManifoldIsRefused(self, tmp_path):
+
+        from testDefectGuards import runConfiguration
+
+        with pytest.raises(InvalidInputError, match = 'circular section'):
+            runConfiguration(tmp_path, **{**MANIFOLD, 'inletVoluteCrossSection': 'squarc'})
+
+# -- The shroud round each flare's climb -- #
+
+@pytest.fixture(scope = 'module')
+def singlePass(tmp_path_factory):
+
+    from testDefectGuards import runConfiguration
+
+    return runConfiguration(tmp_path_factory.mktemp('shrouds'), makeRadiativeExtension = False)
+
+def shrouds(manifold, singlePass):
+
+    '''Each shroud built: the outlet's on both runs, the aft inlet's on the single pass.'''
+
+    return [(manifold, 'outlet', 0), (singlePass, 'outlet', 0), (singlePass, 'inlet', -1)]
+
+class TestTheShroud:
+
+    def testThereIsOneForEachFlare(self, manifold, singlePass):
+
+        assert manifold.inletShroudOutline is None
+        for nozzle, side, _ in shrouds(manifold, singlePass):
+            assert getattr(nozzle, f'{side}ShroudOutline') is not None
+
+    def testItStartsOnTheJacketsEndFace(self, manifold, singlePass):
+
+        for nozzle, side, end in shrouds(manifold, singlePass):
+            face = getattr(nozzle, f'{side}ShroudOutline')[3]
+            assert face[0] == pytest.approx([nozzle.xNozzleShell[end], nozzle.xRegenNozzleTrimmed[end]], abs = 0.0)
+            assert face[1] == pytest.approx([nozzle.rNozzleShell[end], nozzle.rRegenNozzleTrimmed[end]], abs = 0.0)
+
+    def testItKeepsOutsideTheGasWall(self, manifold, singlePass):
+
+        for nozzle, side, _ in shrouds(manifold, singlePass):
+            x, r = getattr(nozzle, f'{side}ShroudOutline')[0]
+            order = np.argsort(nozzle.xNozzleWall)
+            wallX, wallR = np.asarray(nozzle.xNozzleWall)[order], np.asarray(nozzle.rNozzleWall)[order]
+            onWall = (x >= wallX[0]) & (x <= wallX[-1])
+            # The jacket's own end point sits on the resampled wall, within microns of the wall's
+            # polyline either way
+            assert np.all(r[onWall] >= np.interp(x[onWall], wallX, wallR) - 2e-5)
+
+    def climb(self, nozzle, side, end):
+
+        '''The channel's points over a flare's climb, in the meridional plane, and the shroud's loop.'''
+
+        outline = getattr(nozzle, f'{side}ShroudOutline')
+        loop = np.vstack([np.column_stack(piece)[:-1] for piece in outline])
+        count = nozzle.numOutletInterfaceCS if side == 'outlet' else nozzle.numInletInterfaceCS
+        stations = np.arange(count) if end == 0 else np.arange(nozzle.xChannel.shape[1] - count, nozzle.xChannel.shape[1])
+        x, r = meridional(nozzle.xChannel[:, stations], nozzle.yChannel[:, stations], nozzle.zChannel[:, stations])
+        return np.column_stack([x.ravel(), r.ravel()]), loop, outline
+
+    def testItClosesTheChannelsClimbIn(self, manifold, singlePass):
+
+        for nozzle, side, end in shrouds(manifold, singlePass):
+            points, loop, _ = self.climb(nozzle, side, end)
+            assert np.all(Path(loop).contains_points(points)), side
+
+    def testItEndsAHotWallPastTheChannelsEnd(self, manifold, singlePass):
+
+        for nozzle, side, end in shrouds(manifold, singlePass):
+            points, _, outline = self.climb(nozzle, side, end)
+            capX, capR = outline[1]
+            across = np.array([capX[1] - capX[0], capR[1] - capR[0]])
+            facing = np.array([across[1], -across[0]]) / np.linalg.norm(across)
+            behind = (points - [capX[0], capR[0]]) @ facing
+            behind = behind if np.median(behind) < 0.0 else -behind
+            # Every point of the climb lies behind the cap, the nearest a hot wall short of it, to
+            # the fit between the stations the points are drawn from
+            assert behind.max() <= -0.9 * nozzle.hotWallThickness, side
+
+    def testItsClimbHasStationsOfItsOwn(self, manifold, singlePass):
+
+        for nozzle, side, _ in shrouds(manifold, singlePass):
+            count = nozzle.numOutletInterfaceCS if side == 'outlet' else nozzle.numInletInterfaceCS
+            assert count >= min(interfaceStations, nozzle.numCrossSections // 4)
+
+    def testItRevolvesIntoAClosedSurface(self, manifold):
+
+        x, y, z = outlineSurface(manifold.outletShroudOutline, numAround = 40)
+        assert np.allclose(np.column_stack([x[0], y[0], z[0]]), np.column_stack([x[-1], y[-1], z[-1]]))
+        assert np.allclose(np.hypot(y, z)[:, 0], np.hypot(y, z)[:, 17])
+
+class TestTheInterfacedStations:
+
+    def testEachInterfaceGetsItsOwnStationsAndTheJacketItsEnds(self):
+
+        fractions = interfacedStationFractions(60, 0.02, 0.97)
+        assert len(fractions) == 60 and fractions[0] == 0.0 and fractions[-1] == 1.0
+        assert np.all(np.diff(fractions) > 0.0)
+        forward, aft = np.sum(fractions < 0.02), np.sum(fractions > 0.97)
+        assert forward == interfaceStations and aft == interfaceStations
+        assert 0.02 in fractions and 0.97 in fractions
+
+    def testALineWithoutInterfacesIsEven(self):
+
+        assert interfacedStationFractions(30, 0.0, 1.0) == pytest.approx(np.linspace(0.0, 1.0, 30), abs = 1e-15)
+
+    def testALongInterfaceKeepsItsEvenShare(self):
+
+        # An interface already wider than the floor keeps its even share of the stations
+        fractions = interfacedStationFractions(60, 0.5, 1.0)
+        assert np.sum(fractions < 0.5) == round(0.5 * 59)

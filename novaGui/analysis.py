@@ -145,7 +145,7 @@ rowViews = {
     ('Cooling', 'Split area ratio'): 'channelMesh', ('Cooling', 'Coolant exit temperature'): 'coolantFlow',
     ('Cooling', 'Coolant exit pressure'): 'coolantFlow', ('Cooling', 'Coolant mass flow'): 'coolantFlow',
     ('Cooling', 'Coolant circuit'): 'circuit', ('Coolant passes', 'Turnaround loss'): 'circuit',
-    ('Coolant passes', 'Turnaround section radius'): 'circuit',
+    ('Coolant passes', 'Return bend radius'): 'circuit',
 }
 
 def _rowView(section: str, label: str) -> str | None:
@@ -391,7 +391,7 @@ def resultRows(nozzle) -> tuple:
                 row(passes, '  peak hot wall', float(max(passSolution.results.get(
                     'metalWallTemperature', passSolution.results['wallTemperature']))), '{:.1f}', 'K')
             row(passes, 'Turnaround loss', circuit.turnaround.pressureDrop, '{:.0f}', 'Pa')
-            row(passes, 'Turnaround section radius', _mm(circuit.turnaround.sectionRadius), '{:.1f}', 'mm')
+            row(passes, 'Return bend radius', _mm(circuit.turnaround.bendRadius), '{:.1f}', 'mm')
             downRib, upRib = circuit.ribHeatBalance()
             row(passes, 'Rib heat into the down pass', downRib, '{:.0f}', 'W')
             row(passes, 'Outer iteration', f'{circuit.iterations} passes, last change {circuit.history[-1]:.3f} K')

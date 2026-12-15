@@ -18,7 +18,7 @@ their passes.
 3. **Wall temperature per family, and the rib exchange.** The hot wall each family holds, and the
    rib heat each pass gains against the heat the wall gives it.
 4. **The geometry.** The up and down channels around part of the circumference near the aft end,
-   and the turnaround ring they meet in.
+   and the return bends that join them.
 
 These are verification figures. The circuits are unvalidated as circuits (coolantCircuit.py); the
 conduction solve is the check on the one approximation the coupling adds.
@@ -200,7 +200,8 @@ def passFigure(single, twoPass, oneAndHalf) -> str:
             pressureAxis.plot(xPass, 1e-6 * np.asarray(passSolution.results['pressure']), color = color,
                               linestyle = style, label = f'{name}, {passSolution.name} pass')
         pressureAxis.annotate(f'turnaround {1e-3*circuit.turnaround.pressureDrop:.0f} kPa',
-                              (1000.0 * circuit.turnaround.axialPosition, 1e-6 * float(circuit.up.state.coolantInitialPressure)),
+                              (1000.0 * float(np.asarray(circuit.down.state.xRegenNozzleTrimmed)[-1]),
+                               1e-6 * float(circuit.up.state.coolantInitialPressure)),
                               fontsize = 7, color = color, ha = 'right')
     temperatureAxis.set_ylabel('Coolant temperature [K]')
     pressureAxis.set_ylabel('Coolant pressure [MPa]')
@@ -244,7 +245,7 @@ def wallFigure(twoPass, oneAndHalf) -> str:
 
 def geometryFigure(nozzle) -> str:
 
-    '''Figure 4: up and down channels near the aft end, and the turnaround ring.'''
+    '''Figure 4: up and down channels near the aft end, and the return bends that join them.'''
 
     circuit = nozzle.coolantCircuitSolution
     figure = plt.figure(figsize = (10.0, 6.5), constrained_layout = True)
@@ -259,15 +260,16 @@ def geometryFigure(nozzle) -> str:
             axis.plot_surface(1000.0 * x[:, window], 1000.0 * (y[:, window] * cosine - z[:, window] * sine),
                               1000.0 * (y[:, window] * sine + z[:, window] * cosine), color = color,
                               linewidth = 0.0, shade = True)
-    around = np.abs(np.angle(np.exp(1j * np.arctan2(nozzle.zTurnaround, nozzle.yTurnaround)))) < 3.0 * upPitch
-    xRing, yRing, zRing = (np.where(around, value, np.nan) for value in (nozzle.xTurnaround, nozzle.yTurnaround, nozzle.zTurnaround))
-    axis.plot_surface(1000.0 * xRing, 1000.0 * yRing, 1000.0 * zRing, color = colors['green'], alpha = 0.5, linewidth = 0.0)
+        axis.plot_surface(1000.0 * nozzle.xReturnBend,
+                          1000.0 * (nozzle.yReturnBend * cosine - nozzle.zReturnBend * sine),
+                          1000.0 * (nozzle.yReturnBend * sine + nozzle.zReturnBend * cosine), color = colors['green'],
+                          linewidth = 0.0, shade = True)
     axis.set_xlabel('Axial position [mm]')
     axis.set_ylabel('y [mm]')
     axis.set_zlabel('z [mm]')
     axis.view_init(elev = 35, azim = -60)
-    axis.set_title(f'Two-pass jacket near its aft end: up channels, down channels and the turnaround ring '
-                   f'({1e3*circuit.turnaround.sectionRadius:.1f} mm section)')
+    axis.set_title(f'Two-pass jacket near its aft end: up channels, down channels and the return bends '
+                   f'({1e3*circuit.turnaround.bendRadius:.1f} mm radius)')
     path = os.path.join(outputFolder, 'twoPassGeometry.png')
     figure.savefig(path, dpi = 150)
     plt.close(figure)

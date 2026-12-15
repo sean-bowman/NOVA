@@ -163,6 +163,15 @@ def crossFieldProblems(config: dict) -> list:
         if config.get('makeCoolingChannels') not in (True, 'on'):
             problems.append("Volutes need 'Generate cooling channels' on.")
 
+    # A one-and-a-half-pass jacket's inlet volute is its manifold, drawn circular on the sloped
+    # shell; a two-pass jacket takes none
+    if config.get('makeInletVolute') in (True, 'on') and config.get('makeCoolingChannels') in (True, 'on'):
+        if config.get('coolantCircuit') == 'twoPass':
+            problems.append("A two-pass jacket takes no inlet volute: switch 'Generate inlet volute' off.")
+        if config.get('coolantCircuit') == 'oneAndHalfPass' and config.get('inletVoluteCrossSection') == 'squarc':
+            problems.append("A one-and-a-half-pass jacket's inlet manifold is drawn circular: set "
+                            "'Inlet cross section' to Circle.")
+
     return problems
 
 def _chosenLabel(selector: configSchema.Selector, config: dict) -> str:

@@ -76,7 +76,7 @@ from .channelGeometry import (ChannelGeometryInputs,
 from .channelSizing import ChannelSizingState, channelSizingOutputs, channelSplitBlend, solveChannelRadii
 from .channelSplit import daughterCenterlines, splitSeparation
 from .coolantCircuit import COOLANTCIRCUITS, passStations, solveCoolantCircuit
-from .turnaround import turnaroundSurface
+from .turnaround import returnBendSweep, truncateAt, wallCut
 from .errors import InvalidInputError
 from . import progress
 from .validation import (applyRules, arrayRule, choiceRule, integerRule, numericRule,
@@ -125,6 +125,7 @@ class RegenChannelState:
     hotWallThickness:                          Any = None
     infillThickness:                           Any = None
     inletVoluteAxialOffset:                    Any = None
+    inletVoluteCrossSection:                   Any = None
     inletVoluteFlareLength:                    Any = None
     inletVoluteFlareRoverD:                    Any = None
     inletVoluteTilt:                           Any = None
@@ -168,9 +169,7 @@ class RegenChannelState:
     channelSplitAreaRatio:                     Any = None
     channelSplitLength:                        Any = None
     coolantCircuit:                            Any = None
-    passChannelRatio:                          Any = None
     coolantInletAreaRatio:                     Any = None
-    turnaroundVelocityRatio:                   Any = None
     voluteFOS:                                 Any = None
     minVoluteWallThickness:                    Any = None
     minChannelRadius:                          Any = None
@@ -212,16 +211,17 @@ class RegenChannelState:
     yChannelSplitB:                            Any = None
     zChannelSplitB:                            Any = None
     channelSplitBlend:                         Any = None
-    # A multi-pass jacket, solved: both passes and the turnaround between them. The up pass is
+    # A multi-pass jacket, solved: both passes and the return bends between them. The up pass is
     # the channel family the rest of the build draws.
     coolantCircuitSolution:                    Any = None
-    # The down family of a multi-pass jacket, swept on its own span, and the turnaround ring
+    # The down family of a multi-pass jacket, swept on its own span, and the return bend that
+    # turns each down channel into the up channel beside it
     xChannelDown:                              Any = None
     yChannelDown:                              Any = None
     zChannelDown:                              Any = None
-    xTurnaround:                               Any = None
-    yTurnaround:                               Any = None
-    zTurnaround:                               Any = None
+    xReturnBend:                               Any = None
+    yReturnBend:                               Any = None
+    zReturnBend:                               Any = None
     xChannelCenterline2D:                      Any = None
     xChannelCenterline3D:                      Any = None
     xInletInterface:                           Any = None
@@ -284,7 +284,7 @@ _buildOutputs = (
     'zNozzleColdWallMesh', 'zNozzleHotWallMesh', 'zNozzleShellMesh',
     'xChannelSplitA', 'yChannelSplitA', 'zChannelSplitA',
     'xChannelSplitB', 'yChannelSplitB', 'zChannelSplitB',
-    'xChannelDown', 'yChannelDown', 'zChannelDown', 'xTurnaround', 'yTurnaround', 'zTurnaround')
+    'xChannelDown', 'yChannelDown', 'zChannelDown', 'xReturnBend', 'yReturnBend', 'zReturnBend')
 
 regenChannelOutputs = tuple(sorted(set(_buildOutputs) | set(channelSizingOutputs)))
 
@@ -432,15 +432,26 @@ def validateRegenChannelInputs(state) -> None:
 
     applyRules(state, regenChannelRules)
 
-    # A multi-pass jacket turns at its aft end in a ring, where a single pass has its inlet
-    # scroll, and returns up the channels that reach the injector, counterflow
+    # A multi-pass jacket turns at its aft end in return bends, where a single pass has its inlet
+    # scroll, and returns up the channels that reach the injector, counterflow. A
+    # one-and-a-half-pass jacket's inlet volute is the ring manifold over its down channels'
+    # forward ends; a two-pass jacket would take its coolant in beside the outlet volute's climb at
+    # the injector end, where no manifold is built.
     if isinstance(state.coolantCircuit, str) and state.coolantCircuit != 'singlePass':
-        if state.makeInletVolute == 'on':
+        if state.makeInletVolute == 'on' and state.coolantCircuit == 'twoPass':
             raise InvalidInputError(
-                message = (f'A {state.coolantCircuit} jacket turns its coolant in a ring at the aft '
-                           f'end and takes it in through a ring manifold, so it has no inlet scroll. '
-                           f'Switch makeInletVolute off.'),
+                message = ('A twoPass jacket takes its coolant in at the injector end, beside the '
+                           'outlet volute\'s climb, where no inlet manifold is built. Switch '
+                           'makeInletVolute off.'),
                 parameterName = 'makeInletVolute', value = state.makeInletVolute, validRange = 'off')
+        # The manifold stands on the sloped shell with its sections growing square to it, which is
+        # drawn for a circle
+        section = state.inletVoluteCrossSection
+        if state.makeInletVolute == 'on' and isinstance(section, str) and section.lower() != 'circle':
+            raise InvalidInputError(
+                message = ('A oneAndHalfPass jacket\'s inlet manifold stands on the sloped shell with '
+                           'its sections growing square to it, which is drawn for a circular section.'),
+                parameterName = 'inletVoluteCrossSection', value = section, validRange = 'circle')
         if jacketFlowDirectionOf(state) != 'counterflow':
             raise InvalidInputError(
                 message = 'A multi-pass jacket returns up its channels to the injector, counterflow.',
@@ -659,6 +670,46 @@ def setInterfaceCountsByEnd(state, forwardCount: int, aftCount: int) -> None:
     aftRole, forwardRole = voluteRolesByEnd(state)
     counts = {forwardRole: forwardCount, aftRole: aftCount}
     state.numInletInterfaceCS, state.numOutletInterfaceCS = counts['inlet'], counts['outlet']
+
+# Fewest stations a volute interface's climb is swept on. A climb turns through a fillet of a few
+# jacket depths and runs up the flare, a few centimeters, which the jacket's even spacing would
+# give a station or two; a cubic fitted along the sweep through that few bows off the fillet by
+# more than the hot wall.
+interfaceStations = 8
+
+def interfacedStationFractions(count: int, wallStart: float, wallEnd: float) -> np.ndarray:
+
+    '''
+
+    Where the stations of the interfaced line sit, as fractions of its arc length.
+
+    The line runs through the interface to the volute at each end and the jacketed wall between.
+    Each interface is spaced evenly on its own, with at least `interfaceStations` stations, or a
+    quarter of the count on a short line; the jacket takes the rest, spaced evenly from its first
+    point to its last, so both are stations.
+
+    Parameters:
+    -----------
+    count : int
+        Stations on the line.
+    wallStart, wallEnd : float
+        Arc length fractions where the jacketed wall starts and ends; 0 and 1 where an end has no
+        interface.
+
+    Returns:
+    --------
+    numpy.ndarray
+        `count` increasing fractions from 0 to 1.
+
+    '''
+
+    spacing = 1.0 / (count - 1)
+    least = min(interfaceStations, count // 4)
+    forward = max(int(round(wallStart / spacing)), least) if wallStart > 0.0 else 0
+    aft = max(int(round((1.0 - wallEnd) / spacing)), least) if wallEnd < 1.0 else 0
+    return np.concatenate([np.linspace(0.0, wallStart, forward, endpoint = False),
+                           np.linspace(wallStart, wallEnd, count - forward - aft),
+                           np.linspace(wallEnd, 1.0, aft + 1)[1:]])
 
 def _sizingState(state) -> 'ChannelSizingState':
 
@@ -970,10 +1021,12 @@ def solveRegenChannels(state, thermal):
         state.regenSectionNearWallMachNumberTrimmed  = state.regenSectionNearWallMachNumber.copy()
         state.regenSectionNearWallPressureTrimmed    = state.regenSectionNearWallPressure.copy()
 
-        # Call helpers, the aft end first
+        # Call helpers, the aft end first. A multi-pass jacket's inlet volute is its manifold over
+        # the down channels' forward ends, which the channels reach through ports, not a flare.
         aftRole, forwardRole = voluteRolesByEnd(state)
         built = {'inlet': ([], []), 'outlet': ([], [])}
-        if voluteRoleFields(state, aftRole)['make'] == 'on':
+        multiPass = isinstance(state.coolantCircuit, str) and state.coolantCircuit != 'singlePass'
+        if voluteRoleFields(state, aftRole)['make'] == 'on' and not (multiPass and aftRole == 'inlet'):
             built[aftRole] = aftInterface(aftRole)
         if voluteRoleFields(state, forwardRole)['make'] == 'on':
             built[forwardRole] = forwardInterface(forwardRole)
@@ -1036,12 +1089,10 @@ def solveRegenChannels(state, thermal):
             with progress.stage('circuit', 'Coolant circuit'):
                 state.coolantCircuitSolution = solveCoolantCircuit(
                     _sizingState(state), _geometryInputs(state), thermal, circuit,
-                    passChannelRatio        = valueOrDefault(state.passChannelRatio, 1.0),
                     inletAreaRatio          = state.coolantInletAreaRatio,
                     material                = state.material,
                     factorOfSafety          = valueOrDefault(state.voluteFOS, 1.5),
-                    minWallThickness        = valueOrDefault(state.minVoluteWallThickness, 0.0),
-                    turnaroundVelocityRatio = valueOrDefault(state.turnaroundVelocityRatio, 0.5))
+                    minWallThickness        = valueOrDefault(state.minVoluteWallThickness, 0.0))
             print(state.coolantCircuitSolution.report())
             sizingSolution = state.coolantCircuitSolution.up.state
 
@@ -1211,16 +1262,19 @@ def solveRegenChannels(state, thermal):
                 if state.channelRadius[i] > maxChannelRadius:
                     state.channelRadius[i] = maxChannelRadius
 
-        # The interfaced line is resampled evenly in arc length, so a station's arc length
-        # fraction is its index over the station count. The radius and the two interface
-        # boundaries are carried across by that fraction rather than by x, which is not monotonic
-        # through a flare.
+        # The interfaced line is resampled by arc length, each interface on stations of its own
+        # and the jacket evenly between (`interfacedStationFractions`). The radius and the two
+        # interface boundaries are carried across by arc length fraction rather than by x, which is
+        # not monotonic through a flare.
         xOld, rOld = state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced
         segmentOld  = np.hypot(np.diff(xOld), np.diff(rOld))
         fractionOld = np.insert(np.cumsum(segmentOld), 0, 0.0) / segmentOld.sum()
-        fractionNew = np.linspace(0.0, 1.0, state.numCrossSections)
+        forwardCount, aftCount = interfaceCountsByEnd(state)
+        wallStart = fractionOld[forwardCount] if forwardCount > 0 else 0.0
+        wallEnd = fractionOld[len(xOld) - aftCount - 1] if aftCount > 0 else 1.0
+        fractionNew = interfacedStationFractions(state.numCrossSections, wallStart, wallEnd)
 
-        state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced = arcSpline(xOld, rOld, newNumPoints=state.numCrossSections)
+        state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced = arcSpline(xOld, rOld, fractions = fractionNew)
         state.channelRadius = np.interp(fractionNew, fractionOld, state.channelRadius)
 
         # Interpolated onto new stations, a size held at its limit on either side can pass the
@@ -1341,20 +1395,43 @@ def solveRegenChannels(state, thermal):
                 (state.xChannelSplitB, state.yChannelSplitB, state.zChannelSplitB) = sweeps
 
         # A multi-pass jacket's down family, on its own span of the sized wall, one slot of the
-        # shared pitch round from the up channel, and the ring it turns in at the aft end
+        # shared pitch round from the up channel. Both families stop where the return bend starts,
+        # the bend's reach short of the aft face along the wall, and the bend joins each down
+        # channel to the up channel beside it on their last sections.
         circuit = state.coolantCircuitSolution
         if circuit is not None:
-            downState = circuit.down.state
-            xWall = np.asarray(downState.xRegenNozzleTrimmed)
-            rWall = np.asarray(downState.rRegenNozzleTrimmed)
-            radius = np.asarray(downState.channelRadius)
-            xCenter, rCenter = parallelOffset(xWall, rWall, state.hotWallThickness + radius)
+            bend = circuit.turnaround
             slot = 2*np.pi / (circuit.up.channelCount + circuit.down.channelCount)
-            downGeometry = _geometryInputs(state)
-            downGeometry.numCrossSections = len(xWall)
-            state.xChannelDown, state.yChannelDown, state.zChannelDown, _ = buildCrossSections(
-                downGeometry, xCenter, rCenter*np.cos(slot), rCenter*np.sin(slot), radius, 'circle')
-            state.xTurnaround, state.yTurnaround, state.zTurnaround = turnaroundSurface(circuit.turnaround)
+
+            def cutSweep(xWall, rWall, radius, angle):
+
+                '''One family's centerline off its wall, cut where the bend starts, and swept.'''
+
+                xCenter, rCenter = parallelOffset(xWall, rWall, state.hotWallThickness + radius)
+                cut = wallCut(xWall, rWall, bend.reach)
+                xCut, rCut, radiusCut = (truncateAt(values, cut) for values in (xCenter, rCenter, radius))
+                familyGeometry = _geometryInputs(state)
+                familyGeometry.numCrossSections = len(xCut)
+                x, y, z, _ = buildCrossSections(familyGeometry, xCut, rCut*np.cos(angle), rCut*np.sin(angle),
+                                                radiusCut, 'circle')
+                return x, y, z
+
+            downState = circuit.down.state
+            state.xChannel, state.yChannel, state.zChannel = cutSweep(
+                state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.channelRadius, 0.0)
+            state.xChannelDown, state.yChannelDown, state.zChannelDown = cutSweep(
+                np.asarray(downState.xRegenNozzleTrimmed), np.asarray(downState.rRegenNozzleTrimmed),
+                np.asarray(downState.channelRadius), slot)
+
+            def lastSection(x, y, z):
+
+                return np.column_stack([x[:, -1], y[:, -1], z[:, -1]])
+
+            xWall, rWall = np.asarray(downState.xRegenNozzleTrimmed), np.asarray(downState.rRegenNozzleTrimmed)
+            state.xReturnBend, state.yReturnBend, state.zReturnBend = returnBendSweep(
+                xWall, rWall, wallCut(xWall, rWall, bend.reach), state.hotWallThickness, 0.0, slot,
+                lastSection(state.xChannel, state.yChannel, state.zChannel),
+                lastSection(state.xChannelDown, state.yChannelDown, state.zChannelDown))
 
     with progress.stage('geometry', 'Channel geometry'):
         generate3DChannels()

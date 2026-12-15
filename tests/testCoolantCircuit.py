@@ -3,7 +3,7 @@
 Tests for the multi-pass coolant circuits in coolantCircuit.py.
 
 The two passes are each the single-pass sizing march; what is held here is the coupling: the
-passes' spans and counts, the turnaround between them, the heat they take on together, the rib
+passes' spans and counts, the return bends between them, the heat they take on together, the rib
 heat one hands the other, and the accelerated outer iteration that solves them, against the plain
 one.
 
@@ -24,20 +24,14 @@ from NOVA.regenThermal import RegenThermalContext, ribExchangeConductance
 
 class TestTheCounts:
 
-    def testOneToOneAlternatesEveryChannel(self):
+    def testEachDownChannelHasAnUpChannelToTurnInto(self):
 
-        assert passCounts(60, 1.0) == (60, 60, 2.0, 2.0)
+        assert passCounts(60) == (60, 60, 2.0, 2.0)
 
-    def testOneDownToTwoUpIsTheJ2(self):
-
-        # 180 down to 360 up: each down channel between two up, each up beside one down
-        assert passCounts(360, 0.5) == (180, 360, 2.0, 1.0)
-
-    @pytest.mark.parametrize('count, ratio', [(61, 0.5), (60, 0.25)])
-    def testAnUnbuildableAlternationIsRefused(self, count, ratio):
+    def testAJacketOfOneChannelIsRefused(self):
 
         with pytest.raises(InvalidInputError):
-            passCounts(count, ratio)
+            passCounts(1)
 
 class TestTheSpans:
 
@@ -275,12 +269,12 @@ class TestAOneAndAHalfPassJacket:
 
 class TestTheCircuitRefusals:
 
-    def testAnInletScrollOnAMultiPassJacketIsRefused(self, tmp_path):
+    def testAnUnequalFamilyRatioIsRefused(self, tmp_path):
 
         from testDefectGuards import runConfiguration
 
-        with pytest.raises(InvalidInputError, match = 'no inlet scroll'):
-            runConfiguration(tmp_path, **{**ONEANDAHALF, 'makeInletVolute': True})
+        with pytest.raises(InvalidInputError, match = 'equal in number'):
+            runConfiguration(tmp_path, **{**ONEANDAHALF, 'passChannelRatio': 0.5})
 
     def testRectangularPassesAreRefused(self, tmp_path):
 
@@ -297,14 +291,51 @@ class TestTheMultiPassGeometry:
         slot = 2.0 * np.pi / (circuit.up.channelCount + circuit.down.channelCount)
         angle = np.arctan2(oneAndAHalf.zChannelDown, oneAndAHalf.yChannelDown).mean()
         assert angle == pytest.approx(slot, rel = 1e-2)
-        assert oneAndAHalf.xChannelDown.shape[1] == len(circuit.down.stations)
+        # The family starts at the inlet manifold's station and runs to where the return bend starts
+        from NOVA.geometryTools import parallelOffset
+        state = circuit.down.state
+        xCenter, _ = parallelOffset(np.asarray(state.xRegenNozzleTrimmed), np.asarray(state.rRegenNozzleTrimmed),
+                                    oneAndAHalf.hotWallThickness + np.asarray(state.channelRadius))
+        assert np.mean(oneAndAHalf.xChannelDown[:-1, 0]) == pytest.approx(xCenter[0], abs = 1e-9)
+        assert oneAndAHalf.xChannelDown.shape[1] <= len(circuit.down.stations)
 
-    def testTheTurnaroundRingsTheAftEnd(self, oneAndAHalf):
+    def testTheReturnBendJoinsEachFamilyOnItsLastSection(self, oneAndAHalf):
 
-        ring = oneAndAHalf.coolantCircuitSolution.turnaround
-        radius = np.hypot(oneAndAHalf.yTurnaround, oneAndAHalf.zTurnaround)
-        assert radius.min() == pytest.approx(ring.ringRadius - ring.sectionRadius, rel = 1e-3)
-        assert ring.axialPosition == pytest.approx(float(oneAndAHalf.channelSizingSolution.xRegenNozzleTrimmed[-1]))
+        bend = np.stack([oneAndAHalf.xReturnBend, oneAndAHalf.yReturnBend, oneAndAHalf.zReturnBend], axis = -1)
+        up = np.stack([oneAndAHalf.xChannel[:, -1], oneAndAHalf.yChannel[:, -1], oneAndAHalf.zChannel[:, -1]], axis = -1)
+        down = np.stack([oneAndAHalf.xChannelDown[:, -1], oneAndAHalf.yChannelDown[:, -1],
+                         oneAndAHalf.zChannelDown[:, -1]], axis = -1)
+        assert np.array_equal(bend[:, 0], up)
+        assert np.array_equal(bend[:, -1], down) or np.array_equal(bend[:, -1], down[::-1])
+
+    def testBothFamiliesEndTheBendsReachShortOfTheAftFace(self, oneAndAHalf):
+
+        circuit = oneAndAHalf.coolantCircuitSolution
+        xWall = np.asarray(circuit.down.state.xRegenNozzleTrimmed)
+        rWall = np.asarray(circuit.down.state.rRegenNozzleTrimmed)
+        arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(xWall), np.diff(rWall)))])
+        dense = np.linspace(0.0, arc[-1], 200001)
+        wall = np.column_stack([np.interp(dense, arc, xWall), np.interp(dense, arc, rWall)])
+        for x, y, z in ((oneAndAHalf.xChannel, oneAndAHalf.yChannel, oneAndAHalf.zChannel),
+                        (oneAndAHalf.xChannelDown, oneAndAHalf.yChannelDown, oneAndAHalf.zChannelDown)):
+            # Where the last section's center stands off the wall, along the wall
+            center = np.array([np.mean(x[:-1, -1]), np.hypot(np.mean(y[:-1, -1]), np.mean(z[:-1, -1]))])
+            foot = dense[np.argmin(np.linalg.norm(wall - center, axis = 1))]
+            assert arc[-1] - foot == pytest.approx(circuit.turnaround.reach, abs = 1e-4)
+
+    def testTheBendStaysInsideTheJacketsAftFace(self, oneAndAHalf):
+
+        circuit = oneAndAHalf.coolantCircuitSolution
+        xWall = np.asarray(circuit.down.state.xRegenNozzleTrimmed)
+        rWall = np.asarray(circuit.down.state.rRegenNozzleTrimmed)
+        # The aft face is the wall's last normal line; every point of the bend lies forward of it by
+        # at least the end wall
+        tangent = np.array([xWall[-1] - xWall[-2], rWall[-1] - rWall[-2]])
+        tangent /= np.linalg.norm(tangent)
+        points = np.column_stack([oneAndAHalf.xReturnBend.ravel(),
+                                  np.hypot(oneAndAHalf.yReturnBend, oneAndAHalf.zReturnBend).ravel()])
+        beyond = (points - [xWall[-1], rWall[-1]]) @ tangent
+        assert beyond.max() <= -circuit.turnaround.endWallThickness * (1.0 - 1e-6)
 
 def testASplitInAMultiPassJacketIsRefused(tmp_path):
 

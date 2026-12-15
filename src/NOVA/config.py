@@ -370,12 +370,20 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.channelSplitAreaRatio          = valueOr('channelSplitAreaRatio', None)
         nozzle.channelSplitLength             = valueOr('channelSplitLength', None)
         # The coolant circuit: singlePass (A), oneAndHalfPass (B, inlet partway down the bell) or
-        # twoPass (C, inlet at the injector end), the down channels per up channel, and the
-        # turnaround ring's turning velocity over the channel's
+        # twoPass (C, inlet at the injector end). Each down channel of a multi-pass jacket turns
+        # into the up channel beside it through a return bend, so the families are equal in
+        # number; a configuration asking for another ratio describes a jacket NOVA does not build.
         nozzle.coolantCircuit                 = nameOr('coolantCircuit', 'singlePass')
-        nozzle.passChannelRatio               = valueOr('passChannelRatio', None)
         nozzle.coolantInletAreaRatio          = valueOr('coolantInletAreaRatio', None)
-        nozzle.turnaroundVelocityRatio        = valueOr('turnaroundVelocityRatio', None)
+        # The velocity a one-and-a-half-pass jacket's inlet manifold runs at, which sets its throat
+        nozzle.inletManifoldVelocity          = valueOr('inletManifoldVelocity', None)
+        passRatio = valueOr('passChannelRatio', 1.0)
+        if passRatio != 1.0:
+            raise InvalidInputError(
+                message = ('Each down channel of a multi-pass jacket turns into the up channel '
+                           'beside it through a return bend at the aft end, so the families are '
+                           'equal in number. Remove passChannelRatio.'),
+                parameterName = 'passChannelRatio', value = passRatio, validRange = '1')
 
         # -- Regen Volute Inputs -- #
         nozzle.makeInletVolute                = inputsPath['makeInletVolute']

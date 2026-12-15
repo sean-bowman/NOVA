@@ -138,12 +138,12 @@
             ]
         },
         "turnaround": {
-            "name": "Turnaround loss",
+            "name": "Return bend loss",
             "status": "unvalidated",
-            "reference": "Handbook loss coefficients for a sudden expansion and a sharp entrance",
-            "result": "Held to its closed form; the true loss of a compact turn is higher by the interaction of the two losses, which no source here quantifies.",
+            "reference": "Idelchik's smooth bend correlation (Handbook of Hydraulic Resistance, Diagram 6-1)",
+            "result": "Held to the diagram's factors and its closed form; a bend cut through a printed jacket, its bore changing round the turn and its inner wall the rounded end of a land, is not a smooth pipe bend.",
             "sources": [
-                {"path": "src/NOVA/turnaround.py", "quote": "The turnaround loss is unvalidated against a rocket manifold."}
+                {"path": "src/NOVA/turnaround.py", "quote": "The return-bend loss is unvalidated against a rocket jacket."}
             ]
         },
         "coolantCircuit": {

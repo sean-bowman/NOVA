@@ -9,7 +9,7 @@ the same arrays on the Nozzle and with the same titles, colors and annotations, 
 through that module's own accessors (`thermalResults`, `filmSolved`, `extensionSolved`, the metal
 wall under a barrier coating). What plotly adds is reading values by hovering, and zoom and pan.
 
-    circuit             the coolant's paths on the half section: families, manifolds, turnaround,
+    circuit             the coolant's paths on the half section: families, manifolds, return bends,
                         split, extension circuit, radiation-cooled shell and film slots
     passes              each pass's coolant and hot wall
     circuitIterations   the hot wall and coolant at every pass of a multi-pass circuit's outer
@@ -761,7 +761,7 @@ def _arrows(figure: go.Figure, x, r, color: str, forward: bool, count: int = 4) 
 def _marker(x: float, r: float, symbol: str, color: str, name: str, size: float = 11, showlegend: bool = True,
             open: bool = False) -> go.Scatter:
 
-    '''One marker with a legend entry: a manifold, the turnaround ring, a film slot.'''
+    '''One marker with a legend entry: a manifold, the return bends, a film slot.'''
 
     marker = dict(symbol = symbol, size = size, color = color)
     if open:
@@ -784,7 +784,7 @@ def circuit(figures, nozzle):
     '''
 
     The nozzle's half section with the coolant's paths drawn on it: each family of the chamber jacket
-    with the way it runs, its manifolds, turnaround and split, the extension's own circuit and its
+    with the way it runs, its manifolds, return bends and split, the extension's own circuit and its
     outlet, the film slots and the radiation-cooled shell.
 
     '''
@@ -816,7 +816,7 @@ def circuit(figures, nozzle):
                                colors['blue']))
         _arrows(figure, x[down], r[down] + 2 * step, colors['blue'], forward = True)
         figure.add_trace(_marker(x[down[0]], r[down[0]] + 2 * step, 'triangle-down', colors['blue'], 'Inlet manifold'))
-        figure.add_trace(_marker(x[-1], r[-1] + 1.5 * step, 'circle-open', colors['purple'], 'Turnaround ring', size = 14,
+        figure.add_trace(_marker(x[-1], r[-1] + 1.5 * step, 'circle-open', colors['purple'], 'Return bends', size = 14,
                                  open = True))
         figure.add_trace(_marker(x[0], r[0] + step, 'triangle-up', colors['accent'], 'Outlet manifold'))
 

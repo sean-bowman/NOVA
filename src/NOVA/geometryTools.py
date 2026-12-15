@@ -276,7 +276,8 @@ def fillet(xCurve1: np.ndarray | list, yCurve1: np.ndarray | list, xCurve2: np.n
     return xFillet, yFillet
 
 def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None = None,
-              newNumPoints: int = 100, method: str = 'shapePreserving') -> tuple:
+              newNumPoints: int = 100, method: str = 'shapePreserving',
+              fractions: ArrayLike | None = None) -> tuple:
 
     '''
 
@@ -299,6 +300,9 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
         'shapePreserving' fits a PCHIP interpolant, which cannot leave the range of the points it
         passes through. 'curvatureContinuous' fits a natural cubic, which is C2 but overshoots at
         a corner. See below for why the first is the default.
+    fractions : ArrayLike | None
+        Where to put the points, as fractions of the curve's arc length from 0 to 1, in place of
+        `newNumPoints` evenly spaced ones.
 
     Returns:
     --------
@@ -392,7 +396,10 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
 
     # Invert s(t) at evenly spaced arc lengths. np.interp needs an increasing first argument,
     # which arclength is by construction: speed is a norm, so it cannot be negative.
-    targets = np.linspace(0.0, arclength[-1], newNumPoints)
+    if fractions is None:
+        targets = np.linspace(0.0, arclength[-1], newNumPoints)
+    else:
+        targets = np.asarray(fractions, dtype = float) * arclength[-1]
     atParameter = np.interp(targets, arclength, dense)
 
     resampled = np.column_stack([curve(atParameter) for curve in curves])

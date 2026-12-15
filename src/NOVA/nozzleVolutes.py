@@ -24,6 +24,26 @@ is everything around it: placing the scroll on the channel port it gathers, sizi
 against the pressure and temperature the coolant is at, checking it clears the gas-side wall, and
 growing the print supports an unsupported scroll needs.
 
+**The shroud.** A volute fed through a flare sits off the wall, and the channels climb to it
+through the fillet and flare with no jacket round them. The shroud carries the jacket along that
+climb (`shroudOutline`): a solid of revolution from the jacket's own end face, standing the hot
+wall and the shell off the channel's surface as the STEP export fits it, never thinner than the
+jacket's full depth and never inside the gas wall, and ending a hot wall past the channel's end,
+inside the volute's bore, where the passage cuts it open when the part is joined.
+
+**The inlet manifold of a multi-pass jacket.** A one-and-a-half-pass jacket takes its coolant in
+partway down the bell, at the down channels' forward ends, and its inlet volute is the ring scroll
+that feeds them there (`manifoldPortLayout`). The scroll stands on the jacket's shell with its
+sections growing square to it, its bore lifted off the shell by half its wall so the wall overlaps
+the shell and no surface of the scroll touches the jacket's. Each down channel reaches it through
+a straight port square to the wall, 0.95 of the channel's bore, from the channel's centerline one
+radius aft of its forward end into the bore. The ports are not the scroll's tongue, so its throat
+is set by the velocity asked of it, `inletManifoldVelocity`, 30 m/s unless set, and the area law
+gives the tongue, which is never narrower than the port it opens onto. The down channel's forward
+end is closed by the metal ahead of it, where the up channels, which have the whole pitch forward
+of the manifold, widen toward its line (`manifoldEndWall`); a wall thinner than the clamped-plate
+thickness over the port or the volute's minimum wall is refused.
+
 ----------------------------------------------------------------------
                             Validation status
 ----------------------------------------------------------------------
@@ -44,8 +64,11 @@ against the jacket pressure drop are reported at build time, because the ratio o
 the distribution literature says governs the split, and on a jacket whose channels carry little
 pressure drop that ratio can sit the wrong side of one.
 
-**The rest is geometry.** The flare into the interface and the print supports close and clear what
-they are meant to clear, which is the whole claim. Placement and wall clearance are checked: the
+**The rest is geometry.** The flare into the interface, the shroud round it, the manifold's ports
+and the print supports close and clear what they are meant to clear, which is the whole claim;
+tests/testInletManifold.py holds the shroud and the manifold to it. The manifold's velocity head
+against the circuit's pressure drop is printed at build time, as a scroll's is; its even split
+between the down channels is as unmeasured as any scroll's. Placement and wall clearance are checked: the
 tongue section is centred on the channel port, and a scroll reaching inside the gas-side wall is
 refused rather than drawn.
 
@@ -127,6 +150,345 @@ def voluteYieldStrength(material, temperature: float) -> float:
 
     curves = wallMaterialCurves(material if isinstance(material, str) else 'GRCop-42')
     return float(np.interp(temperature, curves['temperatureK'], curves['yieldStrength']))
+
+# The radial port from each down channel into a multi-pass jacket's inlet manifold is drawn a
+# little narrower than the channel's bore. Two cylinders of one radius whose axes cross square meet
+# along two ellipses that touch, the degenerate case of a boolean; at 0.95 the port's sides stand
+# clear of the channel's.
+portOverBore = 0.95
+
+def manifoldPortLayout(xWall, rWall, downRadius, upRadius, hotWallThickness: float,
+                       shellThickness: float, lift: float = 0.0) -> dict:
+
+    '''
+
+    Where a multi-pass jacket's inlet manifold ports leave the down channels and where its scroll
+    stands on the shell.
+
+    The down family starts at the inlet station. Each down channel's port is a straight tube
+    square to the wall, its axis one channel radius aft of the channel's forward end so the port's
+    forward side stands just aft of the end. It runs from the channel's centerline out through the
+    shell and across a lift to the scroll's bore, whose lowest point is the anchor, and on into the
+    bore by its own radius. The scroll grows its sections from the anchor along the same normal, so
+    the bore stands the lift off the shell all round. The lift keeps the bore off the shell's
+    surface: a bore tangent to it would touch the jacket along a line, a degenerate contact for the
+    boolean that joins them, where with the lift less than the scroll's wall the wall overlaps the
+    shell instead.
+
+    Parameters:
+    -----------
+    xWall, rWall : array_like
+        The down family's stretch of hot wall, inlet station first [m].
+    downRadius, upRadius : array_like
+        Down and up channel radius on those stations [m].
+    hotWallThickness, shellThickness : float
+        [m].
+    lift : float
+        How far the bore's lowest point stands off the shell's outer surface [m].
+
+    Returns:
+    --------
+    dict
+        'portRadius' [m]; 'start', 'anchor', 'end' as (axial, radial) points [m]; 'direction' the
+        unit normal as (axial, radial); 'tilt' the normal's lean from radial toward +axial [rad];
+        'forwardEnd' the down channel's forward end as an axial position [m].
+
+    '''
+
+    x, r = np.asarray(xWall, dtype = float), np.asarray(rWall, dtype = float)
+    downRadius = np.asarray(downRadius, dtype = float)
+    upRadius = np.asarray(upRadius, dtype = float)
+    arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(r)))])
+    dx, dr = np.gradient(x), np.gradient(r)
+    length = np.hypot(dx, dr)
+    normalX, normalR = -dr / length, dx / length
+
+    s = float(downRadius[0])
+    wall = np.array([np.interp(s, arc, x), np.interp(s, arc, r)])
+    normal = np.array([np.interp(s, arc, normalX), np.interp(s, arc, normalR)])
+    normal /= np.linalg.norm(normal)
+    down, up = float(np.interp(s, arc, downRadius)), float(np.interp(s, arc, upRadius))
+    portRadius = portOverBore * float(downRadius[0])
+
+    start = wall + (hotWallThickness + down) * normal
+    anchor = wall + (hotWallThickness + 2.0 * up + shellThickness + lift) * normal
+    return {'portRadius': portRadius, 'start': start, 'anchor': anchor,
+            'end': anchor + portRadius * normal, 'direction': normal,
+            'tilt': float(np.arctan2(normal[0], normal[1])),
+            'forwardEnd': float(x[0])}
+
+def portTube(start, end, radius: float, angle: float, numAround: int, numAlong: int = 5) -> tuple:
+
+    '''
+
+    A straight round tube between two meridional points, turned to an angle about the axis.
+
+    Parameters:
+    -----------
+    start, end : array_like
+        The tube's axis ends as (axial, radial) points [m].
+    radius : float
+        [m].
+    angle : float
+        Angular position about the nozzle axis [rad].
+    numAround, numAlong : int
+        Points round each section, the first repeated last, and sections along the tube.
+
+    Returns:
+    --------
+    tuple
+        (x, y, z) arrays of shape (numAround, numAlong), section on axis 0 as a channel's [m].
+
+    '''
+
+    start, end = np.asarray(start, dtype = float), np.asarray(end, dtype = float)
+
+    def toSpace(point):
+
+        return np.array([point[0], point[1] * np.cos(angle), point[1] * np.sin(angle)])
+
+    first, last = toSpace(start), toSpace(end)
+    axis = (last - first) / np.linalg.norm(last - first)
+    across = np.array([0.0, -np.sin(angle), np.cos(angle)])
+    other = np.cross(axis, across)
+    psi = np.linspace(0.0, 2.0 * np.pi, numAround)
+    ring = radius * (np.cos(psi)[:, None] * across + np.sin(psi)[:, None] * other)
+    centers = first + np.linspace(0.0, 1.0, numAlong)[:, None] * (last - first)
+    grid = ring[:, None, :] + centers[None, :, :]
+    return grid[..., 0], grid[..., 1], grid[..., 2]
+
+def manifoldEndWall(xUpLine, rUpLine, upRadius, hotWallThickness: float, slot: float,
+                    forwardEnd: float, downRadius: float, xJacketWall, rJacketWall) -> float:
+
+    '''
+
+    The metal that closes a down channel's forward end, along the wall [m].
+
+    Forward of the inlet manifold the up channels have the whole pitch, and where one grows wider
+    than its own slot it reaches across the down channel's line. The end wall is how far forward of
+    the down channel's end the nearer up channel first reaches into the band the down channel's
+    bore would sweep if it carried on forward: on the surface the centerlines run on, the up
+    channel's half width against the distance between the two centerlines round the
+    circumference, less the down channel's radius. An up channel that never reaches the band leaves
+    the jacket's whole length ahead of the end, which is what is returned.
+
+    Parameters:
+    -----------
+    xUpLine, rUpLine : array_like
+        The up channels' wall line, injector face first [m].
+    upRadius : array_like
+        Up channel radius on it [m].
+    hotWallThickness : float
+        [m].
+    slot : float
+        Angle between an up channel and the down channel beside it [rad].
+    forwardEnd : float
+        Axial position of the down channel's forward end [m].
+    downRadius : float
+        Down channel radius there [m].
+    xJacketWall, rJacketWall : array_like
+        The jacketed hot wall, along which the distance is measured [m].
+
+    '''
+
+    x, r = np.asarray(xUpLine, dtype = float), np.asarray(rUpLine, dtype = float)
+    radius = np.asarray(upRadius, dtype = float)
+    dx, dr = np.gradient(x), np.gradient(r)
+    centerline = r + (hotWallThickness + radius) * dx / np.hypot(dx, dr)
+    xWall, rWall = np.asarray(xJacketWall, dtype = float), np.asarray(rJacketWall, dtype = float)
+    arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(xWall), np.diff(rWall)))])
+    # Over the jacket only: an interface's flare turns back on itself in x
+    dense = np.linspace(float(xWall[0]), forwardEnd, 4001)
+    onJacket = (x >= xWall[0] - 1e-12) & (x <= xWall[-1] + 1e-12)
+    halfWidth = np.interp(dense, x[onJacket], radius[onJacket])
+    reach = np.interp(dense, x[onJacket], centerline[onJacket]) * slot - downRadius
+    crossing = np.flatnonzero(halfWidth >= reach)
+    start = dense[crossing[-1]] if crossing.size else float(xWall[0])
+    return float(np.interp(forwardEnd, xWall, arc) - np.interp(start, xWall, arc))
+
+def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: str, wallPoint,
+                  shellPoint, hotWallThickness: float, shellThickness: float,
+                  xGasWall = None, rGasWall = None, sectionDegree: int = 3, numAlong: int = 161,
+                  numAround: int = 96, firstStation: int = 0):
+
+    '''
+
+    The meridional outline of the shroud that carries the jacket along a flare's climb into its
+    volute.
+
+    Where the channels leave the wall for a volute, the jacket stops and the channels climb through
+    the fillet and flare to the scroll with nothing round them. The shroud closes them in: it is the
+    jacket carried along the climb, revolved, standing the hot wall off the channel on the side the
+    gas wall was and the shell off it on the other, and never thinner than the jacket's full depth.
+    A few stations carry the channel round the fillet, and its surface between them is the spline
+    the STEP export fits through them, not a tube about any one curve, so the shroud is laid round
+    that surface: the channel's fit is evaluated densely over the climb, each section is taken in
+    the meridional plane, and the walls stand off its innermost and outermost reach along the
+    normal of its centerline, taken across a channel radius either side, which on a circular arc is
+    the exact normal. Near the jacket, where the channel runs along
+    the wall, the jacket's depth carried along the wall line holds the shroud to the jacket's shell.
+    The inner line never passes inside the gas-side wall the climb starts from.
+
+    The shroud starts on the jacket's own end face, so the two share it exactly, and ends a hot wall
+    past the channel's farthest reach along the climb's last direction, so it closes the whole climb. The channel ends inside its volute's bore,
+    and the shroud there is cut away with the passage when the bodies are joined, which opens the
+    channel into the scroll; where the shroud reaches past the bore it joins the volute's metal or
+    stands as a lip beside it.
+
+    Parameters:
+    -----------
+    channel : tuple
+        The channel's (x, y, z) grids, section on axis 0 and stations along axis 1 [m]. The sweep
+        may cover part of the wall line, as a parent channel stops where it splits and a multi-pass
+        jacket's up channel where its return bend starts; it covers the climb and the jacket's first
+        station past it.
+    xLine, rLine : array_like
+        The interfaced wall line the channel's stations sit on, injector face first [m].
+    interfaceCount : int
+        Stations of the interface at this end of the line.
+    jacketEnd : str
+        'forward' for the interface at the injector face, 'aft' for the one at the aft end.
+    wallPoint, shellPoint : array_like
+        The jacket's end face at this end: its hot wall and shell points as (axial, radial) [m].
+    hotWallThickness, shellThickness : float
+        [m].
+    xGasWall, rGasWall : array_like | None
+        The gas-side wall the inner line keeps outside of [m].
+    sectionDegree : int
+        Spline degree round the channel's section, as its STEP fit takes it.
+    numAlong, numAround : int
+        Points the channel's fit is evaluated at along the climb and round each section.
+    firstStation : int
+        The wall line's station the sweep's first section sits on.
+
+    Returns:
+    --------
+    list | None
+        The closed outline as (axial, radial) pieces in loop order: the inner line from the jacket
+        out, the cap at its end, the outer line back, and the jacket's end face. None where the end
+        has no interface.
+
+    '''
+
+    from scipy.interpolate import BSpline, make_interp_spline
+
+    from .stepWriter import fitSweptSurface
+
+    count = int(interfaceCount or 0)
+    if count <= 0:
+        return None
+    stations = len(xLine)
+    wallPoint, shellPoint = np.asarray(wallPoint, dtype = float), np.asarray(shellPoint, dtype = float)
+    depthVector = shellPoint - wallPoint
+    depth = float(np.linalg.norm(depthVector))
+    grid = np.stack([np.asarray(values, dtype = float) for values in channel], axis = -1)
+    fit = fitSweptSurface(grid, sectionDegree = sectionDegree, sweepDegree = 3)
+    along = fit['alongParameters']
+    xLine = np.asarray(xLine, dtype = float)[firstStation:firstStation + len(along)]
+    rLine = np.asarray(rLine, dtype = float)[firstStation:firstStation + len(along)]
+
+    # The jacket's end lies between the last interface station and the first jacketed one, and the
+    # flare's end at the line's end, each counted on the sweep's own stations
+    if jacketEnd == 'forward':
+        last, first, flare = count - 1 - firstStation, count - firstStation, -firstStation
+    else:
+        last = stations - count - firstStation
+        first, flare = last - 1, stations - 1 - firstStation
+    if len(xLine) != grid.shape[1] or min(last, first, flare) < 0 or max(last, first, flare) >= len(along):
+        raise ValueError(f'The channel sweep covers stations {firstStation} to '
+                         f'{firstStation + grid.shape[1] - 1} of the wall line\'s {stations}, which '
+                         f'leaves out the climb the shroud follows.')
+    span = np.hypot(xLine[first] - xLine[last], rLine[first] - rLine[last])
+    fraction = np.hypot(wallPoint[0] - xLine[last], wallPoint[1] - rLine[last]) / span
+    jacketParameter = along[last] + np.clip(fraction, 0.0, 1.0) * (along[first] - along[last])
+    flareParameter = along[flare]
+    u = np.linspace(jacketParameter, flareParameter, numAlong)
+
+    # The channel's fit over the climb, in the meridional plane
+    rows = BSpline(fit['alongKnotVector'], np.moveaxis(fit['net'], 1, 0), fit['alongDegree'])(u)
+    around = np.linspace(0.0, 1.0, numAround)
+    points = BSpline(fit['aroundKnotVector'], np.moveaxis(rows, 1, 0), fit['aroundDegree'])(around)
+    axial, radial = points[..., 0], np.hypot(points[..., 1], points[..., 2])     # (around, along)
+
+    # Its centerline, and the normal to it toward the shell side, from the chord across a channel
+    # radius either side, clipped at the climb's two ends
+    center = np.column_stack([axial[:-1].mean(axis = 0), radial[:-1].mean(axis = 0)])
+    arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(center, axis = 0), axis = 1))])
+    window = float(np.mean(np.linalg.norm(points[:-1] - points[:-1].mean(axis = 0), axis = 2)))
+    ahead, behind = np.minimum(arc + window, arc[-1]), np.maximum(arc - window, 0.0)
+    step = np.column_stack([np.interp(ahead, arc, center[:, 0]) - np.interp(behind, arc, center[:, 0]),
+                            np.interp(ahead, arc, center[:, 1]) - np.interp(behind, arc, center[:, 1])])
+    tangent = step / np.linalg.norm(step, axis = 1)[:, None]
+
+    # The end section is a flat circle square to the end station's direction, so its plane gives
+    # the direction the shroud carries on past the channel's end
+    endSection = grid[:, flare] if flare >= 0 else grid[:, -1]
+    endCenter = endSection[:-1].mean(axis = 0)
+    endNormal = np.linalg.svd(endSection[:-1] - endCenter)[2][-1]
+    outward = np.array([endCenter[1], endCenter[2]]) / np.hypot(endCenter[1], endCenter[2])
+    endTangent = np.array([endNormal[0], endNormal[1:] @ outward])
+    endTangent /= np.linalg.norm(endTangent)
+    if endTangent @ (center[-1] - center[0]) < 0.0:
+        endTangent = -endTangent
+    normal = np.column_stack([-tangent[:, 1], tangent[:, 0]])
+    if normal[0] @ depthVector < 0.0:
+        normal = -normal
+    reach = (axial - center[:, 0]) * normal[:, 0] + (radial - center[:, 1]) * normal[:, 1]
+
+    # The jacket's depth carried along the wall line, as the wall line falls on the same parameters
+    wallSpline = make_interp_spline(along, np.column_stack([xLine, rLine]), k = 3)
+    wall, tangent = wallSpline(u), wallSpline(u, nu = 1)
+    wallNormal = np.column_stack([-tangent[:, 1], tangent[:, 0]])
+    wallNormal /= np.linalg.norm(wallNormal, axis = 1)[:, None]
+    if wallNormal[0] @ depthVector < 0.0:
+        wallNormal = -wallNormal
+    wallInner = np.sum((wall - center) * normal, axis = 1)
+    wallOuter = np.sum((wall + depth * wallNormal - center) * normal, axis = 1)
+
+    innerOffset = np.minimum(reach.min(axis = 0) - hotWallThickness, wallInner)
+    outerOffset = np.maximum(reach.max(axis = 0) + shellThickness, wallOuter)
+    inner = center + innerOffset[:, None] * normal
+    outer = center + outerOffset[:, None] * normal
+
+    # The inner line keeps outside the gas-side wall it climbs from
+    if xGasWall is not None and rGasWall is not None:
+        order = np.argsort(np.asarray(xGasWall, dtype = float))
+        gasX, gasR = np.asarray(xGasWall, dtype = float)[order], np.asarray(rGasWall, dtype = float)[order]
+        onWall = (inner[:, 0] >= gasX[0]) & (inner[:, 0] <= gasX[-1])
+        inner[onWall, 1] = np.maximum(inner[onWall, 1], np.interp(inner[onWall, 0], gasX, gasR))
+    inner[0], outer[0] = wallPoint, shellPoint
+
+    # The cap stands square to the climb's last direction, a hot wall past the channel's farthest
+    # reach along it, which a channel wrapping round the axis as it climbs need not reach at its end
+    # section alone
+    endReach = float(np.max((axial - center[-1, 0]) * endTangent[0] + (radial - center[-1, 1]) * endTangent[1]))
+    capReach = endReach + hotWallThickness
+    inner = np.vstack([inner, inner[-1] + (capReach - (inner[-1] - center[-1]) @ endTangent) * endTangent])
+    outer = np.vstack([outer, outer[-1] + (capReach - (outer[-1] - center[-1]) @ endTangent) * endTangent])
+
+    return [(inner[:, 0], inner[:, 1]),
+            (np.array([inner[-1, 0], outer[-1, 0]]), np.array([inner[-1, 1], outer[-1, 1]])),
+            (outer[::-1, 0], outer[::-1, 1]),
+            (np.array([shellPoint[0], wallPoint[0]]), np.array([shellPoint[1], wallPoint[1]]))]
+
+def outlineSurface(pieces, numAround: int = 120) -> tuple:
+
+    '''
+
+    A closed meridional outline revolved about the axis, as a grid for the STL and the 3D views.
+
+    Returns:
+    --------
+    tuple
+        (x, y, z) arrays of shape (points round the outline, numAround), x along the axis [m].
+
+    '''
+
+    points = [np.column_stack(piece)[:-1] for piece in pieces]
+    loop = np.vstack(points + [np.column_stack(pieces[0])[:1]])
+    around = np.linspace(0.0, 2.0 * np.pi, numAround)
+    x = loop[:, 0][:, None] * np.ones_like(around)
+    return x, loop[:, 1][:, None] * np.cos(around), loop[:, 1][:, None] * np.sin(around)
 
 # What a volute needs from the channel build it attaches to. The volute is grown onto the ends of
 # the channels, so what it reads is geometry the sizing solve produced rather than configuration.
@@ -216,6 +578,27 @@ class RegenVoluteState:
     voluteScrollType:                      Any = None
     xChannelCenterline2D:                  Any = None
     xNozzleWall:                           Any = None
+    # A multi-pass jacket takes its coolant in through a ring scroll on the shell over the down
+    # channels' forward ends, which reads the circuit, the walls and the scroll's velocity
+    coolantCircuitSolution:                Any = None
+    hotWallThickness:                      Any = None
+    shellThickness:                        Any = None
+    xRegenNozzleInterfaced:                Any = None
+    rRegenNozzleInterfaced:                Any = None
+    xRegenNozzleTrimmed:                   Any = None
+    rRegenNozzleTrimmed:                   Any = None
+    xNozzleShell:                          Any = None
+    rNozzleShell:                          Any = None
+    inletManifoldVelocity:                 Any = None
+    # Where each flare's climb runs on the interfaced line, for the shroud round it
+    numInletInterfaceCS:                   Any = None
+    numOutletInterfaceCS:                  Any = None
+    xChannel:                              Any = None
+    yChannel:                              Any = None
+    zChannel:                              Any = None
+    xChannelSplitA:                        Any = None
+    yChannelSplitA:                        Any = None
+    zChannelSplitA:                        Any = None
 
     # -- Read and written as the volutes are grown -- #
     inletVoluteThroatArea:                 Any = None
@@ -258,6 +641,16 @@ class RegenVoluteState:
     zOutletVoluteSupportLower:             Any = None
     zOutletVoluteSupportUpper:             Any = None
     zOutletVoluteSupportWall:              Any = None
+    # A multi-pass jacket's inlet manifold: one down channel's port into the scroll, and the
+    # metal that closes the down channel's forward end
+    xInletPort:                            Any = None
+    yInletPort:                            Any = None
+    zInletPort:                            Any = None
+    inletManifoldEndWall:                  Any = None
+    # The shroud that carries the jacket along each flare's climb into its volute, as the closed
+    # meridional outline it revolves (`shroudOutline`)
+    inletShroudOutline:                    Any = None
+    outletShroudOutline:                   Any = None
 
     # -- Produced by the build -- #
 
@@ -276,7 +669,9 @@ regenVoluteOutputs = (
     'yOutletVoluteSupportUpper', 'yOutletVoluteSupportWall', 'zInletVolute', 'zInletVoluteShell',
     'zInletVoluteSupportLower', 'zInletVoluteSupportUpper', 'zInletVoluteSupportWall',
     'zOutletVolute', 'zOutletVoluteShell', 'zOutletVoluteSupportLower',
-    'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall')
+    'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall',
+    'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletShroudOutline',
+    'outletShroudOutline')
 
 def solveRegenVolutes(state):
 
@@ -492,6 +887,63 @@ def solveRegenVolutes(state):
     inletStation, outletStation = (-1, 0) if direction == 'counterflow' else (0, -1)
     scrollHand = {-1: 'ccw', 0: 'cw'}
 
+    def gatherInlet(inletVolute) -> None:
+
+        '''Roll the built inlet scroll by the relative roll and hand its arrays to the state.'''
+
+        # relative roll
+        for i in range(state.numCSVolute):
+            inletVolute.xVolute[i,:], inletVolute.yVolute[i,:], inletVolute.zVolute[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                            valueMatrix = [inletVolute.xVolute[i,:],
+                                                                                                           inletVolute.yVolute[i,:],
+                                                                                                           inletVolute.zVolute[i,:]])
+            inletVolute.xShell[i,:],  inletVolute.yShell[i,:],  inletVolute.zShell[i,:]  = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                            valueMatrix = [inletVolute.xShell[i,:],
+                                                                                                           inletVolute.yShell[i,:],
+                                                                                                           inletVolute.zShell[i,:]])
+            if inletVolute.circlePrintability == 'thick':
+                inletVolute.xInternalSupportWall[i,:], inletVolute.yInternalSupportWall[i,:], inletVolute.zInternalSupportWall[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                                valueMatrix = [inletVolute.xInternalSupportWall[i,:],
+                                                                                                               inletVolute.yInternalSupportWall[i,:],
+                                                                                                               inletVolute.zInternalSupportWall[i,:]])
+                inletVolute.xInternalSupportFilletUpper[i,:], inletVolute.yInternalSupportFilletUpper[i,:], inletVolute.zInternalSupportFilletUpper[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletUpper[i,:],
+                                                                                                               inletVolute.yInternalSupportFilletUpper[i,:],
+                                                                                                               inletVolute.zInternalSupportFilletUpper[i,:]])
+                inletVolute.xInternalSupportFilletLower[i,:], inletVolute.yInternalSupportFilletLower[i,:], inletVolute.zInternalSupportFilletLower[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletLower[i,:],
+                                                                                                               inletVolute.yInternalSupportFilletLower[i,:],
+                                                                                                               inletVolute.zInternalSupportFilletLower[i,:]])
+            if inletVolute.circlePrintability == 'thin':
+                inletVolute.xInternalSupportWall[i,:], inletVolute.yInternalSupportWall[i,:], inletVolute.zInternalSupportWall[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                                valueMatrix = [inletVolute.xInternalSupportWall[i,:],
+                                                                                                               inletVolute.yInternalSupportWall[i,:],
+                                                                                                               inletVolute.zInternalSupportWall[i,:]])
+                inletVolute.xInternalSupportFilletUpper[i,:], inletVolute.yInternalSupportFilletUpper[i,:], inletVolute.zInternalSupportFilletUpper[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
+                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletUpper[i,:],
+                                                                                                               inletVolute.yInternalSupportFilletUpper[i,:],
+                                                                                                               inletVolute.zInternalSupportFilletUpper[i,:]])
+
+        ## gather results
+        # save object
+        state.inletVolute              = inletVolute
+        # copy geometry arrays
+        state.xInletVolute             = inletVolute.zVolute
+        state.yInletVolute             = inletVolute.xVolute
+        state.zInletVolute             = inletVolute.yVolute
+        state.xInletVoluteShell        = inletVolute.zShell
+        state.yInletVoluteShell        = inletVolute.xShell
+        state.zInletVoluteShell        = inletVolute.yShell
+        state.xInletVoluteSupportWall  = inletVolute.zInternalSupportWall
+        state.yInletVoluteSupportWall  = inletVolute.xInternalSupportWall
+        state.zInletVoluteSupportWall  = inletVolute.yInternalSupportWall
+        state.xInletVoluteSupportUpper = inletVolute.zInternalSupportFilletUpper
+        state.yInletVoluteSupportUpper = inletVolute.xInternalSupportFilletUpper
+        state.zInletVoluteSupportUpper = inletVolute.yInternalSupportFilletUpper
+        state.xInletVoluteSupportLower = inletVolute.zInternalSupportFilletLower
+        state.yInletVoluteSupportLower = inletVolute.xInternalSupportFilletLower
+        state.zInletVoluteSupportLower = inletVolute.yInternalSupportFilletLower
+
     def generateRegenInletVolute():
 
         print('Generating Inlet Volute:')
@@ -557,58 +1009,146 @@ def solveRegenVolutes(state):
         state.inletVoluteWallClearance = wallClearance('inlet', inletVolute,
                                                        state.inletVoluteAlignment)
 
-        # relative roll
-        for i in range(state.numCSVolute):
-            inletVolute.xVolute[i,:], inletVolute.yVolute[i,:], inletVolute.zVolute[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                            valueMatrix = [inletVolute.xVolute[i,:],
-                                                                                                           inletVolute.yVolute[i,:],
-                                                                                                           inletVolute.zVolute[i,:]])
-            inletVolute.xShell[i,:],  inletVolute.yShell[i,:],  inletVolute.zShell[i,:]  = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                            valueMatrix = [inletVolute.xShell[i,:],
-                                                                                                           inletVolute.yShell[i,:],
-                                                                                                           inletVolute.zShell[i,:]])
-            if inletVolute.circlePrintability == 'thick':
-                inletVolute.xInternalSupportWall[i,:], inletVolute.yInternalSupportWall[i,:], inletVolute.zInternalSupportWall[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                                valueMatrix = [inletVolute.xInternalSupportWall[i,:],
-                                                                                                               inletVolute.yInternalSupportWall[i,:],
-                                                                                                               inletVolute.zInternalSupportWall[i,:]])
-                inletVolute.xInternalSupportFilletUpper[i,:], inletVolute.yInternalSupportFilletUpper[i,:], inletVolute.zInternalSupportFilletUpper[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletUpper[i,:],
-                                                                                                               inletVolute.yInternalSupportFilletUpper[i,:],
-                                                                                                               inletVolute.zInternalSupportFilletUpper[i,:]])
-                inletVolute.xInternalSupportFilletLower[i,:], inletVolute.yInternalSupportFilletLower[i,:], inletVolute.zInternalSupportFilletLower[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletLower[i,:],
-                                                                                                               inletVolute.yInternalSupportFilletLower[i,:],
-                                                                                                               inletVolute.zInternalSupportFilletLower[i,:]])
-            if inletVolute.circlePrintability == 'thin':
-                inletVolute.xInternalSupportWall[i,:], inletVolute.yInternalSupportWall[i,:], inletVolute.zInternalSupportWall[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                                valueMatrix = [inletVolute.xInternalSupportWall[i,:],
-                                                                                                               inletVolute.yInternalSupportWall[i,:],
-                                                                                                               inletVolute.zInternalSupportWall[i,:]])
-                inletVolute.xInternalSupportFilletUpper[i,:], inletVolute.yInternalSupportFilletUpper[i,:], inletVolute.zInternalSupportFilletUpper[i,:] = DCM(eulerAngles = [0,0,np.deg2rad(state.voluteRelativeRoll)],
-                                                                                                valueMatrix = [inletVolute.xInternalSupportFilletUpper[i,:],
-                                                                                                               inletVolute.yInternalSupportFilletUpper[i,:],
-                                                                                                               inletVolute.zInternalSupportFilletUpper[i,:]])
+        gatherInlet(inletVolute)
 
-        ## gather results
-        # save object
-        state.inletVolute              = inletVolute
-        # copy geometry arrays
-        state.xInletVolute             = inletVolute.zVolute
-        state.yInletVolute             = inletVolute.xVolute
-        state.zInletVolute             = inletVolute.yVolute
-        state.xInletVoluteShell        = inletVolute.zShell
-        state.yInletVoluteShell        = inletVolute.xShell
-        state.zInletVoluteShell        = inletVolute.yShell
-        state.xInletVoluteSupportWall  = inletVolute.zInternalSupportWall
-        state.yInletVoluteSupportWall  = inletVolute.xInternalSupportWall
-        state.zInletVoluteSupportWall  = inletVolute.yInternalSupportWall
-        state.xInletVoluteSupportUpper = inletVolute.zInternalSupportFilletUpper
-        state.yInletVoluteSupportUpper = inletVolute.xInternalSupportFilletUpper
-        state.zInletVoluteSupportUpper = inletVolute.yInternalSupportFilletUpper
-        state.xInletVoluteSupportLower = inletVolute.zInternalSupportFilletLower
-        state.yInletVoluteSupportLower = inletVolute.xInternalSupportFilletLower
-        state.zInletVoluteSupportLower = inletVolute.yInternalSupportFilletLower
+    def generateRegenInletManifold():
+
+        '''
+
+        The inlet manifold of a multi-pass jacket: a ring scroll on the shell over the down
+        channels' forward ends, fed at its throat and opening onto every down channel through a
+        port square to the wall (`manifoldPortLayout`).
+
+        The ports are not the scroll's tongue, so the throat is set by the scroll's velocity,
+        `inletManifoldVelocity`, and the area law gives the tongue from it; a tongue narrower than
+        the port it opens onto is widened to it, which slows the scroll. The scroll takes the inlet
+        volute's section, alignment, supports, fitting and wall settings. Its sections grow square
+        to the shell from the point where the ports break into it, so they are circles. The down
+        channel's forward end is closed by the metal ahead of it (`manifoldEndWall`), which is
+        held to the clamped-plate thickness over the port and the volute's wall floor.
+
+        '''
+
+        print('Generating Inlet Manifold:')
+
+        circuit = state.coolantCircuitSolution
+        downState, upState = circuit.down.state, circuit.up.state
+        first = int(circuit.down.stations[0])
+        if str(state.inletVoluteCrossSection).lower() != 'circle':
+            raise VoluteGenerationError(
+                message = (f'The inlet manifold of a multi-pass jacket stands on the sloped shell with '
+                           f'its sections growing square to it, which is drawn for a circular section '
+                           f'only, not {state.inletVoluteCrossSection!r}.'),
+                context = createErrorContext(crossSection = state.inletVoluteCrossSection),
+                voluteType = 'inlet', failureMode = 'manifoldSection')
+
+        portDiameter = 2.0*portOverBore*float(np.asarray(downState.channelRadius)[0])
+
+        sizingTemperature = max(float(state.coolantInitialTemperature), ambientProofTemperature)
+        allowable = voluteYieldStrength(state.material, sizingTemperature)/state.voluteFOS
+
+        # The throat from the scroll's velocity, and the tongue the area law asks of it
+        ports = circuit.down.channelCount
+        scrollType = str(state.voluteScrollType).lower()
+        perRun = portsPerScroll(ports, scrollType)
+        density = float(np.atleast_1d(fluidProps(state.coolant, 'TP', 'D', state.coolantInitialTemperature,
+                                                 state.coolantInitialPressure))[0])
+        velocity = 30.0 if state.inletManifoldVelocity is None or not np.isfinite(state.inletManifoldVelocity) \
+            else float(state.inletManifoldVelocity)
+        runFlow = state.coolantMassFlow*perRun/ports
+        throatArea = runFlow/(density*velocity)
+        tongueDiameter = 2.0*np.sqrt(throatArea/perRun/np.pi)
+        if tongueDiameter < portDiameter*tongueOverPort:
+            tongueDiameter = portDiameter*tongueOverPort
+            throatArea = constantVelocityThroatArea(sectionArea('circle', hydraulicDiameter = tongueDiameter),
+                                                    ports, scrollType)
+            print(f'  inlet manifold: a {velocity:.1f} m/s scroll leaves a tongue narrower than its '
+                  f'{portDiameter*1e3:.2f} mm ports, so the tongue is widened to them')
+            velocity = runFlow/(density*throatArea)
+        bore = 2.0*np.sqrt(throatArea/np.pi)
+        if state.maxVoluteBore is not None and np.isfinite(state.maxVoluteBore) and bore > state.maxVoluteBore:
+            raise VoluteGenerationError(
+                message = (f'The inlet manifold at {velocity:.1f} m/s asks for a throat of '
+                           f'{bore*1e3:.1f} mm bore, past the {state.maxVoluteBore*1e3:.1f} mm limit. A '
+                           f'faster scroll is a smaller one: raise inletManifoldVelocity or '
+                           f'maxVoluteBore.'),
+                context = createErrorContext(throatBore = bore, maxVoluteBore = state.maxVoluteBore,
+                                             velocity = velocity),
+                voluteType = 'inlet', failureMode = 'throatBeyondLimit')
+        state.inletVoluteThroatArea = throatArea
+        state.inletVoluteVelocity = velocity
+        state.inletVoluteVelocityHead = 0.5*density*velocity**2
+        drop = float(state.coolantInitialPressure - state.coolantExitPressure)
+        print(f'  inlet manifold: throat {throatArea*1e6:.0f} mm2 ({bore*1e3:.1f} mm bore), '
+              f'{velocity:.1f} m/s, velocity head {state.inletVoluteVelocityHead/1e3:.1f} kPa, '
+              f'{state.inletVoluteVelocityHead/drop:.3f} times the circuit pressure drop')
+
+        # The bore stands off the shell by half the wall its smallest section takes, so the scroll's
+        # wall, never thinner there, overlaps the shell by at least the other half
+        tongueWall = max(float(state.coolantInitialPressure)*tongueDiameter/(2.0*allowable),
+                         float(state.minVoluteWallThickness or 0.0))
+        layout = manifoldPortLayout(
+            downState.xRegenNozzleTrimmed, downState.rRegenNozzleTrimmed, downState.channelRadius,
+            np.asarray(upState.channelRadius)[first:], state.hotWallThickness, state.shellThickness,
+            lift = 0.5*tongueWall)
+
+        # The metal ahead of each down channel's forward end
+        slot = 2*np.pi/(circuit.up.channelCount + circuit.down.channelCount)
+        state.inletManifoldEndWall = manifoldEndWall(
+            state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.channelRadius,
+            state.hotWallThickness, slot, layout['forwardEnd'], float(np.asarray(downState.channelRadius)[0]),
+            state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed)
+        required = max(layout['portRadius']*np.sqrt(0.75*float(state.coolantInitialPressure)/allowable),
+                       float(state.minVoluteWallThickness or 0.0))
+        if state.inletManifoldEndWall < required:
+            raise VoluteGenerationError(
+                message = (f'Forward of the inlet manifold the up channels widen into the down '
+                           f'channels\' line {state.inletManifoldEndWall*1e3:.2f} mm ahead of their '
+                           f'forward ends, which leaves less than the {required*1e3:.2f} mm of metal '
+                           f'the ends need. Move the manifold aft, or give the jacket more channels.'),
+                context = createErrorContext(endWall = state.inletManifoldEndWall, required = required),
+                voluteType = 'inlet', failureMode = 'endWallThin')
+
+        inletVolute = Volute()
+        inletVolute.crossSectionType               = 'circle'
+        inletVolute.circlePrintability             = state.inletVolutePrintability
+        if state.inletVoluteSupportThickness is not None:
+            inletVolute.supportThickness           = state.inletVoluteSupportThickness
+        inletVolute.anchorBy                       = 'i'
+        inletVolute.anchorTilt                     = layout['tilt']
+        inletVolute.printabilityAngle              = state.inletVoluteTilt # [deg]
+        inletVolute.crossSectionResolution         = state.numCSPointsVolute
+        inletVolute.numCrossSections               = state.numCSVolute
+        inletVolute.scrollDirection                = scrollHand[inletStation]
+        inletVolute.scrollType                     = state.voluteScrollType
+        inletVolute.interfaceHydraulicDiameter     = tongueDiameter
+        inletVolute.expandedArea                   = throatArea
+        # The bore's lowest point stands on the shell where the ports break in
+        inletVolute.voluteScrollRadius             = float(layout['anchor'][1])
+        inletVolute.axialOffset                    = float(layout['anchor'][0])
+        inletVolute.wallHoopStress                 = allowable
+        inletVolute.minWallThickness               = state.minVoluteWallThickness or 0.0
+        inletVolute.pressureDifferential           = state.coolantInitialPressure
+        inletVolute.alignWallBy                    = 'inner'
+        inletVolute.export                         = 'off'
+        try:
+            inletVolute.generateVolute()
+        except Exception as e:
+            raise VoluteGenerationError(
+                message = f'Failed to generate inlet manifold geometry: {str(e)}',
+                context = createErrorContext(scrollRadius = inletVolute.voluteScrollRadius,
+                                             axialOffset = inletVolute.axialOffset,
+                                             portRadius = layout['portRadius']),
+                voluteType = 'inlet', failureMode = type(e).__name__) from e
+
+        state.inletVoluteWallClearance = wallClearance('inlet', inletVolute, 'i')
+
+        # One down channel's port, at the first down channel's angle; the rest are its pattern
+        state.xInletPort, state.yInletPort, state.zInletPort = portTube(
+            layout['start'], layout['end'], layout['portRadius'], slot,
+            int(state.numCSPointsVolute))
+
+        gatherInlet(inletVolute)
 
     def generateRegenOutletVolute():
 
@@ -699,12 +1239,40 @@ def solveRegenVolutes(state):
     # -- DO THE THING -- #
     # ------------------ #
 
+    def shroudFor(side: str, station: int) -> None:
+
+        '''The shroud round a flare's climb into a volute, at the end the volute sits at.'''
+
+        if state.xRegenNozzleInterfaced is None or state.xNozzleShell is None or state.rNozzleShell is None:
+            return
+        end = 0 if station == 0 else -1
+        count = state.numInletInterfaceCS if side == 'inlet' else state.numOutletInterfaceCS
+        # The sweep that climbs at this end: the channel's from the injector face, or past a split
+        # the first daughter's, which runs on the wall line's last stations
+        channel, firstStation = (state.xChannel, state.yChannel, state.zChannel), 0
+        if station != 0 and state.xChannelSplitA is not None:
+            channel = (state.xChannelSplitA, state.yChannelSplitA, state.zChannelSplitA)
+            firstStation = len(state.xRegenNozzleInterfaced) - np.shape(state.xChannelSplitA)[1]
+        outline = shroudOutline(
+            channel, state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, count,
+            'forward' if station == 0 else 'aft',
+            (state.xRegenNozzleTrimmed[end], state.rRegenNozzleTrimmed[end]),
+            (state.xNozzleShell[end], state.rNozzleShell[end]), state.hotWallThickness,
+            state.shellThickness, state.xNozzleWall, state.rNozzleWall,
+            sectionDegree = 3 if state.channelType == 'circle' else 1, firstStation = firstStation)
+        setattr(state, f'{side}ShroudOutline', outline)
+
     if state.makeInletVolute == 'on':
 
-        generateRegenInletVolute()
+        if state.coolantCircuitSolution is not None:
+            generateRegenInletManifold()
+        else:
+            generateRegenInletVolute()
+            shroudFor('inlet', inletStation)
 
     if state.makeOutletVolute == 'on':
 
         generateRegenOutletVolute()
+        shroudFor('outlet', outletStation)
 
     return state

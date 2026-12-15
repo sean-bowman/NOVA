@@ -119,3 +119,14 @@ Sources retrieved for the cooling circuit architecture of a regeneratively coole
   - An orificed plug above the inlet slot sends 30 percent of the fuel directly to the injector manifold; the remaining 70 percent cools the chamber.
   - Every other primary tube is a fuel-down tube. The coolant runs down the chamber to the fuel return manifold at the aft end and back up the adjacent tubes, which makes it a two-pass circuit in alternating passages.
   - 178 primary tubes of 1.093 in. Inconel-X above the 3:1 expansion ratio plane; 356 secondary tubes of 1.000 in. outside diameter from 3:1 to 10:1. The count doubles where the diameter grows.
+
+## Modelica Standard Library: Modelica.Fluid.Dissipation, curved bend pressure loss
+
+- **URL:** https://raw.githubusercontent.com/modelica/ModelicaStandardLibrary/master/Modelica/Fluid/Dissipation.mo (documentation page: https://doc.modelica.org/Modelica%204.1.0/Resources/helpDymola/Modelica_Fluid_Dissipation_Utilities_SharedDocumentation_PressureLoss_Bend.html)
+- **Accessed:** 2026-12-14
+- **Relevance:** A machine-readable transcription of Idelchik's smooth-bend correlation (Handbook of Hydraulic Resistance, 3rd edition, 2006, p. 357, Diagram 6-1), whose turning-angle and curvature factors the handbook pages reachable online do not state. It is the source of the return bend loss in src/NOVA/turnaround.py.
+- **Key findings:**
+  - Function `dp_curvedOverall_DP`: the local loss is A1 B1 C1, with A1 = 0.9 sin(delta) for delta <= 70 degrees, 1.0 between 70 and 100, and 0.7 + 0.35 delta/90 from 100 degrees (1.4 for a 180 degree return); B1 = 0.21 (R0/d)^-2.5 below R0/d = 1 and 0.21 (R0/d)^-0.5 above; C1 = 1 for a circular section.
+  - The correlation holds for 0.5 <= R0/d <= 3 and bends up to 180 degrees.
+  - Below Re = 3e5 the local loss carries a Reynolds factor: 1 + 4400/Re for R0/d below 0.55, 5.45 Re^-0.131 from 0.55 to 0.7, 11.5 Re^-0.19 beyond, from Re = 4e4; the documentation page gives the exponent of the middle band as 0.118 where the code has 0.131.
+  - Friction adds lambda L/d over the centerline length L = delta R0, with lambda from Swamee and Jain's form of Colebrook.

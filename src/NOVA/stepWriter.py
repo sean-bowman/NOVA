@@ -14,9 +14,9 @@ Every NOVA body takes one of three forms, and each has an exact STEP statement:
                 B_SPLINE_CURVE_WITH_KNOTS interpolating the profile. The hot wall.
     tube        A closed section carried along a path and held as a structured grid: a
                 tensor-product B_SPLINE_SURFACE_WITH_KNOTS interpolating the grid, closed round
-                the section and open along the sweep. The channels.
+                the section and open along the sweep. The channels and the return bends.
     ring        The same, closed in both directions. The volutes, their shells and print
-                supports, and the turnaround.
+                supports.
 
 Each form closes into a solid, a MANIFOLD_SOLID_BREP. A closed meridional outline of revolved
 pieces sweeps one: the jacket between the hot wall and the shell. A ring's one face is a closed
@@ -57,13 +57,13 @@ Conventions:
 ----------------------------------------------------------------------
 
 **Checked against an independent B-rep kernel and closed-form references.** OpenCASCADE (OCP
-8.0.1.1) reads back every body `tests/testStepWriter.py` writes, and the 51 bodies eight engines
-export: the six cooling showcase engines, among them split channels, a turnaround ring and the
-SSME's rectangular channels, and two small runs with squircle volutes and with both kinds of print
-support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface types
+8.0.1.1) reads back every body `tests/testStepWriter.py` writes, and the 62 bodies eight engines
+export: the six shipped engines, among them split channels, return bends, an inlet manifold with
+its port and the SSME's rectangular channels, and two small runs with squircle volutes and with
+both kinds of print support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface types
 (`Geom_SurfaceOfRevolution`, `Geom_BSplineSurface`, `Geom_Plane`) and transfers with no failure.
-Of the 51, 43 are solids: the eight jackets and 35 swept bodies, eight of them volute shells
-holding a void and both kinds of print support among them. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
+Of the 62, 54 are solids: the eight jackets, eight shrouds and 38 swept bodies, nine of them volute
+shells holding a void and both kinds of print support among them. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
 a periodic one, which keeps the geometry: the measures below are taken after it.
 
 OpenCASCADE quietly turns an inverted shell or loop the right way round as it reads, so a clean
@@ -90,17 +90,19 @@ used once in each direction.
     every swept solid above             volume within 4e-10 of its fit's own integral by the
                                         divergence theorem
 
-On the engines, every body's area matches the integral of its own fit to 4e-9, one jacket's to
-2e-8, every jacket's volume matches Pappus's theorem on its fitted profiles to 2e-9, and every
-swept solid's volume matches the divergence theorem on its fits to 2.3e-9. The kernel's volume
+On the engines, every swept face's area matches the integral of its own fit to 6e-10, except the
+F-1-like engine's return bend at 1.3e-7, whose inside radius is a sixth of its bore; every
+jacket's and shroud's volume matches Pappus's theorem on its fitted profiles to 3e-9; and every
+swept solid's volume matches the divergence theorem on its fits to 4.8e-9. The kernel's volume
 comes from its Gauss-Kronrod integral, except on a face fitted at degree one, whose creases that
 integral misses by up to 1e-5; its adaptive integral holds there, and wanders by 1e-6 on smooth
 faces. Every fit passes through its source points to rounding.
 
 A commercial reader opens them too. eDrawings read a set exported from the shipped engine and the
 two small runs cleanly, each body as the solid it is written as: a volute shell holding its passage
-as a void, a capped channel, the jacket, the turnaround ring, a thin print support's wall and a
-squircle volute shell. SolidWorks opened a revolved wall written with the same header, units,
+as a void, a capped channel, the jacket, a ring passage, a thin print support's wall and a squircle
+volute shell. The return bends, the ports and the shrouds are capped tubes and solids of
+revolution, the forms it read, and have not been opened there. SolidWorks opened a revolved wall written with the same header, units,
 product structure and surface entities, whose face loop ran clockwise; both it and OpenCASCADE
 accept either sense.
 
