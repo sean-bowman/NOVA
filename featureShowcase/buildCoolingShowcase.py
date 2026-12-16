@@ -260,7 +260,7 @@ def engineFigure(name: str, title: str, nozzle) -> str:
 
 def renderFigure(name: str, nozzle) -> str:
 
-    '''The channel split, or the alternating families and the turnaround ring, in three dimensions.'''
+    '''The channel split, or the alternating families and the return bends, in three dimensions.'''
 
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
     blend = getattr(nozzle, 'channelSplitBlend', None)
@@ -285,11 +285,9 @@ def renderFigure(name: str, nozzle) -> str:
             draw(nozzle.xChannel[:, window], nozzle.yChannel[:, window], nozzle.zChannel[:, window], themeColors.accent, k * pitch)
             draw(nozzle.xChannelDown[:, window], nozzle.yChannelDown[:, window], nozzle.zChannelDown[:, window],
                  themeColors.blue, k * pitch)
-        around = np.abs(np.arctan2(nozzle.zTurnaround, nozzle.yTurnaround)) < 3.0 * pitch
-        ring = [np.where(around, value, np.nan) for value in (nozzle.xTurnaround, nozzle.yTurnaround, nozzle.zTurnaround)]
-        draw(*ring, themeColors.purple, 0.0, alpha = 0.5)
-        title = (f'Up (copper) and down (blue) channels near the aft end, turning in a ring of '
-                 f'{1e3 * circuit.turnaround.sectionRadius:.1f} mm section')
+            draw(nozzle.xReturnBend, nozzle.yReturnBend, nozzle.zReturnBend, themeColors.purple, k * pitch)
+        title = (f'Up (copper) and down (blue) channels near the aft end, joined by return bends of '
+                 f'{1e3 * circuit.turnaround.bendRadius:.1f} mm radius')
     else:
         inside = np.flatnonzero((np.asarray(blend) > 0.0) & (np.asarray(blend) < 1.0))
         stop = inside[-1] + 12

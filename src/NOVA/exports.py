@@ -9,7 +9,7 @@ Four kinds of thing come out of a run and each has its own consumer:
 
     contours      Text files of wall coordinates, which is what a CAD package imports as a
                   sketch.
-    geometry      STL of the channels, the volutes and their print supports and the turnaround,
+    geometry      STL of the channels, the return bends, the volutes and their print supports,
                   for print preparation; and STEP of the same bodies, the hot wall and the solid
                   jacket, as the exact surfaces a CAD package can work on (`stepWriter`).
     the profile   The channel size distribution as a JSON profile, which a later run reads back
@@ -85,12 +85,12 @@ def exportData(nozzle, filename: str = 'default'):
                   np.stack(exportFrame(nozzle.xChannelCenterline3D, nozzle.yChannelCenterline3D,
                                        nozzle.zChannelCenterline3D), axis = -1))
         writeStl(filename[:-4] + 'Channel.stl', nozzle.xChannel, nozzle.yChannel, nozzle.zChannel)
-        # A multi-pass jacket's down channel and the ring it turns in
+        # A multi-pass jacket's down channel and the return bend that turns it into the up channel
         if getattr(nozzle, 'xChannelDown', None) is not None:
             writeStl(filename[:-4] + 'ChannelDown.stl', nozzle.xChannelDown, nozzle.yChannelDown,
                      nozzle.zChannelDown)
-            writeStl(filename[:-4] + 'Turnaround.stl', nozzle.xTurnaround, nozzle.yTurnaround,
-                     nozzle.zTurnaround)
+            writeStl(filename[:-4] + 'ReturnBend.stl', nozzle.xReturnBend, nozzle.yReturnBend,
+                     nozzle.zReturnBend)
         # A split channel's two daughters, each patterned with the parent; their union through the
         # transition is the fork
         if getattr(nozzle, 'xChannelSplitA', None) is not None:
@@ -129,6 +129,20 @@ def exportData(nozzle, filename: str = 'default'):
             for part in parts:
                 writeStl(filename[:-4] + f'{side}VolutePrintSupports{part}.stl',
                          *voluteArrays(nozzle, f'{side}VoluteSupport{part}'))
+
+    # The shroud round each flare's climb into its volute, revolved
+    for side in ('Inlet', 'Outlet'):
+        outline = getattr(nozzle, f'{side.lower()}ShroudOutline', None)
+        if outline is not None:
+            from .nozzleVolutes import outlineSurface
+            print(f'Exporting {side} Shroud to .stl')
+            writeStl(filename[:-4] + f'{side}Shroud.stl', *outlineSurface(outline))
+
+    # A multi-pass jacket's inlet manifold is the inlet volute's scroll; one down channel's port
+    # into it is patterned with the down family
+    if getattr(nozzle, 'xInletPort', None) is not None:
+        print('Exporting Inlet Manifold Port to .stl')
+        writeStl(filename[:-4] + 'InletPort.stl', nozzle.xInletPort, nozzle.yInletPort, nozzle.zInletPort)
 
     # Each geometry above is written as its own .stl. A single assembly file would be more
     # convenient to open, but py2cad writes one solid per call and a multi-solid STL needs a
@@ -213,10 +227,11 @@ def exportStep(nozzle, stem: str) -> list:
     Write every body of a finished nozzle to STEP, one file each, beside its STL.
 
     The hot wall is a surface of revolution, and the jacket between the hot wall and the shell is
-    the solid their two profiles sweep. Every swept body is a solid bounded by a B-spline surface
-    interpolating the grid its STL is drawn from, in the same frame. A channel is a tube capped
-    flat at both ends. The turnaround, each volute passage and each print support close on
-    themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
+    the solid their two profiles sweep, as is the shroud that carries the jacket along each flare's
+    climb into its volute. Every swept body is a solid bounded by a B-spline surface interpolating
+    the grid its STL is drawn from, in the same frame. A channel is a tube capped flat at both ends,
+    as are a return bend and an inlet manifold's port. Each volute passage and each print support
+    close on themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
     is joined: each body is its own file (`docs/structuralGeometryRoadmap.md`, S1).
 
     A body the run did not build is skipped, as its STL is. A body whose points cannot be fitted is
@@ -285,19 +300,28 @@ def exportStep(nozzle, stem: str) -> list:
             path, -np.asarray(nozzle.xNozzleWall), nozzle.rNozzleWall,
             name = f'{os.path.basename(stem)}HotWall'))
 
+    # The shroud carrying the jacket along each flare's climb, which shares the jacket's end face
+    for side in ('Inlet', 'Outlet'):
+        outline = getattr(nozzle, f'{side.lower()}ShroudOutline', None)
+        if outline is not None:
+            attempt(f'{side}Shroud', lambda path, outline = outline, side = side: stepWriter.writeRevolvedSolid(
+                path, [(-np.asarray(a), np.asarray(r)) for a, r in outline],
+                name = f'{os.path.basename(stem)}{side}Shroud'))
+
     wall = (getattr(nozzle, 'xRegenNozzleTrimmed', None), getattr(nozzle, 'rRegenNozzleTrimmed', None))
     shell = (getattr(nozzle, 'xNozzleShell', None), getattr(nozzle, 'rNozzleShell', None))
     if nozzle.makeCoolingChannels != 'off' and present(*wall, *shell):
         attempt('Jacket', lambda path: stepWriter.writeRevolvedSolid(
             path, jacketOutline(*wall, *shell), name = f'{os.path.basename(stem)}Jacket'))
 
-    # -- Channels and the ring a multi-pass jacket turns in, each grid running round its section
-    # on axis 0 -- #
+    # -- Channels and the return bend a multi-pass jacket turns in, each grid running round its
+    # section on axis 0 -- #
     channelDegree = _sectionDegree(getattr(nozzle, 'channelType', None))
     for body in ('Channel', 'ChannelDown', 'ChannelSplitA', 'ChannelSplitB'):
         swept(body, *(getattr(nozzle, f'{c}{body}', None) for c in 'xyz'), 0, channelDegree)
-    swept('Turnaround', *(getattr(nozzle, f'{c}Turnaround', None) for c in 'xyz'), 0,
+    swept('ReturnBend', *(getattr(nozzle, f'{c}ReturnBend', None) for c in 'xyz'), 0,
           _sectionDegree('circle'))
+    swept('InletPort', *(getattr(nozzle, f'{c}InletPort', None) for c in 'xyz'), 0, _sectionDegree('circle'))
 
     # -- Volutes, whose grids run round the section on axis 1; the shell holds the passage as a
     # void -- #

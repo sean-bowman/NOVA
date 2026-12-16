@@ -238,15 +238,17 @@ coolantCircuitHelp = {
     'oneAndHalfPass': {
         'name': 'B. One and a half pass',
         'circuit': 'In at a manifold partway down the bell, down one family of alternating channels '
-                   'to a turnaround ring at the aft end, then up the other family to the injector. '
-                   'Forward of the manifold every channel runs up.',
+                   'to the aft end, where each turns into the up channel beside it through a return '
+                   'bend, then up the other family to the injector. Forward of the manifold every '
+                   'channel runs up.',
         'viable': 'Hydrogen, which wants warming before it reaches the throat; upper stages with '
                   'long bells, where the manifold sits where the bell is narrow.',
         'heritage': 'J-2: 180 tubes down from the manifold, 360 up. RL10.'},
     'twoPass': {
         'name': 'C. Two pass',
-        'circuit': 'In at the injector end, down one family of alternating channels to a turnaround '
-                   'ring at the aft end, and back up the other.',
+        'circuit': 'In at the injector end, down one family of alternating channels to the aft end, '
+                   'where each turns into the up channel beside it through a return bend, and back '
+                   'up the other.',
         'viable': 'Large tube-wall boosters with dense coolant. Both manifolds sit forward of the '
                   'gimbal, which keeps the moving mass and the natural frequency in hand. It costs '
                   'throat room: both families pass the throat.',
@@ -305,6 +307,12 @@ def _anyVolute(config: dict) -> bool:
 
 def _inletVoluteOn(config: dict) -> bool:
     return config.get('makeInletVolute') in (True, 'on')
+
+def _inletManifoldOn(config: dict) -> bool:
+    return _inletVoluteOn(config) and _oneAndHalfPass(config)
+
+def _inletFlareOn(config: dict) -> bool:
+    return _inletVoluteOn(config) and not _multiPass(config)
 
 def _outletVoluteOn(config: dict) -> bool:
     return config.get('makeOutletVolute') in (True, 'on')
@@ -757,24 +765,15 @@ groups = [
                          ('C. Two pass', 'twoPass')],
               default = 'singlePass', showWhen = _coolingOn, optionHelp = coolantCircuitHelp,
               help = 'The path the jacket\'s coolant takes. A multi-pass jacket is built of '
-                     'circular channels, counterflow in its up family, and takes its coolant in '
-                     'through a ring manifold, so it has no inlet scroll. The channel count is the '
-                     'up channels, the ones that reach the injector.'),
-        Field('passChannelRatio', 'Down channels per up channel', 'choice',
-              choices = [('One to one (F-1)', 1.0), ('One to two (J-2)', 0.5)],
-              default = None, showWhen = _multiPass,
-              help = 'How the two families alternate. One to one puts a down channel between every '
-                     'pair of up channels; one to two is the J-2\'s 180 down to 360 up. Blank is one '
-                     'to one.'),
+                     'circular channels, counterflow in its up family, each down channel turning '
+                     'into the up channel beside it through a return bend at the aft end. A '
+                     'one-and-a-half-pass jacket\'s inlet volute is its inlet manifold; a two-pass '
+                     'jacket takes none. The channel count is the up channels, the ones that reach '
+                     'the injector.'),
         Field('coolantInletAreaRatio', 'Inlet manifold area ratio', 'float', default = None,
               showWhen = _oneAndHalfPass,
               help = 'Where a one-and-a-half-pass jacket takes its coolant in, on the diverging wall. '
                      'Forward of it every channel runs up; aft of it the families alternate.'),
-        Field('turnaroundVelocityRatio', 'Turnaround velocity ratio', 'float', default = None,
-              showWhen = _multiPass, advanced = True,
-              help = 'Turning velocity in the turnaround ring over the down channel\'s. The ring '
-                     'loses one velocity head of the down channel and half of the up whatever its '
-                     'size; a slower ring is a larger one. Blank is 0.5.'),
         Field('channelSplitAreaRatio', 'Channel split area ratio', 'float', default = None,
               showWhen = _singlePassCooling,
               help = 'Circular channels on a single pass only: where on the diverging wall each '
@@ -1024,14 +1023,23 @@ groups = [
                      'scroll; past this the build refuses rather than drawing one that will not '
                      'fit.'),
         Field('makeInletVolute', 'Generate inlet volute', 'bool', default = False, fold = 'Inlet volute',
-              help = 'Build the inlet manifold volute that feeds the channels.'),
+              help = 'Build the inlet manifold volute that feeds the channels. On a '
+                     'one-and-a-half-pass jacket it is a ring scroll of circular section on the '
+                     'shell over the down channels\' forward ends, feeding each through a port '
+                     'square to the wall; a two-pass jacket takes none.'),
+        Field('inletManifoldVelocity', 'Inlet manifold velocity', 'float', default = 30.0, unit = 'm/s',
+              showWhen = _inletManifoldOn, fold = 'Inlet volute',
+              help = 'Coolant velocity in a one-and-a-half-pass jacket\'s inlet scroll, which sets '
+                     'its throat; the area law gives the tongue from it. Its velocity head is '
+                     'printed against the circuit\'s pressure drop, the ratio the evenness of the '
+                     'split between the down channels follows.'),
         Field('inletVoluteCrossSection', 'Inlet cross section', 'choice', fold = 'Inlet volute',
               choices = [('Circle', 'circle'), ('Squircle', 'squarc')], default = 'circle',
               showWhen = _inletVoluteOn, help = 'Cross-section shape of the inlet volute.'),
         Field('inletVoluteAlignment', 'Inlet alignment', 'choice', fold = 'Inlet volute',
               choices = [('Center', 'c'), ('North', 'n'), ('South', 's'), ('Inner', 'i'), ('Outer', 'o'),
                          ('North-inner', 'ni'), ('South-inner', 'si'), ('North-outer', 'no'), ('South-outer', 'so')],
-              default = 'i', showWhen = _inletVoluteOn,
+              default = 'i', showWhen = _inletFlareOn,
               help = 'Which edge of the inlet volute cross section holds still as the scroll '
                      'grows, and so whether the growing sections reach toward the nozzle or away '
                      'from it. Inner grows them outward, clear of the wall.'),
@@ -1054,13 +1062,13 @@ groups = [
               default = None, unit = 'in', showWhen = _inletVoluteOn, fold = 'Inlet volute',
               help = 'Inner diameter of the inlet Grayloc seal ring.'),
         Field('inletVoluteAxialOffset', 'Inlet volute axial offset', 'float',
-              default = None, unit = 'm', showWhen = _inletVoluteOn, fold = 'Inlet volute',
+              default = None, unit = 'm', showWhen = _inletFlareOn, fold = 'Inlet volute',
               help = 'Distance upstream of the aft end of the regen section at which the inlet flare leaves the wall.'),
         Field('inletVoluteFlareRoverD', 'Inlet flare R/D', 'float',
-              default = None, showWhen = _inletVoluteOn, fold = 'Inlet volute',
+              default = None, showWhen = _inletFlareOn, fold = 'Inlet volute',
               help = 'Fillet radius of the turn into the inlet flare, over the jacket depth.'),
         Field('inletVoluteFlareLength', 'Inlet flare length', 'float',
-              default = None, unit = 'm', showWhen = _inletVoluteOn, fold = 'Inlet volute',
+              default = None, unit = 'm', showWhen = _inletFlareOn, fold = 'Inlet volute',
               help = 'Flare extension length for the inlet channel entry.'),
         Field('makeOutletVolute', 'Generate outlet volute', 'bool', default = False, fold = 'Outlet volute',
               help = 'Build the outlet manifold volute that collects the channels.'),

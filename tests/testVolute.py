@@ -262,6 +262,27 @@ class TestAnchor:
             assert 0.5*(zMin + zMax) - self.offset == pytest.approx(axialSign*expected,
                                                                     rel = 1e-9)
 
+    @pytest.mark.parametrize('tilt', [-0.5, 0.3])
+    def testALeanedInnerAnchorGrowsItsSectionsAlongTheLean(self, tilt):
+
+        volute = buildVolute(crossSectionResolution = self.points, anchorBy = 'i', anchorTilt = tilt,
+                             axialOffset = self.offset, numCrossSections = 4)
+        radius = np.asarray(volute.hydraulicDiameter)/2.0
+        for index in range(volute.numCrossSections):
+            r, z = sectionRadius(volute, index)[:-1], volute.zVolute[index][:-1]
+            center = np.array([r.mean(), z.mean()])
+            # The center stands one radius off the anchor point along the lean, so the anchor
+            # point lies on the circle
+            expected = np.array([scrollRadius, self.offset]) + radius[index]*np.array([np.cos(tilt), np.sin(tilt)])
+            assert center == pytest.approx(expected, rel = 1e-12)
+
+    def testALeanedAnchorIsRefusedOnASquircle(self):
+
+        with pytest.raises(ValueError, match = 'circular cross section only'):
+            buildVolute(crossSectionType = 'squarc', interfaceHydraulicDiameter = None,
+                        expandedHydraulicDiameter = None, interfaceCharLen = 0.005,
+                        expandedCharLen = 0.012, anchorTilt = 0.2)
+
     def testAnUnrecognizedAnchorCentresTheSection(self):
 
         unrecognized = self.extents('q')
@@ -538,6 +559,19 @@ class TestSquircleSection:
 
         assert length == pytest.approx(diameter/2, rel = 1e-15)
         assert volute.crossSectionalArea[0] == pytest.approx(shapeFactor*length**2, rel = 1e-14)
+
+    def testItsSectionsStartOffTheCorner(self):
+
+        # The square corner sits on the port the channels break in through, the innermost point of
+        # an inner-anchored section; every section starts on the point farthest from it
+        volute = self.squircle(anchorBy = 'i', crossSectionResolution = 40)
+        for index in range(volute.numCrossSections):
+            points = grid(volute, 'Volute')[index]
+            radius = np.hypot(points[:, 0], points[:, 1])
+            corner = points[np.argmin(radius)]
+            distance = np.linalg.norm(points - corner, axis = 1)
+            assert distance[0] == pytest.approx(distance.max(), rel = 1e-12)
+            assert np.array_equal(points[0], points[-1])
 
     def testTheDrawnSectionCarriesTheReportedArea(self):
 

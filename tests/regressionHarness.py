@@ -91,9 +91,7 @@ strippedToContour = {
     # A single pass with no split, no extension circuit, no gas generator and no extension film.
     # Each reads the same set as unset, so the captured state is the one recorded before they existed.
     'coolantCircuit'                : 'singlePass',
-    'passChannelRatio'              : None,
     'coolantInletAreaRatio'         : None,
-    'turnaroundVelocityRatio'       : None,
     'channelSplitAreaRatio'         : None,
     'channelSplitLength'            : None,
     'extensionCircuit'              : False,
@@ -168,6 +166,7 @@ regenOverrides = {
     'voluteScrollType'         : 'ring',
     'voluteFOS'                : 1.5,
     'minVoluteWallThickness'   : 1.0e-3,
+    'inletManifoldVelocity'    : 30.0,
     # These cases jacket the whole bell, and the channel sizer grows the aft channels to 33 mm
     # diameter where the heat flux is nearly nothing. The constant velocity law then asks for a
     # 199 mm scroll to feed a port that size, which the shipped 0.15 m limit refuses. The limit is
@@ -370,16 +369,15 @@ harnessCases = {
     # the rib between them and the turnaround.
     'regenTwoPass': {
         'config': 'NOVANozzle.json',
-        'description': 'Two-pass jacket of 30 down and 30 up channels turning at the aft end',
+        'description': 'Two-pass jacket of 30 down and 30 up channels turning in return bends at the aft end',
         'overrides': {**regenOverrides, 'regenTruncationType': 'er', 'regenTruncationValue': 10.0,
                       'nChannel': 30, 'coolantCircuit': 'twoPass', 'makeInletVolute': False},
     },
     'regenOneAndHalfPass': {
         'config': 'NOVANozzle.json',
-        'description': 'One-and-a-half-pass jacket with its inlet at an area ratio of 3',
+        'description': 'One-and-a-half-pass jacket with its inlet manifold at an area ratio of 3',
         'overrides': {**regenOverrides, 'regenTruncationType': 'er', 'regenTruncationValue': 10.0,
-                      'nChannel': 30, 'coolantCircuit': 'oneAndHalfPass', 'coolantInletAreaRatio': 3.0,
-                      'makeInletVolute': False},
+                      'nChannel': 30, 'coolantCircuit': 'oneAndHalfPass', 'coolantInletAreaRatio': 3.0},
     },
     # The jacket cut at an area ratio of three and the extension cooled to twelve by a circuit of
     # its own, 0.5 kg/s of hydrogen at 40 K coflow through 90 channels, dumped as a film over the

@@ -787,7 +787,7 @@ def drawCircuit(pane, nozzle) -> None:
     '''
 
     The nozzle's half section with the coolant's paths drawn on it: each family of the chamber
-    jacket with the way it runs, its manifolds, turnaround and split, the extension's own circuit
+    jacket with the way it runs, its manifolds, return bends and split, the extension's own circuit
     and its outlet, the film slots and the radiation-cooled shell.
 
     '''
@@ -824,7 +824,7 @@ def drawCircuit(pane, nozzle) -> None:
                 linestyle = 'none', label = 'Inlet manifold')
         ax.plot(x[-1], r[-1] + 1.5 * step, marker = 'o', markersize = 12, markerfacecolor = 'none',
                 markeredgecolor = themeColors.purple, markeredgewidth = 2.0, linestyle = 'none',
-                label = 'Turnaround ring')
+                label = 'Return bends')
         ax.plot(x[0], r[0] + step, marker = '^', color = themeColors.accent, markersize = 9, linestyle = 'none',
                 label = 'Outlet manifold')
 

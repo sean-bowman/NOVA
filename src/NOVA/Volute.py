@@ -41,6 +41,17 @@ sized wall on the shipped nozzle's outlet volute. The area law kinks at a
 ring's tongue and throat, and a squircle has a corner, so the shell is
 mitered there and stands the full thickness off the faces either side.
 
+> An anchor names the point of a section that stays put as the scroll
+grows, and the direction the section grows away from it. `anchorTilt`
+leans that direction from the radial toward the axis, so an inner-anchored
+circle can stand on a sloped wall with its sections growing square to it,
+as a multi-pass jacket's inlet manifold stands on the shell.
+
+> A squircle is drawn from its square corner, which sits on the port the
+channels break in through. A surface fitted through the sections closes
+on itself where each section starts, so the sections start on the point
+farthest from the corner instead, away from the line the channels cut.
+
 > A circular section can carry a print support inside it, 'thick' (a
 wall and two filleted transitions) or 'thin' (a wall and a wedge under
 the crown). Its wall is `supportThickness` wide, one value or one per
@@ -144,6 +155,30 @@ def rollAboutAxis(rollAngle, source, destination) -> None:
             DCM(eulerAngles = [0, 0, rollAngle[i]],
                 valueMatrix = [sourceX[i,:], sourceY[i,:], sourceZ[i,:]],
                 rotationOrder = 'xyz')
+
+def startSectionsAwayFromCorner(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tuple:
+
+    '''
+
+    A swept grid whose closed sections start at their corner, restarted at the point farthest from it.
+
+    Each row of the grids is one closed section, its first point repeated last and its corner the
+    first. The point farthest from the corner is found on the first section; every section starts
+    there, keeps its order round and closes on the new first point.
+
+    Returns:
+    --------
+    tuple
+        (x, y, z) restarted, and the corner's index in each section.
+
+    '''
+
+    x, y, z = (np.asarray(values, dtype = float) for values in (x, y, z))
+    unique = x.shape[1] - 1
+    first = np.stack([x[0, :unique], y[0, :unique], z[0, :unique]], axis = -1)
+    start = int(np.argmax(np.linalg.norm(first - first[0], axis = 1)))
+    order = np.concatenate([np.arange(start, unique), np.arange(0, start), [start]])
+    return x[:, order], y[:, order], z[:, order], unique - start
 
 def wallThicknessDistribution(sections: int, wallThickness = None, wallHoopStress: float = None,
                               pressureDifferential: float = None, hydraulicDiameter = None,
@@ -424,6 +459,7 @@ class Volute:
                  crossSectionResolution:        int   = 100,
                  axialOffset:                   float = 0,
                  anchorBy:                      str   = 'c',
+                 anchorTilt:                    float = 0.0,
                  scaledBy:                      str   = 'linear',
                  scrollType:                    str   = 'cutwater',
                  numOrifices:                   int   = None,
@@ -458,6 +494,7 @@ class Volute:
         # Alignment
         self.axialOffset            = axialOffset            # [m]
         self.anchorBy               = anchorBy               # 'c' , 'n' , 's' , 'i' , 'o' , 'ni' , 'si' , 'no' , 'so'
+        self.anchorTilt             = anchorTilt             # [rad] anchor's direction leaned from radial toward +axial
 
         # Area Distribution
         self.scaledBy                   = scaledBy                   # 'linear'
@@ -568,6 +605,12 @@ class Volute:
         if support in ('thick', 'thin'):
             self.supportThickness = self._supportThicknesses()
 
+        # A leaned anchor turns the direction a section grows from its anchor point, which a circle
+        # takes as a move of its center; a squircle would have to turn its corner with it
+        if family != 'circle' and float(self.anchorTilt) != 0.0:
+            raise ValueError(f'A leaned anchor is drawn for a circular cross section only, not for '
+                             f'{family!r}.')
+
         match family:
             case 'circle':
                 self.generateCircleVolute()
@@ -611,6 +654,22 @@ class Volute:
             return 0.0
 
         return tongueGapAngle(self.voluteScrollRadius, self.wallThickness, self.numCrossSections)
+
+    def _anchorOffset(self, halfExtent) -> tuple:
+
+        '''
+
+        Where a section's center sits from the anchor point, as a radial and an axial offset [m].
+
+        `anchorOffset` places it for an anchor named by direction; `anchorTilt` leans that
+        direction from the radial toward the axis, so an inner anchor can stand on a sloped wall
+        with its sections growing square to it.
+
+        '''
+
+        radial, axial = anchorOffset(self.anchorBy, halfExtent)
+        cosine, sine = np.cos(float(self.anchorTilt)), np.sin(float(self.anchorTilt))
+        return radial*cosine - axial*sine, radial*sine + axial*cosine
 
     def _supportThicknesses(self) -> np.ndarray:
 
@@ -996,7 +1055,7 @@ class Volute:
                 supportAreaDistribution[i] = supportArea
 
             # move to anchor point
-            dy, dz = anchorOffset(self.anchorBy, R)
+            dy, dz = self._anchorOffset(R)
             yCS[i,:]                           += dy
             zCS[i,:]                           += dz
             if self.circlePrintability.lower() == 'thick':
@@ -1022,7 +1081,7 @@ class Volute:
             # Each section is a tube on its own bend radius, the radius of its centre, which is
             # where the toroidal correction to the hoop stress comes from.
             bendRadius = self.voluteScrollRadius + np.array(
-                [anchorOffset(self.anchorBy, R)[0] for R in radiusDistribution])
+                [self._anchorOffset(R)[0] for R in radiusDistribution])
             self.wallThickness = np.abs(wallThicknessDistribution(
                 self.numCrossSections, self.wallThickness, self.wallHoopStress,
                 self.pressureDifferential, self.hydraulicDiameter, bendRadius,
@@ -1627,10 +1686,15 @@ class Volute:
             zInternalSupportWall        += self.axialOffset
             zInternalSupportFilletUpper += self.axialOffset
 
-        # The shell stands off the swept passage along its normal, mitered at the section's corner,
-        # which is its first point and its last
+        # Each section is drawn from its square corner, which sits on the port the channels break in
+        # through. A surface fitted through the sections closes on itself where they start, so the
+        # sections start instead on the point of the arc farthest from the corner, the same point
+        # of every section since each is the last scaled
+        xVolute, yVolute, zVolute, corner = startSectionsAwayFromCorner(xVolute, yVolute, zVolute)
+
+        # The shell stands off the swept passage along its normal, mitered at the section's corner
         if self.wallThickness is not None:
-            xShell, yShell, zShell = self._offsetShell(xVolute, yVolute, zVolute, corners = (0,))
+            xShell, yShell, zShell = self._offsetShell(xVolute, yVolute, zVolute, corners = (corner,))
 
         # assign
         self.xVolute = xVolute
