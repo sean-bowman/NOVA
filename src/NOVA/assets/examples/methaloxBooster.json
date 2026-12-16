@@ -149,5 +149,6 @@
   "outletVoluteFlareLength": 0.005,
   "plotsEnabled": true,
   "export": true,
+  "fusedPart": false,
   "filename": "methaloxBooster"
 }

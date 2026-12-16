@@ -537,3 +537,35 @@ def createErrorContext(stationIndex: Optional[int] = None,
     context.update(kwargs)
 
     return context
+
+class FusedPartError(RegenGeometryError):
+
+    '''
+
+    Exception raised when the bodies of a nozzle do not fuse into one sound part.
+
+    The part is fused by two kernels and held to a list of checks (`fusedPart`); this is raised at the
+    first one it fails, or when a kernel fails, and no part is written.
+
+    Attributes:
+        check (str): The check that failed ('openings', 'networks', 'topology', 'size', ...)
+
+    '''
+
+    title = 'FUSED PART ERROR'
+
+    def __init__(self, message: str, check: str = None, context: Optional[Dict[str, Any]] = None):
+
+        '''
+
+        Initialize the FusedPartError exception.
+
+        Args:
+            message: What is wrong with the part
+            check: Which check it failed
+            context: Error context dictionary
+
+        '''
+
+        self.check = check
+        super().__init__(message, context)

@@ -41,7 +41,7 @@ outputCategories = (
     ('figures',     'Figures',              'PNG images of the contour, flow fields, near-wall state and heat transfer'),
     ('interactive', 'Interactive figures',  'plotly HTML views, with the plotly.js they load'),
     ('contours',    'Contour coordinates',  'hot wall, shell and channel centerline text files'),
-    ('geometry',    '3D geometry',          'STL surfaces of the wall, the channels and the volutes'),
+    ('geometry',    '3D geometry',          'STL and STEP of the wall, the channels, the volutes and the fused part'),
     ('profile',     'Channel size profile', 'the profile the jacket was built to, as JSON'),
     ('nozzle',      'Nozzle object',        'the pickled Nozzle, reloadable in Python'),
     ('config',      'Run configuration',    'the JSON the run was given'),
@@ -67,7 +67,7 @@ def categoryOf(fileName: str) -> str:
         return 'interactive'
     if lower.endswith('.txt'):
         return 'contours'
-    if lower.endswith(('.stl', '.step', '.stp')):
+    if lower.endswith(('.stl', '.step', '.stp', 'partreport.json')):
         return 'geometry'
     if lower.endswith('.pkl'):
         return 'nozzle'

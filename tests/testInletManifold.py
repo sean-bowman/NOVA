@@ -21,7 +21,7 @@ from matplotlib.path import Path
 
 from NOVA.errors import InvalidInputError
 from NOVA.fluidProperties import fluidProps
-from NOVA.nozzleVolutes import (manifoldEndWall, manifoldPortLayout, outlineSurface, portOverBore,
+from NOVA.nozzleVolutes import (manifoldCollarOutline, manifoldEndWall, manifoldPortLayout, outlineSurface, portOverBore,
                                 portTube)
 from NOVA.regenChannels import interfaceStations, interfacedStationFractions
 
@@ -60,6 +60,47 @@ class TestThePortLayout:
     def testTheScrollLeansSquareToTheWall(self):
 
         assert self.layout()['tilt'] == pytest.approx(-self.angle, rel = 1e-12)
+
+class TestTheCollar(TestThePortLayout):
+
+    '''The collar on the same cone, round ports of 1.9 mm radius with a 1 mm wall.'''
+
+    wallThickness = 1e-3
+
+    def corners(self, tongueRadius):
+
+        outline = manifoldCollarOutline(self.layout(), tongueRadius, self.wallThickness)
+        assert len(outline) == 4
+        points = np.array([[piece[0][0], piece[1][0]] for piece in outline])
+        assert np.array([[piece[0][1], piece[1][1]] for piece in outline]) == pytest.approx(np.roll(points, -1, axis = 0))
+        return points
+
+    def testItIsAWallWiderThanThePortsEachSide(self):
+
+        points, layout = self.corners(4e-3), self.layout()
+        across = (points - layout['start']) @ self.along
+        assert np.sort(across) == pytest.approx(np.array([-1.0, -1.0, 1.0, 1.0]) * (layout['portRadius'] + self.wallThickness))
+
+    def testItRunsFromTheChannelsToPastWhereThePortsMeetTheBore(self):
+
+        # A bore of 4 mm rises 4 - sqrt(16 - 1.9^2) mm above its lowest point at a port's edge
+        points, layout = self.corners(4e-3), self.layout()
+        up = np.sort((points - layout['start']) @ self.normal)
+        rise = 4e-3 - np.sqrt(4e-3**2 - layout['portRadius']**2)
+        assert up[:2] == pytest.approx([0.0, 0.0], abs = 1e-15)
+        assert up[2:] == pytest.approx(np.full(2, np.dot(layout['anchor'] - layout['start'], self.normal) + rise + 1e-4))
+
+    @pytest.mark.parametrize('over', [1.1, 1.5, 3.0, 8.0])
+    def testItsTopCornersStayInsideTheScrollsWall(self, over):
+
+        # At the smallest section and every larger one, neither proud of the wall nor short of it
+        layout = self.layout()
+        tongue = over * layout['portRadius']
+        points = self.corners(tongue)
+        top = points[np.argsort((points - layout['start']) @ self.normal)[2:]]
+        for radius in tongue * np.array([1.0, 1.5, 4.0]):
+            center = layout['anchor'] + radius * self.normal
+            assert np.all(np.linalg.norm(top - center, axis = 1) < radius + self.wallThickness)
 
 class TestThePortTube:
 
@@ -168,6 +209,21 @@ class TestTheBuiltManifold:
         center = np.array([xV[section, :-1].mean(), rV[section, :-1].mean()])
         sectionRadius = np.hypot(xV[section, :-1] - center[0], rV[section, :-1] - center[1]).mean()
         assert sectionRadius - np.linalg.norm(end - center) == pytest.approx(portOverBore * radius, rel = 2e-2)
+
+    def testTheCollarClosesThePortInBetweenTheShellAndTheBore(self, manifold):
+
+        # Every point of the port's side past the shell and short of the bore lies in the collar
+        loop = np.vstack([np.column_stack(piece)[:-1] for piece in manifold.inletCollarOutline])
+        x, r = meridional(manifold.xInletPort, manifold.yInletPort, manifold.zInletPort)
+        dense = np.linspace(0.0, 1.0, 200)[None, :]
+        side = np.stack([x[:, :1] + dense * (x[:, -1:] - x[:, :1]), r[:, :1] + dense * (r[:, -1:] - r[:, :1])], axis = -1)
+        xV, rV = meridional(manifold.xInletVolute, manifold.yInletVolute, manifold.zInletVolute)
+        sizes = np.ptp(xV, axis = 1)
+        small = int(np.argmin(sizes))
+        center, radius = np.array([xV[small, :-1].mean(), rV[small, :-1].mean()]), 0.5 * sizes[small]
+        shell = np.interp(side[..., 0], manifold.xNozzleShell, manifold.rNozzleShell)
+        between = (side[..., 1] > shell) & (np.linalg.norm(side - center, axis = -1) > radius)
+        assert np.any(between) and np.all(Path(loop).contains_points(side[between], radius = 1e-9))
 
     def testTheDownChannelsForwardEndIsClosed(self, manifold):
 

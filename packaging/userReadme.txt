@@ -30,6 +30,13 @@ NOVA computes coolant properties with CoolProp, which is included. If REFPROP is
 machine (in %USERPROFILE%\REFPROP or C:\Program Files (x86)\REFPROP), NOVA uses it instead.
 REFPROP is licensed separately and is not included.
 
+The fused part
+--------------
+Fused part, under Program Options, joins a cooled nozzle into one solid for CAD and printing. It is
+built by the Open CASCADE Technology software, whose license is in the licenses folder and whose
+libraries are the DLLs in _internal\cadquery_ocp_novtk.libs, and checked by manifold3d. It takes
+two to six minutes and two to five gigabytes of memory.
+
 Updating
 --------
 The About button, top right, has Check for updates. It asks GitHub for the latest release, the one

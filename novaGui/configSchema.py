@@ -1119,6 +1119,13 @@ groups = [
         Field('export', 'Export data files', 'bool', default = True, hidden = True,
               help = 'Write contour text files, STL and STEP geometry and the pickled nozzle. Every GUI run '
                      'writes them, and Export chooses which are kept.'),
+        Field('fusedPart', 'Fused part', 'bool', default = False, showWhen = _coolingOn,
+              help = 'Join the jacket, the shrouds and the volute shells into one solid with the coolant '
+                     'passages cut through it, written as STEP for CAD and STL for print preparation. '
+                     'OpenCASCADE builds it on the exact surfaces and manifold3d checks it: one network of '
+                     'passages, no leak through a wall, the same topology and size in both. It adds two to '
+                     'six minutes to a run and takes two to five gigabytes while it works. A part that fails a '
+                     'check is not written, and the run\'s warnings say why.'),
     ]),
 ]
 

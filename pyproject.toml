@@ -30,6 +30,9 @@ dependencies = [
 web = ['fastapi>=0.110', 'uvicorn>=0.29', 'pywebview>=5.0']
 # REFPROP-backed fluid properties, which need a licensed REFPROP installation.
 refprop = ['ctREFPROP>=0.10.5']
+# The fused part (fusedPart.py): OpenCASCADE, which builds it on the exact surfaces, and manifold3d,
+# which checks it. About 175 MB installed.
+cad = ['cadquery-ocp-novtk>=8.0', 'manifold3d>=3.0']
 # For regenerating the README's images; nothing at runtime reads these. Kaleido exports plotly
 # figures as static images and needs a separate Chrome install (`plotly_get_chrome`). Playwright
 # drives the GUI for its screenshots and needs its own Chromium (`python -m playwright install

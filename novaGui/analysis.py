@@ -438,6 +438,17 @@ def resultRows(nozzle) -> tuple:
         row(engine, 'Engine Isp after friction, design back pressure',
             summary.engineSpecificImpulse.get('design'), '{:.1f}', 's')
 
+    # The fused part, where the run made one
+    part = getattr(nozzle, 'fusedPartReport', None)
+    if part is not None:
+        fused = section('Fused part')
+        row(fused, 'Mass', part['mass_kg'], '{:.2f}', 'kg')
+        row(fused, 'Metal volume', 1e-3*part['volume_mm3'], '{:.1f}', 'cm^3')
+        row(fused, 'Coolant volume', 1e-3*part['coolantVolume_mm3'], '{:.1f}', 'cm^3')
+        row(fused, 'Surface area', 1e-2*part['surfaceArea_mm2'], '{:.0f}', 'cm^2')
+        row(fused, 'Coolant networks', part['checks']['networks']['found'], '{:.0f}')
+        row(fused, 'Volume, mesh kernel over exact', 1e6*part['checks']['volumeDifference']['value'], '{:+.1f}', 'ppm')
+
     # The march's own numbers first, because they say whether its picture can be used, then
     # the correlated quantities the march cannot produce
     structure = getattr(nozzle, 'nozzlePlumeStructure', None)

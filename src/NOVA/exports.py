@@ -139,10 +139,12 @@ def exportData(nozzle, filename: str = 'default'):
             writeStl(filename[:-4] + f'{side}Shroud.stl', *outlineSurface(outline))
 
     # A multi-pass jacket's inlet manifold is the inlet volute's scroll; one down channel's port
-    # into it is patterned with the down family
+    # into it is patterned with the down family, and a collar closes the ports in
     if getattr(nozzle, 'xInletPort', None) is not None:
-        print('Exporting Inlet Manifold Port to .stl')
+        from .nozzleVolutes import outlineSurface
+        print('Exporting Inlet Manifold Port and Collar to .stl')
         writeStl(filename[:-4] + 'InletPort.stl', nozzle.xInletPort, nozzle.yInletPort, nozzle.zInletPort)
+        writeStl(filename[:-4] + 'InletCollar.stl', *outlineSurface(nozzle.inletCollarOutline))
 
     # Each geometry above is written as its own .stl. A single assembly file would be more
     # convenient to open, but py2cad writes one solid per call and a multi-solid STL needs a
@@ -227,8 +229,8 @@ def exportStep(nozzle, stem: str) -> list:
     Write every body of a finished nozzle to STEP, one file each, beside its STL.
 
     The hot wall is a surface of revolution, and the jacket between the hot wall and the shell is
-    the solid their two profiles sweep, as is the shroud that carries the jacket along each flare's
-    climb into its volute. Every swept body is a solid bounded by a B-spline surface interpolating
+    the solid their two profiles sweep, as are the shroud that carries the jacket along each flare's
+    climb into its volute and the collar round an inlet manifold's ports. Every swept body is a solid bounded by a B-spline surface interpolating
     the grid its STL is drawn from, in the same frame. A channel is a tube capped flat at both ends,
     as are a return bend and an inlet manifold's port. Each volute passage and each print support
     close on themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
@@ -300,13 +302,15 @@ def exportStep(nozzle, stem: str) -> list:
             path, -np.asarray(nozzle.xNozzleWall), nozzle.rNozzleWall,
             name = f'{os.path.basename(stem)}HotWall'))
 
-    # The shroud carrying the jacket along each flare's climb, which shares the jacket's end face
-    for side in ('Inlet', 'Outlet'):
-        outline = getattr(nozzle, f'{side.lower()}ShroudOutline', None)
+    # The shroud carrying the jacket along each flare's climb, which shares the jacket's end face,
+    # and the collar that closes an inlet manifold's ports in
+    for body, key in (('InletShroud', 'inletShroudOutline'), ('OutletShroud', 'outletShroudOutline'),
+                      ('InletCollar', 'inletCollarOutline')):
+        outline = getattr(nozzle, key, None)
         if outline is not None:
-            attempt(f'{side}Shroud', lambda path, outline = outline, side = side: stepWriter.writeRevolvedSolid(
+            attempt(body, lambda path, outline = outline, body = body: stepWriter.writeRevolvedSolid(
                 path, [(-np.asarray(a), np.asarray(r)) for a, r in outline],
-                name = f'{os.path.basename(stem)}{side}Shroud'))
+                name = f'{os.path.basename(stem)}{body}'))
 
     wall = (getattr(nozzle, 'xRegenNozzleTrimmed', None), getattr(nozzle, 'rRegenNozzleTrimmed', None))
     shell = (getattr(nozzle, 'xNozzleShell', None), getattr(nozzle, 'rNozzleShell', None))

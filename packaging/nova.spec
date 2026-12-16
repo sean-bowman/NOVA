@@ -19,6 +19,10 @@ REFPROP itself is left out: its license does not allow shipping it. NIST's Pytho
 ctREFPROP (the `refprop` extra), goes in, so a machine with REFPROP installed uses it, and one
 without falls back to CoolProp (NOVA.fluidProperties.fluidProps).
 
+The fused part's two kernels, OpenCASCADE and manifold3d (the `cad` extra), go in. OpenCASCADE is
+LGPL-2.1 with an exception. Its libraries ship as the separate DLLs its wheel installs, which a user
+can replace, and its license text ships beside them (packaging/licenses). The part is fused by NOVA.exe started again (novaApp.py, NOVA.fusedPart).
+
 Author: Sean Bowman
 Date:   11/21/2026
 
@@ -27,7 +31,8 @@ Date:   11/21/2026
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import (collect_data_files, collect_delvewheel_libs_directory, collect_submodules,
+                                     copy_metadata)
 
 root = os.path.dirname(SPECPATH)
 sys.path[:0] = [root, os.path.join(root, 'src'), SPECPATH]
@@ -42,11 +47,14 @@ datas += collect_data_files('rocketcea')
 datas += collect_data_files('rocketcea', include_py_files = True, includes = ['_version.py'])
 # The report states the version it was made by (novaGui.report.novaVersion)
 datas += copy_metadata('nova-nozzle')
+# OpenCASCADE's libraries sit beside its module in a folder the wheel names, which no hook collects
+datas, binaries = collect_delvewheel_libs_directory('OCP', libdir_name = 'cadquery_ocp_novtk.libs', datas = datas)
 
 analysis = Analysis(
     [os.path.join(SPECPATH, 'novaApp.py')],
     pathex = [root, os.path.join(root, 'src')],
     datas = datas,
+    binaries = binaries,
     hiddenimports = collect_submodules('NOVA') + collect_submodules('novaGui'),
     # The Tk front end is retired; Matplotlib draws off screen (Agg)
     excludes = ['tkinter', 'pytest'],

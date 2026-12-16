@@ -6,14 +6,15 @@ Builds the standalone GUI and packs it for a GitHub Release:
 
     1. PyInstaller freezes packaging/nova.spec into dist/NOVA/: NOVA.exe and its supporting files
     2. packaging/smokeTest.py runs the shipped nozzle through the built exe
-    3. the folder, with packaging/userReadme.txt as README.txt, is zipped to
-       dist/NOVA-<version>-win64.zip
+    3. the folder, with packaging/userReadme.txt as README.txt and packaging/licenses beside it, is
+       zipped to dist/NOVA-<version>-win64.zip
 
-Run it from the Python environment the build is made from: NOVA's dependencies with the web and
-refprop extras (ctREFPROP, the wrapper a machine with REFPROP installed needs) at the versions the
-suite is tested with (packaging/constraints.txt), and the pinned PyInstaller.
+Run it from the Python environment the build is made from: NOVA's dependencies with the web, refprop
+(ctREFPROP, the wrapper a machine with REFPROP installed needs) and cad extras (OpenCASCADE and
+manifold3d, which the fused part needs) at the versions the suite is tested with
+(packaging/constraints.txt), and the pinned PyInstaller.
 
-    pip install .[web,refprop] -r packaging/requirements.txt -c packaging/constraints.txt
+    pip install .[web,refprop,cad] -r packaging/requirements.txt -c packaging/constraints.txt
     python packaging/buildRelease.py [--tag v<version>] [--skip-smoke]
 
 --tag checks a release tag against the version in pyproject.toml and stops on a mismatch, so a
@@ -67,6 +68,7 @@ def main(argv: list | None = None) -> int:
           '--distpath', dist, '--workpath', os.path.join(root, 'build', 'pyinstaller')])
     folder = os.path.join(dist, 'NOVA')
     shutil.copyfile(os.path.join(packaging, 'userReadme.txt'), os.path.join(folder, 'README.txt'))
+    shutil.copytree(os.path.join(packaging, 'licenses'), os.path.join(folder, 'licenses'), dirs_exist_ok = True)
 
     if not options.skip_smoke:
         _run([sys.executable, os.path.join(packaging, 'smokeTest.py'), os.path.join(folder, 'NOVA.exe')])

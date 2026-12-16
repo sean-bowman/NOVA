@@ -1663,10 +1663,10 @@ def volutesFigure(nozzle):
         _addVoluteBranch(figure, nozzle, 'Outlet', 'outletVolute', colors)
 
     # The shroud carrying the jacket along each flare's climb, and a multi-pass jacket's port from
-    # one down channel into its inlet manifold
+    # one down channel into its inlet manifold with the collar round the ports
     from .nozzleVolutes import outlineSurface
-    for side in ('inlet', 'outlet'):
-        outline = getattr(nozzle, f'{side}ShroudOutline', None)
+    for key in ('inletShroudOutline', 'outletShroudOutline', 'inletCollarOutline'):
+        outline = getattr(nozzle, key, None)
         if outline is not None:
             x, y, z = outlineSurface(outline)
             figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = grey, opacity = 0.5,

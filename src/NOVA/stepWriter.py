@@ -57,14 +57,15 @@ Conventions:
 ----------------------------------------------------------------------
 
 **Checked against an independent B-rep kernel and closed-form references.** OpenCASCADE (OCP
-8.0.1.1) reads back every body `tests/testStepWriter.py` writes, and the 62 bodies eight engines
+8.0.1.1) reads back every body `tests/testStepWriter.py` writes, and the 63 bodies eight engines
 export: the six shipped engines, among them split channels, return bends, an inlet manifold with
-its port and the SSME's rectangular channels, and two small runs with squircle volutes and with
+its port and collar, and the SSME's rectangular channels, and two small runs with squircle volutes and with
 both kinds of print support. Each one passes `BRepCheck_Analyzer`, keeps its exact surface types
 (`Geom_SurfaceOfRevolution`, `Geom_BSplineSurface`, `Geom_Plane`) and transfers with no failure.
-Of the 62, 54 are solids: the eight jackets, eight shrouds and 38 swept bodies, nine of them volute
-shells holding a void and both kinds of print support among them. The one warning recorded is OpenCASCADE converting each closed B-spline surface to
-a periodic one, which keeps the geometry: the measures below are taken after it.
+Of the 63, 55 are solids: the eight jackets, eight shrouds, the port collar and 38 swept bodies, nine
+of them volute shells holding a void and both kinds of print support among them. The one warning
+recorded is OpenCASCADE converting each closed B-spline surface to a periodic one, which keeps the
+geometry: the measures below are taken after it.
 
 OpenCASCADE quietly turns an inverted shell or loop the right way round as it reads, so a clean
 read does not show that a solid's faces point out. The tests read that from the file instead: each

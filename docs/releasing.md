@@ -24,7 +24,7 @@ A pull request that touches `packaging/`, `pyproject.toml` or the workflow runs 
 From a clean Python 3.14 environment, so nothing outside NOVA's dependencies gets bundled:
 
 ```bash
-pip install .[web,refprop] -r packaging/requirements.txt -c packaging/constraints.txt
+pip install .[web,refprop,cad] -r packaging/requirements.txt -c packaging/constraints.txt
 python packaging/buildRelease.py               # build, smoke test, zip
 python packaging/buildRelease.py --skip-smoke  # build and zip only
 ```

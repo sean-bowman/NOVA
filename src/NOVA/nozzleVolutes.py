@@ -37,7 +37,9 @@ that feeds them there (`manifoldPortLayout`). The scroll stands on the jacket's 
 sections growing square to it, its bore lifted off the shell by half its wall so the wall overlaps
 the shell and no surface of the scroll touches the jacket's. Each down channel reaches it through
 a straight port square to the wall, 0.95 of the channel's bore, from the channel's centerline one
-radius aft of its forward end into the bore. The ports are not the scroll's tongue, so its throat
+radius aft of its forward end into the bore. Where the scroll is small its wall meets the shell in
+a strip no wider than a port, so a collar, a ring of metal a wall wider than the ports each side,
+closes them in between the two (`manifoldCollarOutline`). The ports are not the scroll's tongue, so its throat
 is set by the velocity asked of it, `inletManifoldVelocity`, 30 m/s unless set, and the area law
 gives the tongue, which is never narrower than the port it opens onto. The down channel's forward
 end is closed by the metal ahead of it, where the up channels, which have the whole pitch forward
@@ -216,6 +218,49 @@ def manifoldPortLayout(xWall, rWall, downRadius, upRadius, hotWallThickness: flo
             'end': anchor + portRadius * normal, 'direction': normal,
             'tilt': float(np.arctan2(normal[0], normal[1])),
             'forwardEnd': float(x[0])}
+
+def manifoldCollarOutline(layout: dict, tongueRadius: float, wallThickness: float) -> list:
+
+    '''
+
+    The meridional outline of the collar that closes a manifold's ports in between the shell and
+    the scroll.
+
+    The scroll's wall overlaps the shell along the circle its bore stands over and curves away from
+    the shell either side of it. Where the scroll is small that overlap is no wider than a port, so
+    a port's fore and aft edges would cross open space between the two. The collar is a ring of
+    metal filling that space: a band square to the wall, centered on the ports' axis, a wall
+    thickness wider than a port on each side. It starts on the channels' centerline, inside the
+    jacket, and stops a tenth of a wall past where the smallest section's bore meets a port's edge.
+    There its corners lie inside the scroll's wall at every section, since a bore of radius rho
+    rises rho - sqrt(rho^2 - R^2) at a port's edge R, which is above the outside of its wall at
+    R plus the wall for any rho over R.
+
+    Parameters:
+    -----------
+    layout : dict
+        From `manifoldPortLayout`.
+    tongueRadius : float
+        Bore radius of the scroll's smallest section [m].
+    wallThickness : float
+        Metal the collar holds beside each port [m].
+
+    Returns:
+    --------
+    list
+        The closed outline as (axial, radial) pieces in loop order, four straight edges.
+
+    '''
+
+    normal = np.asarray(layout['direction'], dtype = float)
+    along = np.array([normal[1], -normal[0]])
+    portRadius = float(layout['portRadius'])
+    half = portRadius + wallThickness
+    rise = tongueRadius - np.sqrt(max(tongueRadius**2 - portRadius**2, 0.0)) + 0.1 * wallThickness
+    start, top = np.asarray(layout['start'], dtype = float), np.asarray(layout['anchor'], dtype = float) + rise * normal
+    corners = [start - half * along, start + half * along, top + half * along, top - half * along]
+    return [(np.array([first[0], last[0]]), np.array([first[1], last[1]]))
+            for first, last in zip(corners, corners[1:] + corners[:1])]
 
 def portTube(start, end, radius: float, angle: float, numAround: int, numAlong: int = 5) -> tuple:
 
@@ -647,6 +692,9 @@ class RegenVoluteState:
     yInletPort:                            Any = None
     zInletPort:                            Any = None
     inletManifoldEndWall:                  Any = None
+    # The ring of metal that closes the ports in between the shell and the scroll, as the closed
+    # meridional outline it revolves (`manifoldCollarOutline`)
+    inletCollarOutline:                    Any = None
     # The shroud that carries the jacket along each flare's climb into its volute, as the closed
     # meridional outline it revolves (`shroudOutline`)
     inletShroudOutline:                    Any = None
@@ -670,8 +718,8 @@ regenVoluteOutputs = (
     'zInletVoluteSupportLower', 'zInletVoluteSupportUpper', 'zInletVoluteSupportWall',
     'zOutletVolute', 'zOutletVoluteShell', 'zOutletVoluteSupportLower',
     'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall',
-    'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletShroudOutline',
-    'outletShroudOutline')
+    'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletCollarOutline',
+    'inletShroudOutline', 'outletShroudOutline')
 
 def solveRegenVolutes(state):
 
@@ -1147,6 +1195,8 @@ def solveRegenVolutes(state):
         state.xInletPort, state.yInletPort, state.zInletPort = portTube(
             layout['start'], layout['end'], layout['portRadius'], slot,
             int(state.numCSPointsVolute))
+        state.inletCollarOutline = manifoldCollarOutline(
+            layout, 0.5*float(np.min(inletVolute.hydraulicDiameter)), tongueWall)
 
         gatherInlet(inletVolute)
 
