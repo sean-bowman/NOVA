@@ -65,6 +65,7 @@ sectionModelIds = {
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
     'Fused part': ['fusedPart'],
+    'Print check': ['fusedPart', 'printCheck'],
     'Plume': ['plumeMarch', 'plumeCorrelations'],
 }
 headlineModelIds = {

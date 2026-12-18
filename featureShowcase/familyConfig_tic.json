@@ -144,5 +144,10 @@
   "plotsEnabled": false,
   "export": false,
   "fusedPart": false,
+  "printTilt": 0.0,
+  "printClocking": 0.0,
+  "printOverhangAngle": 45.0,
+  "printUnsupportedHole": 0.00635,
+  "printSmallestHole": 0.000762,
   "filename": "family_tic"
 }

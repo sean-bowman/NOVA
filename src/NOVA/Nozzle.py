@@ -85,6 +85,7 @@ try:
     from .errors import FusedPartError
     from .exports import exportData as writeExportData, pickleNozzle as writePickledNozzle
     from .fusedPart import exportFusedPart as writeFusedPart
+    from .printPreparation import announce as announcePrintCheck
     from .regenThermal import RegenThermalContext
     from .characteristics import CharacteristicGas
     from .contourKernel import ThroatGeometry
@@ -706,6 +707,13 @@ class Nozzle:
         self.export                                   = None     # 'on' , 'off'
         self.fusedPart                                = 'off'    # 'on' , 'off', one part from the bodies, with export
         self.fusedPartReport                          = None     # [dict] its volume, mass and checks (fusedPart)
+        self.printOverhangFacets                      = None     # [dict] overhangs that need action, for the 3D view
+        # How the fused part is checked for printing (printPreparation)
+        self.printTilt                                = 0.0      # [deg] axis from the build direction, 0 = exit on the plate
+        self.printClocking                            = 0.0      # [deg] side that turns toward the plate, about +X from +Z
+        self.printOverhangAngle                       = 45.0     # [deg] shallowest down-facing angle that prints unsupported
+        self.printUnsupportedHole                     = 6.35e-3  # [m] largest horizontal round hole that prints unsupported
+        self.printSmallestHole                        = 0.762e-3 # [m] smallest hole the process holds open
         self.filename                                 = None     # 'on' , 'off'
 
         self.dataFolder                               = None
@@ -1684,14 +1692,18 @@ class Nozzle:
 
         '''
 
-        self.fusedPartReport = None
+        self.fusedPartReport, self.printOverhangFacets = None, None
         print('Fusing the cooled nozzle into one part')
+        stem = os.path.join(self.dataFolder, f'{self.filename}Part')
         try:
-            self.fusedPartReport = writeFusedPart(self, os.path.join(self.dataFolder, f'{self.filename}Part'))
+            self.fusedPartReport = writeFusedPart(self, stem)
         except FusedPartError as error:
             warnings.warn(f'No fused part was written: {error.message}', stacklevel = 2)
-        else:
-            print(f"  {self.fusedPartReport['mass_kg']:.2f} kg, every check passed")
+            return self.fusedPartReport
+        print(f"  {self.fusedPartReport['mass_kg']:.2f} kg, every check passed")
+
+        # How it prints: what needs a support is said, what will not print is a warning
+        self.printOverhangFacets = announcePrintCheck(self.fusedPartReport.get('print'), stem + 'Overhangs.stl')
         return self.fusedPartReport
 
     def pickleNozzle(self, filename: str):

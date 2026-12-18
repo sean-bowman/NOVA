@@ -46,7 +46,7 @@ const saveRatio = 2;            // [-] pixels per CSS pixel of a saved PNG
 // The views a grid opens on, in order of preference: the jacket read along the axis, else the flow
 const coolingGrid = ['contour', 'jacketTemperatures', 'heatFlux', 'coolantFlow'];
 const flowGrid = ['contour', 'nearWall', 'mach', 'pressure'];
-const threeD = new Set(['channelMesh', 'revolved', 'volute']);
+const threeD = new Set(['channelMesh', 'revolved', 'volute', 'printOverhangs']);
 const liveView = 'circuitIterations';      // the view a running run draws again at each circuit pass
 const plumeSweepView = 'plumeSweep';       // the run's plume sweeps, drawn by PlumeSweepView
 

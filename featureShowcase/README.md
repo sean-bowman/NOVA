@@ -28,6 +28,7 @@ python featureShowcase/buildStitchedField.py      # chamber to exit in one frame
 python featureShowcase/buildChamberField.py       # chamber and converging section, one dimensional
 python featureShowcase/buildModelComparisons.py    # the selectable thermal and gas models, about 4 minutes
 python featureShowcase/buildCoolingShowcase.py     # the shipped engine and the example engines, about 35 minutes
+python featureShowcase/buildPrintShowcase.py       # the fused part's print check on each engine, about 25 minutes
 python featureShowcase/buildFamiliesReportFigures.py  # figures for the contour families report
 python featureShowcase/buildCalorimeter40k.py figures # figures for the 40k calorimeter report
 python featureShowcase/buildReport.py             # renders the effort report and the design overview to HTML
@@ -52,6 +53,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `coolingShowcase_*.png` | One engine per cooling architecture, the shipped one and each in `assets/examples/`: the coolant circuit on the half section, each pass's coolant and hot wall, the hot wall along the whole nozzle against each section's limit, and the extension under its films |
 | `coolingShowcase_*3D.png` | The channel split, or the alternating families joined by their return bends, in three dimensions |
 | `coolingCapabilities.png` | Which cooling features each of those engines uses |
+| `printCheckTilts.png` | The fused part's print check on one part standing each way up: the overhangs that need a support from outside, and those on passage walls that will not print. `printCheckStudy.json` holds the check on every engine at both tilts |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
 | `fieldPressure.png` | Static pressure over the same field, on a logarithmic scale |

@@ -403,4 +403,5 @@ interactiveBuilders = {key: _described(key) for key in figureDescriptions}
 interactiveBuilders.update({
     'channelMesh': lambda module, nozzle: module.channelMeshFigure(nozzle),
     'volute':      lambda module, nozzle: module.volutesFigure(nozzle),
+    'printOverhangs': lambda module, nozzle: module.printOverhangsFigure(nozzle),
 })

@@ -72,6 +72,8 @@ views = (
              'channelMesh'),
     ViewSpec('revolved', '3D', 'Revolved contour', 'drawn from the run', 'revolved'),
     ViewSpec('volute', '3D', 'Volutes', '3D assembly, decimated for the inline view', 'volute'),
+    ViewSpec('printOverhangs', '3D', 'Print overhangs', 'the fused part standing on the build plate, from its print check',
+             'printOverhangs'),
 )
 
 def _attributeSize(nozzle, name: str) -> int:
@@ -141,6 +143,8 @@ def availableViews(nozzle) -> set:
         # A volute is built only with the cooling channels, so the built object, not the flag
         'volute':       lambda: (getattr(nozzle, 'inletVolute', None) is not None
                                  or getattr(nozzle, 'outletVolute', None) is not None),
+        # A run that fused its part and checked how it prints
+        'printOverhangs': lambda: (getattr(nozzle, 'fusedPartReport', None) or {}).get('print') is not None,
     }
 
     available = set()

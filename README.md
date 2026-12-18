@@ -472,6 +472,11 @@ The chamber keep-out envelope is kept in [experimental/keepOut.py](experimental/
 | `plotsEnabled`  | --   | Write the contour, Mach, pressure, temperature and near-wall views as PNGs when `export` is on |
 | `export`        | --   | Write contour text files, STL and STEP geometry and the pickled `Nozzle`                     |
 | `fusedPart`     | --   | With `export` and a cooling jacket, fuse the jacket, the volutes and the passages into one solid and write it as STEP and STL, default off. Needs the `cad` extra; adds two to six minutes to a run and two to five gigabytes of memory while it works |
+| `printTilt`     | deg  | Angle between the nozzle axis and the build direction the fused part is checked in: 0 stands the exit plane on the plate with the forward end up, 180 the forward end on the plate, 90 lays it on its side. Default 0 |
+| `printClocking` | deg  | The side that turns toward the plate as the part tilts, about the nozzle axis: 0 is the export frame's +Z side, turning right-handed about the forward axis (+X). Default 0 |
+| `printOverhangAngle` | deg | The shallowest angle to the build plate a down-facing surface prints at without support. Default 45, the general L-PBF rule |
+| `printUnsupportedHole` | m | Diameter of the largest horizontal round hole that prints without support; an overhang no wider than that hole's crown prints as drawn. Default 6.35e-3 (0.250 in) |
+| `printSmallestHole` | m | Diameter of the smallest hole the process holds open; a narrower passage is flagged. Default 0.762e-3 (0.030 in) |
 | `filename`      | --   | Base name for the output folder: `<name>Outputs/`                                          |
 
 ## Outputs
@@ -493,6 +498,7 @@ A run writes to `{filename}Outputs/` beside the repository root.
 | `*HotWall.step`                                                                                      | `export`                                                 |
 | `*.step` geometry set, every body but the hot wall a solid                                          | `export` with cooling channels                           |
 | `*Part.step`, `*Part.stl`, `*PartReport.json`                                                      | `fusedPart` and `export` with cooling channels           |
+| `*PartOverhangs.stl`, `PrintOverhangsView.html`                                                    | `fusedPart`, where the print check finds an overhang that needs action |
 | `*.pkl` pickled `Nozzle` object                                                                    | `export`                                                 |
 
 The contour, field and near-wall views are written twice: a Matplotlib PNG and an interactive plotly HTML companion. Both are drawn from one description in `src/NOVA/figures.py`, which also holds the styled renderer for each backend, so the two renderings cannot drift. The PNG is the drawing the GUI's static view and Save PNG show of the same run, and [featureShowcase/](featureShowcase/) calls the same renderer for its documentation figures, so a run's own output looks exactly like the worked example below. Plotly draws every view the GUI shows interactively.
@@ -508,6 +514,15 @@ from NOVA.fusedPart import exportFusedPart
 with open('novaRunOutputs/novaRun.pkl', 'rb') as handle:
     nozzle = pickle.load(handle)
 report = exportFusedPart(nozzle, 'novaRunPart')
+```
+
+The part is then checked for printing in the build orientation `printTilt` and `printClocking` set ([src/NOVA/printPreparation.py](src/NOVA/printPreparation.py)). It finds every surface facing the plate past `printOverhangAngle`, gathers them into regions and measures each region's width against the crown of the largest horizontal hole that prints without support, `printUnsupportedHole`. A wider region on the outside needs an external support, removed after the build. A wider region on a passage wall cannot take one, so the part will not print as drawn, and the run warns for each body where that happens. The check also follows each coolant network to a channel mouth or a volute, through which its powder drains, and measures the narrowest passage against `printSmallestHole`. The report's `print` entry holds the results, `*PartOverhangs.stl` the facets that need action, and `PrintOverhangsView.html` shows them on the part standing on its plate. The defaults are NASA MSFC's general rules for the process; the check has not been compared with a build. Different settings are read in seconds from the part's mesh:
+
+```python
+from NOVA import fusedPart, printPreparation
+
+mesh = fusedPart.checkedMesh(fusedPart.partBodies(nozzle))
+report, facets, onPassageWalls = printPreparation.checkPrint(mesh, printPreparation.PrintSettings(tilt = 180.0))
 ```
 
 The volutes of the part end at their throats and its joins are sharp edges: the feed and drain lines, the flanges, the blends between bodies and a structural margin for each are the rest of [docs/structuralGeometryRoadmap.md](docs/structuralGeometryRoadmap.md). [docs/reports/geometryRouteTrial_2026-12-13.md](docs/reports/geometryRouteTrial_2026-12-13.md) is the trial that chose the two kernels.
@@ -676,6 +691,7 @@ Program option flags (`plotsEnabled`, `export`, `fusedPart`, `makeCoolingChannel
 | `exports.py`                                              | Contours, STL and STEP geometry in one frame, the channel profile and the pickled run                                                                                                                                                                          |
 | `stepWriter.py`                                           | STEP as exact surfaces: revolved profiles, the jacket solid, and swept solids, capped or closed, with voids, bounded by B-spline surfaces through the swept grids                                                                                              |
 | `fusedPart.py`                                            | The bodies fused into one part: OpenCASCADE on the exact surfaces and manifold3d on meshes of them, the checks that hold the two to each other and to the circuit, and the process they run in                                                                 |
+| `printPreparation.py`                                     | How the fused part prints in a build orientation: overhangs past the limit on the outside and on passage walls, their widths against the largest unsupported hole, powder drains and the narrowest passage |
 | `validation.py`                                           | Input validation as rule tables rather than branches, with one checker behind them                                                                                                                                                                             |
 | `errors.py`                                               | The exception hierarchy every deliberate NOVA failure raises, and the context dictionary a raise site attaches to it                                                                                                                                            |
 | `progress.py`                                             | The progress events a run sends to a front end that listens: the stage plan, the stages as they open and close, the steps of long loops and the iterations of iterative solves. With no listener, loops draw tqdm bars on the terminal |

@@ -449,6 +449,25 @@ def resultRows(nozzle) -> tuple:
         row(fused, 'Coolant networks', part['checks']['networks']['found'], '{:.0f}')
         row(fused, 'Volume, mesh kernel over exact', 1e6*part['checks']['volumeDifference']['value'], '{:+.1f}', 'ppm')
 
+        # How it prints in the orientation it was checked in
+        printing = part.get('print')
+        if printing is not None:
+            printed = section('Print check')
+            row(printed, 'Tilt from the build direction', printing['tilt_deg'], '{:.0f}', 'deg')
+            row(printed, 'Build height', printing['buildHeight_mm'], '{:.0f}', 'mm')
+            row(printed, 'Prints as drawn', 'yes' if printing['prints'] else 'no')
+            row(printed, 'Outside to support', 1e-2*printing['externalSupportArea_mm2'], '{:.0f}', 'cm^2')
+            row(printed, 'Passage overhang past the limit', 1e-2*printing['passageOverhangArea_mm2'], '{:.1f}', 'cm^2')
+            row(printed, 'Widest overhang that prints unsupported', printing['widthLimit_mm'], '{:.1f}', 'mm')
+            for group in printing['groups']:
+                if group['kind'] == 'passage':
+                    row(printed, f"Will not print: {group['body']}", group['widest_mm'], '{:.1f}', 'mm wide')
+            narrowest = printing['smallestPassage']
+            if narrowest is not None:
+                row(printed, f"Narrowest passage ({narrowest['body']})", narrowest['size_mm'], '{:.2f}', 'mm')
+            sealed = sum(not entry['drains'] for entry in printing['networks'])
+            row(printed, 'Networks with no drain', sealed, '{:.0f}')
+
     # The march's own numbers first, because they say whether its picture can be used, then
     # the correlated quantities the march cannot produce
     structure = getattr(nozzle, 'nozzlePlumeStructure', None)

@@ -35,7 +35,9 @@ The fused part
 Fused part, under Program Options, joins a cooled nozzle into one solid for CAD and printing. It is
 built by the Open CASCADE Technology software, whose license is in the licenses folder and whose
 libraries are the DLLs in _internal\cadquery_ocp_novtk.libs, and checked by manifold3d. It takes
-two to six minutes and two to five gigabytes of memory.
+two to six minutes and two to five gigabytes of memory. The part is then checked for printing in the
+orientation Print tilt sets: the result table says whether it prints as drawn, and the Print
+overhangs view shows the surfaces that need a support or will not print.
 
 Updating
 --------

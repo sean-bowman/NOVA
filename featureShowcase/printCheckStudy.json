@@ -1,0 +1,230 @@
+{
+  "NOVANozzle": {
+    "tilt 0": {
+      "prints": false,
+      "buildHeight_mm": 1171.0,
+      "externalSupportArea_cm2": 808.4,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 42.44
+        },
+        "inlet volute bore": {
+          "regions": 1,
+          "widest_mm": 23.09
+        },
+        "channel": {
+          "regions": 59,
+          "widest_mm": 6.74
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 3.96
+    },
+    "tilt 180": {
+      "prints": false,
+      "buildHeight_mm": 1171.0,
+      "externalSupportArea_cm2": 472.8,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 42.44
+        },
+        "return bend": {
+          "regions": 60,
+          "widest_mm": 11.69
+        },
+        "inlet volute bore": {
+          "regions": 1,
+          "widest_mm": 23.09
+        },
+        "channel": {
+          "regions": 59,
+          "widest_mm": 6.26
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 3.96
+    }
+  },
+  "novaSinglePass": {
+    "tilt 0": {
+      "prints": false,
+      "buildHeight_mm": 447.2,
+      "externalSupportArea_cm2": 533.8,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 42.44
+        },
+        "inlet volute bore": {
+          "regions": 1,
+          "widest_mm": 34.39
+        },
+        "channel": {
+          "regions": 117,
+          "widest_mm": 6.84
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 4.61
+    },
+    "tilt 180": {
+      "prints": false,
+      "buildHeight_mm": 447.2,
+      "externalSupportArea_cm2": 552.6,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 42.44
+        },
+        "inlet volute bore": {
+          "regions": 1,
+          "widest_mm": 34.39
+        },
+        "channel": {
+          "regions": 117,
+          "widest_mm": 6.01
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 4.61
+    }
+  },
+  "novaSinglePass, squircle volutes": {
+    "tilt 0": {
+      "prints": false,
+      "buildHeight_mm": 458.1,
+      "externalSupportArea_cm2": 240.7,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 43.58
+        },
+        "inlet volute bore": {
+          "regions": 1,
+          "widest_mm": 35.68
+        },
+        "channel": {
+          "regions": 120,
+          "widest_mm": 6.5
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 4.61
+    },
+    "tilt 180": {
+      "prints": false,
+      "buildHeight_mm": 458.1,
+      "externalSupportArea_cm2": 582.0,
+      "passage": {
+        "channel": {
+          "regions": 120,
+          "widest_mm": 6.5
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 4.61
+    }
+  },
+  "keroloxF1": {
+    "tilt 0": {
+      "prints": false,
+      "buildHeight_mm": 3118.9,
+      "externalSupportArea_cm2": 3528.2,
+      "passage": {
+        "return bend": {
+          "regions": 90,
+          "widest_mm": 13.12
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 14.6
+    },
+    "tilt 180": {
+      "prints": false,
+      "buildHeight_mm": 3118.9,
+      "externalSupportArea_cm2": 0.0,
+      "passage": {
+        "return bend": {
+          "regions": 90,
+          "widest_mm": 28.56
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 14.6
+    }
+  },
+  "hydroloxVulcain": {
+    "tilt 0": {
+      "prints": true,
+      "buildHeight_mm": 709.1,
+      "externalSupportArea_cm2": 0.0,
+      "passage": {},
+      "drains": true,
+      "smallestPassage_mm": 3.75
+    },
+    "tilt 180": {
+      "prints": true,
+      "buildHeight_mm": 709.1,
+      "externalSupportArea_cm2": 0.0,
+      "passage": {},
+      "drains": true,
+      "smallestPassage_mm": 3.75
+    }
+  },
+  "methaloxBooster": {
+    "tilt 0": {
+      "prints": false,
+      "buildHeight_mm": 542.6,
+      "externalSupportArea_cm2": 549.9,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 47.97
+        },
+        "channel": {
+          "regions": 120,
+          "widest_mm": 5.63
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 2.93
+    },
+    "tilt 180": {
+      "prints": false,
+      "buildHeight_mm": 542.6,
+      "externalSupportArea_cm2": 640.5,
+      "passage": {
+        "outlet volute bore": {
+          "regions": 1,
+          "widest_mm": 47.97
+        },
+        "channel": {
+          "regions": 120,
+          "widest_mm": 5.63
+        }
+      },
+      "drains": true,
+      "smallestPassage_mm": 2.93
+    }
+  },
+  "ssmeNozzle": {
+    "tilt 0": {
+      "prints": true,
+      "buildHeight_mm": 660.8,
+      "externalSupportArea_cm2": 0.0,
+      "passage": {},
+      "drains": true,
+      "smallestPassage_mm": 1.02
+    },
+    "tilt 180": {
+      "prints": true,
+      "buildHeight_mm": 660.8,
+      "externalSupportArea_cm2": 0.0,
+      "passage": {},
+      "drains": true,
+      "smallestPassage_mm": 1.02
+    }
+  }
+}
