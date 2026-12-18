@@ -289,6 +289,9 @@ def optionHelpText(entry: dict) -> str:
 def _coolingOn(config: dict) -> bool:
     return config.get('makeCoolingChannels') in (True, 'on')
 
+def _fusedPartOn(config: dict) -> bool:
+    return _coolingOn(config) and config.get('fusedPart') in (True, 'on')
+
 def _rectangularChannels(config: dict) -> bool:
     return _coolingOn(config) and config.get('channelType') == 'rectangular'
 
@@ -1126,6 +1129,30 @@ groups = [
                      'passages, no leak through a wall, the same topology and size in both. It adds two to '
                      'six minutes to a run and takes two to five gigabytes while it works. A part that fails a '
                      'check is not written, and the run\'s warnings say why.'),
+        Field('printTilt', 'Print tilt', 'float', default = 0.0, unit = 'deg', showWhen = _fusedPartOn,
+              fold = 'Print check',
+              help = 'Angle between the nozzle axis and the build direction the fused part is checked in. 0 '
+                     'stands the exit plane on the plate with the forward end up, 180 the forward end on the '
+                     'plate, 90 lays the part on its side.'),
+        Field('printClocking', 'Print clocking', 'float', default = 0.0, unit = 'deg', showWhen = _fusedPartOn,
+              fold = 'Print check',
+              help = 'Which side of the part turns toward the plate as it tilts, about the nozzle axis: 0 is the '
+                     'export frame\'s +Z side, where the contour files are drawn, turning right-handed about the '
+                     'forward axis.'),
+        Field('printOverhangAngle', 'Overhang limit', 'float', default = 45.0, unit = 'deg',
+              showWhen = _fusedPartOn, fold = 'Print check',
+              help = 'The shallowest angle to the build plate a down-facing surface prints at without support. '
+                     'The default is the general L-PBF rule (NASA MSFC, 2020); a coupon in the part\'s alloy sets '
+                     'the value for a build.'),
+        Field('printUnsupportedHole', 'Largest unsupported hole', 'float', default = 6.35e-3, unit = 'm',
+              showWhen = _fusedPartOn, fold = 'Print check',
+              help = 'Diameter of the largest horizontal round hole that prints without support, 0.250 in by '
+                     'the general rule. An overhang no wider than that hole\'s crown prints as drawn; a wider one '
+                     'outside needs a support, and on a passage wall the part will not print.'),
+        Field('printSmallestHole', 'Smallest hole', 'float', default = 0.762e-3, unit = 'm',
+              showWhen = _fusedPartOn, fold = 'Print check',
+              help = 'Diameter of the smallest hole the process holds open, 0.030 in by the general rule. A '
+                     'passage narrower than that may close as it prints.'),
     ]),
 ]
 

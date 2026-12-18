@@ -79,9 +79,10 @@ checked against each other on every part built. No closed form exists for a whol
 agreement of the two is a cross-check between two tools: a fault both shared would pass it. They
 share the surface fits, which `stepWriter` validates, and nothing after them.
 
-What is not checked: the strength of the part (S8 of docs/structuralGeometryRoadmap.md), whether it
-prints (S7), and the wall left between two passages, which the kernels join without comment where
-they meet. The blends between bodies are S3's, so each join is a sharp edge.
+What is not checked: the strength of the part (S8 of docs/structuralGeometryRoadmap.md) and the wall
+left between two passages, which the kernels join without comment where they meet. The blends
+between bodies are S3's, so each join is a sharp edge. How the part prints is checked once these
+checks pass, on the mesh part, in the orientation `PartBodies.printing` gives (`printPreparation`).
 
 Lengths are millimeters in the export frame (`exports.exportFrame`), the nozzle axis on X, except
 where a name says otherwise.
@@ -109,6 +110,7 @@ import numpy as np
 # Local imports
 from . import progress, stepWriter
 from .errors import FusedPartError, InvalidInputError
+from .printPreparation import PrintSettings
 
 __all__ = ['PartBodies', 'Revolved', 'Swept', 'exportFusedPart', 'fusePart', 'kernelsInstalled', 'partBodies']
 
@@ -119,6 +121,7 @@ areaTolerance = 1.0e-3          # [-] of the part's surface area, between the tw
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
 childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
+pitchName = 'channel pitch'     # what the mesh part calls one pitch's passages, joined into one mesh
 kernelPackages = ('OCP', 'manifold3d')
 pitchesPerCut, mostCuts = 10, 12 # pitches the exact kernel cuts with at once, and most cuts it makes
 mostPoles, edgePoints = 100, 17 # poles past which a cut edge is refitted, and the points it is refitted through
@@ -127,7 +130,7 @@ pitchAttempts = 8               # tries at joining one pitch, its seams moved ro
 # What the child works through, in order, as the run's progress shows it
 steps = ('Meshing the bodies', 'Fusing the mesh part', 'Building the exact bodies', 'Fusing the metal',
          'Cutting the passages', 'Writing the STEP file', 'Reading the STEP file back', 'Comparing the two parts',
-         'Writing the print mesh')
+         'Writing the print mesh', 'Checking how it prints')
 
 #----------------------------------------------------------------------#
 # -- Bodies -- #
@@ -204,6 +207,9 @@ class PartBodies:
         Swept bodies of metal inside the bores.
     density : float | None
         Of the part's alloy [kg/m^3].
+    printing : printPreparation.PrintSettings | None
+        The build orientation and limits the part's print check holds it to, the defaults unless
+        given; None skips the check.
 
     '''
 
@@ -214,6 +220,7 @@ class PartBodies:
     bores:    list = field(default_factory = list)
     supports: list = field(default_factory = list)
     density:  float | None = None
+    printing: PrintSettings | None = field(default_factory = PrintSettings)
 
     @property
     def networks(self) -> int:
@@ -313,8 +320,19 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
             supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
                                   np.transpose(points, (1, 0, 2)), 1, ring = True))
 
+    # The print check's orientation and limits, lengths onto millimeters. A nozzle pickled before
+    # they existed takes the defaults
+    defaults = PrintSettings()
+    printing = PrintSettings(
+        tilt = float(getattr(nozzle, 'printTilt', defaults.tilt)),
+        clocking = float(getattr(nozzle, 'printClocking', defaults.clocking)),
+        overhangAngle = float(getattr(nozzle, 'printOverhangAngle', defaults.overhangAngle)),
+        unsupportedHole = 1e3 * float(getattr(nozzle, 'printUnsupportedHole', 1e-3 * defaults.unsupportedHole)),
+        smallestHole = 1e3 * float(getattr(nozzle, 'printSmallestHole', 1e-3 * defaults.smallestHole)))
+
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
-                      supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']))
+                      supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
+                      printing = printing)
 
 def spliceOutlines(outline: list, others: list) -> list:
 
@@ -724,17 +742,20 @@ class MeshPart:
         axisCount = _segments(max(float(np.max(r)) for body in revolutions for _, r in body.pieces), chord)
         pitchCount = _segments(max(sectionRadius(body) for body in bodies.pitch), chord)
 
-        self.bodyVolumes, self.bodyAreas = {}, {}
+        # Every solid is an original of its own, so each facet of the part says which body it came
+        # from (`facetOrigins`): the print check needs to know a passage wall from the outside
+        self.bodyVolumes, self.bodyAreas, self.origins = {}, {}, {}
         metal = [self._solid(body, *(revolvedMesh(body, axisCount, chord) if isinstance(body, Revolved)
                                      else sweptMesh(body, chord = chord))) for body in bodies.metal]
         pitch = [sweptMesh(body, pitchCount, chord) for body in bodies.pitch]
         for body, mesh in zip(bodies.pitch, pitch):
-            self._solid(body, *mesh)
-        bores = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.bores]
-        supports = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.supports]
+            self._solid(body, *mesh, passage = True)
+        bores = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.bores]
+        supports = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.supports]
+        self.boreSolids = [(body.name, solid) for body, solid in zip(bodies.bores, bores)]
 
         report('Fusing the mesh part')
-        onePitch = self._union([self._closed('channel pitch', *mesh) for mesh in stitched(pitch)])
+        onePitch = self._union([self._closed(pitchName, *mesh, passage = True) for mesh in stitched(pitch)])
         turned = [onePitch.rotate((360.0 * k / bodies.copies, 0.0, 0.0)) for k in range(bodies.copies)]
         self.metal = self._union(metal)
         self.pitchSurfaces, self.metalSurfaces = (meshSurfaces(self._facets(solid)) for solid in (onePitch, self.metal))
@@ -749,20 +770,22 @@ class MeshPart:
         if self.part.status() != manifold3d.Error.NoError or self.part.is_empty():
             raise FusedPartError(f'The mesh kernel could not fuse the bodies: {self.part.status()}.', check = 'mesh')
 
-    def _closed(self, name: str, vertices: np.ndarray, triangles: np.ndarray):
+    def _closed(self, name: str, vertices: np.ndarray, triangles: np.ndarray, passage: bool = False):
 
         mesh = self._kernel.Mesh64(vert_properties = np.ascontiguousarray(vertices, dtype = np.float64),
                                    tri_verts = np.ascontiguousarray(triangles, dtype = np.uint32))
         solid = self._kernel.Manifold(mesh)
         if solid.status() != self._kernel.Error.NoError:
             raise FusedPartError(f'The {name} does not mesh into a closed solid: {solid.status()}.', check = 'mesh')
+        solid = solid.as_original()
+        self.origins[int(solid.original_id())] = (name, passage)
         return solid
 
-    def _solid(self, body, vertices: np.ndarray, triangles: np.ndarray):
+    def _solid(self, body, vertices: np.ndarray, triangles: np.ndarray, passage: bool = False):
 
         '''One body's mesh in the kernel, its volume and area kept for the comparison with the exact part.'''
 
-        solid = self._closed(body.name, vertices, triangles)
+        solid = self._closed(body.name, vertices, triangles, passage)
         self.bodyVolumes[body.name] = float(solid.volume())
         self.bodyAreas[body.name] = float(solid.surface_area())
         return solid
@@ -775,6 +798,27 @@ class MeshPart:
     def _facets(solid) -> np.ndarray:
 
         return np.asarray(solid.to_mesh64().tri_verts)
+
+    def facetOrigins(self) -> tuple:
+
+        '''
+
+        The part's mesh and the body each facet came from.
+
+        Returns:
+        --------
+        tuple
+            Vertices (n, 3) [mm], triangles (m, 3), and per facet the original id of its body, a key
+            of `origins`, which holds each body's name and whether it is a passage.
+
+        '''
+
+        mesh = self.part.to_mesh64()
+        triangles = np.asarray(mesh.tri_verts, dtype = np.int64)
+        # Runs of facets from one original, `run_index` counting triangle corners
+        starts = np.asarray(mesh.run_index, dtype = np.int64) // 3
+        origins = np.repeat(np.asarray(mesh.run_original_id, dtype = np.int64), np.diff(starts))
+        return np.asarray(mesh.vert_properties)[:, :3], triangles, origins
 
     def surfaces(self) -> list:
 
@@ -817,17 +861,25 @@ class MeshPart:
         '''The part as a binary STL.'''
 
         mesh = self.part.to_mesh64()
-        corners = np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)]
-        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-        normals /= np.maximum(np.linalg.norm(normals, axis = 1), 1e-30)[:, None]
-        record = np.zeros(len(corners), dtype = _stlRecord)
-        record['normal'], record['corners'] = normals, corners
-        with open(path, 'wb') as handle:
-            handle.write(f'NOVA {self.bodies.name}, mm'.encode('ascii', 'replace')[:80].ljust(80, b' '))
-            handle.write(np.uint32(len(record)).tobytes())
-            handle.write(record.tobytes())
+        writeFacets(path, np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)],
+                    f'NOVA {self.bodies.name}, mm')
 
 _stlRecord = np.dtype([('normal', '<f4', 3), ('corners', '<f4', (3, 3)), ('attribute', '<u2')])
+
+def writeFacets(path: str, corners: np.ndarray, header: str, attributes: np.ndarray | None = None) -> None:
+
+    '''Facets, an (n, 3, 3) array of corners [mm], as a binary STL, each with an attribute word if given.'''
+
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals /= np.maximum(np.linalg.norm(normals, axis = 1), 1e-30)[:, None]
+    record = np.zeros(len(corners), dtype = _stlRecord)
+    record['normal'], record['corners'] = normals, corners
+    if attributes is not None:
+        record['attribute'] = attributes
+    with open(path, 'wb') as handle:
+        handle.write(header.encode('ascii', 'replace')[:80].ljust(80, b' '))
+        handle.write(np.uint32(len(record)).tobytes())
+        handle.write(record.tobytes())
 
 def checkStl(path: str) -> dict:
 
@@ -1490,6 +1542,8 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 
+    from .printPreparation import checkPrint
+
     started = time.perf_counter()
     stlPath, stepPath = stem + '.stl', stem + '.step'
 
@@ -1539,6 +1593,16 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
             f'The STL has {stl["badEdges"]} edges not shared by exactly two facets and encloses '
             f'{stl["volume"]:.6g} mm^3 against the part\'s {mesh.volume:.6g}.', check = 'files')
 
+    # How it prints, on the mesh that was written. The facets that need action go beside it
+    printing = None
+    if bodies.printing is not None:
+        report('Checking how it prints')
+        printing, corners, passage = checkPrint(mesh, bodies.printing)
+        if len(corners):
+            # The attribute word marks a passage wall's facets with 1, the outside's with 0
+            writeFacets(stem + 'Overhangs.stl', corners, f'NOVA {bodies.name} overhangs, mm',
+                        passage.astype(np.uint16))
+
     return {
         'name':                bodies.name,
         'volume_mm3':          volume,
@@ -1559,6 +1623,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         'faces':               len(_shapesOf(shape, TopAbs_FACE)),
         'triangles':           stl['triangles'],
         'chordTolerance_mm':   mesh.chord,
+        'print':               printing,
         'seconds':             round(time.perf_counter() - started, 1),
     }
 
@@ -1711,7 +1776,9 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
         process = subprocess.Popen(_childCommand(folder), stdin = subprocess.PIPE, stdout = log, stderr = log,
                                    env = environment, creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
-            for step in progress.track(_childSteps(process, folder), total = len(steps), label = 'Fusing the part'):
+            # The print check is the last step, and a part built without one has a step fewer
+            total = len(steps) - (bodies.printing is None)
+            for step in progress.track(_childSteps(process, folder), total = total, label = 'Fusing the part'):
                 print(f'  {step}')
         finally:
             if process.poll() is None:
@@ -1733,6 +1800,12 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
             raise FusedPartError(result['message'], check = result['failed'])
         for extension in ('.step', '.stl'):
             os.replace(os.path.join(folder, 'part' + extension), stem + extension)
+        # The overhangs that need action, where there are any; none left from an earlier run
+        overhangs = os.path.join(folder, 'partOverhangs.stl')
+        if os.path.isfile(overhangs):
+            os.replace(overhangs, stem + 'Overhangs.stl')
+        elif os.path.isfile(stem + 'Overhangs.stl'):
+            os.remove(stem + 'Overhangs.stl')
 
     with open(stem + 'Report.json', 'w', encoding = 'utf-8', newline = '\n') as handle:
         json.dump(result, handle, indent = 2)

@@ -425,6 +425,12 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.export                         = inputsPath['export']
         # One part fused from the jacket, the volutes and the passages, minutes of work
         nozzle.fusedPart                      = nameOr('fusedPart', 'off')
+        # How the fused part is checked for printing: its build orientation and the process's limits
+        nozzle.printTilt                      = valueOr('printTilt', 0.0)
+        nozzle.printClocking                  = valueOr('printClocking', 0.0)
+        nozzle.printOverhangAngle             = valueOr('printOverhangAngle', 45.0)
+        nozzle.printUnsupportedHole           = valueOr('printUnsupportedHole', 6.35e-3)
+        nozzle.printSmallestHole              = valueOr('printSmallestHole', 0.762e-3)
         nozzle.filename                       = inputsPath['filename']
 
     # If exporting is on, make the export directory
@@ -611,6 +617,23 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             message = "The fused part needs OpenCASCADE and manifold3d, NOVA's cad extra: pip install "
                       'nova-nozzle[cad]. Switch fusedPart off to run without it.',
             parameterName = 'fusedPart', value = nozzle.fusedPart, validRange = "'off' without the cad extra")
+
+    # The print check's orientation and limits, held to ranges where they mean something
+    for key, low, high, unit in (('printTilt', 0.0, 180.0, 'deg'), ('printOverhangAngle', 0.0, 90.0, 'deg')):
+        value = getattr(nozzle, key)
+        inside = low <= value <= high if key == 'printTilt' else low < value < high
+        if not inside:
+            raise InvalidInputError(
+                message = (f'{key} runs from {low:g} to {high:g} degrees: the tilt between the nozzle axis and the '
+                           'build direction, 0 with the exit plane on the plate' if key == 'printTilt' else
+                           f'{key} is the shallowest angle to the build plate a down-facing surface prints at '
+                           'without support, between 0 and 90 degrees.'),
+                parameterName = key, value = value, validRange = f'{low:g} to {high:g} [{unit}]')
+    for key in ('printUnsupportedHole', 'printSmallestHole'):
+        if not getattr(nozzle, key) > 0.0:
+            raise InvalidInputError(
+                message = f'{key} is a hole diameter [m] and must be positive.',
+                parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m]')
 
     # A printability support is a shape, not a flag: 'thick' and 'thin' draw different supports
     # and 'off' draws none, so a boolean cannot select one.

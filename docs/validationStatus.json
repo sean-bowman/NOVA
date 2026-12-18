@@ -97,6 +97,17 @@
                 {"path": "src/NOVA/fusedPart.py", "quote": "No closed form exists for a whole engine, where the agreement of the two is a cross-check between two tools: a fault both shared would pass it."}
             ]
         },
+        "printCheck": {
+            "name": "Print check",
+            "status": "unvalidated",
+            "reference": "Closed forms for the geometry; NASA MSFC's general L-PBF design rules (Gradl, 2020) for the limits",
+            "result": "The down-facing area and width it measures reproduce a spherical cap and the crown of a horizontal hole to 0.5 percent, and a ring bore with a square corner prints with the corner up and fails turned over. No part it passed or flagged has been compared with a build, and its limits are general rules for the process rather than data for one alloy or machine.",
+            "gap": "A coupon printed in the part's alloy on the machine that builds it, with overhangs and horizontal holes either side of the limits, read against the check.",
+            "sources": [
+                {"path": "src/NOVA/printPreparation.py", "quote": "The check is unvalidated: no part it passed or flagged has been compared with a build."},
+                {"path": "src/NOVA/printPreparation.py", "quote": "They are general rules for the process, not data for one alloy or machine."}
+            ]
+        },
         "gasSideUniform": {
             "name": "Gas-side heat transfer, Bartz",
             "status": "compared",

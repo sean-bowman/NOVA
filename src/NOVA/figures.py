@@ -1683,6 +1683,82 @@ def volutesFigure(nozzle):
     figure.update_layout(**_sceneLayout())
     return figure
 
+def printOverhangsFigure(nozzle):
+
+    '''
+
+    The cooled nozzle standing on the build plate in the fused part's print orientation, with the
+    overhangs that need action: on the outside, where an external support goes; on a passage
+    wall, where the part will not print as drawn.
+
+    The jacket's hot wall and shell are revolved from their contours; the overhangs are the facets
+    the print check wrote (`printPreparation.readOverhangs`), thinned evenly for the view where
+    there are many. Lengths are millimeters, the build height upward from the plate.
+
+    Returns:
+    --------
+    plotly.graph_objects.Figure or None
+        None when the run fused no part or checked none.
+
+    '''
+
+    from .printPreparation import uprightRotation
+
+    report = (getattr(nozzle, 'fusedPartReport', None) or {}).get('print')
+    if report is None:
+        return None
+    rotation = uprightRotation(np.asarray(report['buildDirection']))
+    plate = float(report['plateHeight_mm'])
+
+    def upright(points: np.ndarray) -> np.ndarray:
+
+        standing = np.asarray(points, dtype = float) @ rotation.T
+        standing[..., 2] -= plate
+        return standing
+
+    # The hot wall and the shell in the export frame: the axis on X, NOVA's axial direction reversed
+    figure = go.Figure()
+    grey = _solid(_color('textDim'))
+    turn = np.linspace(0.0, 2.0 * np.pi, 73)
+    reach = 0.0
+    for axial, radial in ((nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed),
+                          (nozzle.xNozzleShell, nozzle.rNozzleShell)):
+        axial, radial = 1e3 * np.asarray(axial, dtype = float), 1e3 * np.asarray(radial, dtype = float)
+        points = np.stack([-axial[:, None] * np.ones_like(turn), -radial[:, None] * np.sin(turn),
+                           radial[:, None] * np.cos(turn)], axis = -1)
+        standing = upright(points)
+        reach = max(reach, float(np.abs(standing[..., :2]).max()))
+        figure.add_trace(go.Surface(x = standing[..., 0], y = standing[..., 1], z = standing[..., 2], colorscale = grey,
+                                    opacity = 0.25, showscale = False, hoverinfo = 'skip'))
+
+    # The plate, under the part
+    side = np.array([-1.2 * reach, 1.2 * reach])
+    figure.add_trace(go.Surface(x = np.tile(side, (2, 1)), y = np.tile(side[:, None], (1, 2)), z = np.zeros((2, 2)),
+                                colorscale = grey, opacity = 0.15, showscale = False, hoverinfo = 'skip'))
+
+    facets = getattr(nozzle, 'printOverhangFacets', None)
+    if facets is not None and len(facets['corners']):
+        for passage, name, color in ((False, 'Outside: support from outside', _color('accent')),
+                                     (True, 'Passage wall: will not print', _color('red'))):
+            chosen = facets['corners'][facets['passage'] == passage]
+            if not len(chosen):
+                continue
+            standing = upright(chosen.reshape(-1, 3))
+            index = np.arange(len(standing)).reshape(-1, 3)
+            figure.add_trace(go.Mesh3d(x = standing[:, 0], y = standing[:, 1], z = standing[:, 2], i = index[:, 0],
+                                       j = index[:, 1], k = index[:, 2], color = color, opacity = 1.0, name = name,
+                                       showlegend = True, flatshading = True, hoverinfo = 'name'))
+
+    verdict = 'prints' if report['prints'] else 'will not print as drawn'
+    figure.update_layout(
+        scene = dict(xaxis_title = 'Across the plate [mm]', yaxis_title = 'Across the plate [mm]',
+                     zaxis_title = 'Build height [mm]'),
+        title = {'text': f"Print overhangs at a tilt of {report['tilt_deg']:g} degrees: {verdict}", 'x': 0.5,
+                 'xanchor': 'center', 'y': 0.9, 'yanchor': 'top'},
+        scene_aspectmode = 'data', showlegend = True)
+    figure.update_layout(**_sceneLayout())
+    return figure
+
 def _printBedTrace(nozzle):
 
     '''The build volume's print bed as a flat disc at the chamber radius, spanning the regen section.'''
@@ -1796,6 +1872,7 @@ interactiveFigureBuilders = {
     'temperatureFieldInteractive.html': lambda nozzle: plotlyField(stitchedFieldFigure(nozzle, 'temperature')),
     'plumeStructureInteractive.html': lambda nozzle: plotlyPlume(plumeFigure(nozzle)),
     'VoluteView.html':               lambda nozzle: volutesFigure(nozzle),
+    'PrintOverhangsView.html':       lambda nozzle: printOverhangsFigure(nozzle),
     'threeChannelMeshViewInterfaced.html': lambda nozzle: channelMeshFigure(nozzle),
 }
 

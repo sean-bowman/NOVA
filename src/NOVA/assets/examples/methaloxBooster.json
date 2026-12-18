@@ -150,5 +150,10 @@
   "plotsEnabled": true,
   "export": true,
   "fusedPart": false,
+  "printTilt": 0.0,
+  "printClocking": 0.0,
+  "printOverhangAngle": 45.0,
+  "printUnsupportedHole": 0.00635,
+  "printSmallestHole": 0.000762,
   "filename": "methaloxBooster"
 }
