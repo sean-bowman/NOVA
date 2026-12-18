@@ -88,6 +88,15 @@
                 {"path": "src/NOVA/chamber.py", "quote": "The chamber sizing is arithmetic against a definition."}
             ]
         },
+        "fusedPart": {
+            "name": "Fused part",
+            "status": "crossCheck",
+            "reference": "manifold3d's fuse of the same surfaces; closed-form volumes of an annulus with straight, crossed and square channels",
+            "result": "OpenCASCADE's part reproduces the closed forms to 1e-6 of its volume. No closed form exists for an engine, where the two kernels agree on the topology exactly and on the volume to 150 parts per million or better on the shipped engines.",
+            "sources": [
+                {"path": "src/NOVA/fusedPart.py", "quote": "No closed form exists for a whole engine, where the agreement of the two is a cross-check between two tools: a fault both shared would pass it."}
+            ]
+        },
         "gasSideUniform": {
             "name": "Gas-side heat transfer, Bartz",
             "status": "compared",

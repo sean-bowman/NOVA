@@ -56,6 +56,7 @@ import os
 import numpy as np
 
 from .errors import InvalidInputError
+from .fusedPart import kernelsInstalled
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
 from .channelSections import SECTIONFAMILIES
 from .voluteSections import SCROLLTYPES, VOLUTEPRINTABILITY, VOLUTESECTIONS
@@ -114,7 +115,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
 
     Program Options:
         - One plotting switch (plotsEnabled)
-        - Export settings (export, filename)
+        - Export settings (export, fusedPart, filename)
 
     Notes:
     ------
@@ -150,7 +151,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         # throughout this class, but JSON stores them as booleans, and
         # `False == 'on'` is silently False rather than an error. Without
         # this normalization every plot and export is quietly disabled.
-        for key in ('plotsEnabled', 'export',
+        for key in ('plotsEnabled', 'export', 'fusedPart',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
@@ -422,6 +423,8 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         # jacket view without the contour PNG.
         nozzle.plotsEnabled                   = inputsPath['plotsEnabled']
         nozzle.export                         = inputsPath['export']
+        # One part fused from the jacket, the volutes and the passages, minutes of work
+        nozzle.fusedPart                      = nameOr('fusedPart', 'off')
         nozzle.filename                       = inputsPath['filename']
 
     # If exporting is on, make the export directory
@@ -600,6 +603,14 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = 'manualChannelProfile',
                 value = None,
                 validRange = 'A number, a list of [key, half-extent] pairs, or a file path')
+
+    # The fused part is the last thing a run does, so a run that cannot make one says so first
+    if nozzle.fusedPart == 'on' and nozzle.export == 'on' and nozzle.makeCoolingChannels == 'on' \
+            and not kernelsInstalled():
+        raise InvalidInputError(
+            message = "The fused part needs OpenCASCADE and manifold3d, NOVA's cad extra: pip install "
+                      'nova-nozzle[cad]. Switch fusedPart off to run without it.',
+            parameterName = 'fusedPart', value = nozzle.fusedPart, validRange = "'off' without the cad extra")
 
     # A printability support is a shape, not a flag: 'thick' and 'thin' draw different supports
     # and 'off' draws none, so a boolean cannot select one.

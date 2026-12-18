@@ -64,6 +64,7 @@ Author: Sean Bowman
 # what comes back. Numerics, plotting and dataframes belong to those modules, so the only
 # third-party name this file needs is numpy.
 import os
+import warnings
 from typing import Any
 import numpy as np
 # The CEA interface needs rocketcea, which is the one dependency here that is
@@ -81,7 +82,9 @@ try:
     from .radiativeCooling import (RadiativeShell, radiativeExtensionOutputs,
                                    radiativeNozzleExtension)
     from .config import setInputs as readConfiguration
+    from .errors import FusedPartError
     from .exports import exportData as writeExportData, pickleNozzle as writePickledNozzle
+    from .fusedPart import exportFusedPart as writeFusedPart
     from .regenThermal import RegenThermalContext
     from .characteristics import CharacteristicGas
     from .contourKernel import ThroatGeometry
@@ -262,6 +265,7 @@ class Nozzle:
 
         setInputs                           read a configuration and close the design point
         exportData                          contours, geometry, channel profile and performance
+        exportFusedPart                     the cooled nozzle as one part, STEP and STL
         pickleNozzle                        pickle the object
         generateNozzle                      the full pipeline, from configuration to export
 
@@ -666,6 +670,7 @@ class Nozzle:
         self.yInletPort                               = None     # [m]
         self.zInletPort                               = None     # [m]
         self.inletManifoldEndWall                     = None     # [m], metal ahead of a down channel's end
+        self.inletCollarOutline                       = None     # [m], (axial, radial) pieces round its ports
         self.inletShroudOutline                       = None     # [m], (axial, radial) pieces round a climb
         self.outletShroudOutline                      = None     # [m]
         self.coolantCircuitSolution                   = None     # [CircuitSolution]
@@ -699,6 +704,8 @@ class Nozzle:
 
         # Export Options
         self.export                                   = None     # 'on' , 'off'
+        self.fusedPart                                = 'off'    # 'on' , 'off', one part from the bodies, with export
+        self.fusedPartReport                          = None     # [dict] its volume, mass and checks (fusedPart)
         self.filename                                 = None     # 'on' , 'off'
 
         self.dataFolder                               = None
@@ -1660,6 +1667,33 @@ class Nozzle:
 
         return writeExportData(self, filename = filename)
 
+    def exportFusedPart(self) -> dict | None:
+
+        '''
+
+        Fuse the cooled nozzle into one part and write it beside the run's other files.
+
+        `fusedPart.exportFusedPart` does the work and raises where the part fails a check. Here that
+        is a warning: the run's results and its separate bodies do not depend on the part, so a run
+        that cannot fuse one still keeps the rest.
+
+        Returns:
+        --------
+        dict | None
+            The part's report, also kept as `fusedPartReport`; None when no part was written.
+
+        '''
+
+        self.fusedPartReport = None
+        print('Fusing the cooled nozzle into one part')
+        try:
+            self.fusedPartReport = writeFusedPart(self, os.path.join(self.dataFolder, f'{self.filename}Part'))
+        except FusedPartError as error:
+            warnings.warn(f'No fused part was written: {error.message}', stacklevel = 2)
+        else:
+            print(f"  {self.fusedPartReport['mass_kg']:.2f} kg, every check passed")
+        return self.fusedPartReport
+
     def pickleNozzle(self, filename: str):
 
         '''
@@ -2001,6 +2035,11 @@ class Nozzle:
 
                 with progress.stage('data', 'Data files and geometry'):
                     self.exportData()
+
+                # One part from those bodies, minutes of work in a process of its own
+                if self.fusedPart == 'on' and self.coolingRequested():
+                    with progress.stage('fusedPart', 'Fused part'):
+                        self.exportFusedPart()
 
                 # The contour, field and near-wall views as PNGs, drawn by the renderer the GUI's
                 # static views use

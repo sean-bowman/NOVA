@@ -64,6 +64,7 @@ sectionModelIds = {
     'Gas generator and turbine': ['gasGenerator'],
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
+    'Fused part': ['fusedPart'],
     'Plume': ['plumeMarch', 'plumeCorrelations'],
 }
 headlineModelIds = {

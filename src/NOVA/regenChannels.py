@@ -1200,7 +1200,14 @@ def solveRegenChannels(state, thermal):
         zNozzleHotWallMesh, yNozzleHotWallMesh, xNozzleHotWallMesh      \
             = [np.zeros((state.numCrossSections, state.numCrossSections)) for _ in range(3)]
 
-        shellOffset = state.hotWallThickness + 2.*state.channelRadius + state.shellThickness
+        # The shell closes in the larger of the two families where a multi-pass jacket's down channels
+        # run beside the up channels
+        enclosedRadius = np.array(state.channelRadius, dtype = float)
+        if state.coolantCircuitSolution is not None:
+            down = state.coolantCircuitSolution.down
+            enclosedRadius[down.stations] = np.maximum(enclosedRadius[down.stations],
+                                                       np.asarray(down.state.channelRadius, dtype = float))
+        shellOffset = state.hotWallThickness + 2.*enclosedRadius + state.shellThickness
         xNozzleShell, rNozzleShell          = parallelOffset(state.xRegenNozzleTrimmed,state.rRegenNozzleTrimmed,shellOffset)
         zNozzleShellMesh, yNozzleShellMesh, xNozzleShellMesh            \
             = [np.zeros((state.numCrossSections, state.numCrossSections)) for _ in range(3)]

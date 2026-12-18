@@ -77,6 +77,12 @@ That installs the dependencies and puts `NOVA` on the import path, so `from NOVA
 
 Combustion thermochemistry comes from NASA CEA through [`rocketcea`](https://rocketcea.readthedocs.io/), which ships a prebuilt `cp<pyversion>-win_amd64` wheel. **No Fortran compiler is required.**
 
+The [fused part](#program-options), one solid for CAD and print preparation, needs two geometry kernels, OpenCASCADE and manifold3d, about 175 MB installed. They are the `cad` extra:
+
+```bash
+pip install -e .[cad]
+```
+
 Fluid properties dispatch to REFPROP first and fall back to CoolProp if the user does not have REFPROP. CoolProp alone is sufficient and is packaged as a repo dependency so NOVA will run fully after the above pip install command.
 
 ## Quickstart: API
@@ -465,6 +471,7 @@ The chamber keep-out envelope is kept in [experimental/keepOut.py](experimental/
 | ----------------- | ---- | ----------------------------------------------------------------------------------------------- |
 | `plotsEnabled`  | --   | Write the contour, Mach, pressure, temperature and near-wall views as PNGs when `export` is on |
 | `export`        | --   | Write contour text files, STL and STEP geometry and the pickled `Nozzle`                     |
+| `fusedPart`     | --   | With `export` and a cooling jacket, fuse the jacket, the volutes and the passages into one solid and write it as STEP and STL, default off. Needs the `cad` extra; adds two to six minutes to a run and two to five gigabytes of memory while it works |
 | `filename`      | --   | Base name for the output folder: `<name>Outputs/`                                          |
 
 ## Outputs
@@ -485,13 +492,25 @@ A run writes to `{filename}Outputs/` beside the repository root.
 | `*.stl` geometry set                                                                                 | `export` with cooling channels                           |
 | `*HotWall.step`                                                                                      | `export`                                                 |
 | `*.step` geometry set, every body but the hot wall a solid                                          | `export` with cooling channels                           |
+| `*Part.step`, `*Part.stl`, `*PartReport.json`                                                      | `fusedPart` and `export` with cooling channels           |
 | `*.pkl` pickled `Nozzle` object                                                                    | `export`                                                 |
 
 The contour, field and near-wall views are written twice: a Matplotlib PNG and an interactive plotly HTML companion. Both are drawn from one description in `src/NOVA/figures.py`, which also holds the styled renderer for each backend, so the two renderings cannot drift. The PNG is the drawing the GUI's static view and Save PNG show of the same run, and [featureShowcase/](featureShowcase/) calls the same renderer for its documentation figures, so a run's own output looks exactly like the worked example below. Plotly draws every view the GUI shows interactively.
 
-Every contour and geometry file is written in millimeters in one frame, NOVA's own turned a half turn about its z axis, so the axial direction runs along -X and the files of a run overlay one another when imported together. The geometry comes twice. The STL set is triangles, for print preparation. The STEP set holds the same bodies as the exact surfaces a CAD package can offset, fillet and section ([src/NOVA/stepWriter.py](src/NOVA/stepWriter.py)): the hot wall as a surface of revolution; the jacket between the hot wall and the shell as a solid of revolution; and every swept body as a solid bounded by a B-spline surface through the points its STL is drawn from. A channel is a tube capped flat at both ends, as are a multi-pass jacket's return bend and its inlet manifold's port. The volute passages and the print supports close on themselves, and each volute shell holds its passage as a void, so it is the volute's metal. Where the channels climb from the jacket through a flare into a volute, a shroud carries the jacket along the climb, a solid of revolution sharing the jacket's end face and closing the channel in to a hot wall past its end, inside the volute's bore, where the passage cuts it open when the part is joined. Print supports and sharp-cornered rectangular channels have corners in their sections, so those sections are fitted at degree one, which reproduces them exactly. OpenCASCADE reads every body back valid, and its areas and volumes match closed forms and independent integrals of the fitted geometry to about 1e-9; eDrawings opens them as the solids they are. Each body is its own file; nothing is joined, so a run does not produce one assembled part. [docs/reports/stepExport_2026-09-20.md](docs/reports/stepExport_2026-09-20.md) records how the writer was chosen.
+Every contour and geometry file is written in millimeters in one frame, NOVA's own turned a half turn about its z axis, so the axial direction runs along -X and the files of a run overlay one another when imported together. The geometry comes twice. The STL set is triangles, for print preparation. The STEP set holds the same bodies as the exact surfaces a CAD package can offset, fillet and section ([src/NOVA/stepWriter.py](src/NOVA/stepWriter.py)): the hot wall as a surface of revolution; the jacket between the hot wall and the shell as a solid of revolution; and every swept body as a solid bounded by a B-spline surface through the points its STL is drawn from. A channel is a tube capped flat at both ends, as are a multi-pass jacket's return bend and its inlet manifold's port. The volute passages and the print supports close on themselves, and each volute shell holds its passage as a void, so it is the volute's metal. Where the channels climb from the jacket through a flare into a volute, a shroud carries the jacket along the climb, a solid of revolution sharing the jacket's end face and closing the channel in to a hot wall past its end, inside the volute's bore, where the passage cuts it open when the part is joined. Print supports and sharp-cornered rectangular channels have corners in their sections, so those sections are fitted at degree one, which reproduces them exactly. OpenCASCADE reads every body back valid, and its areas and volumes match closed forms and independent integrals of the fitted geometry to about 1e-9; eDrawings opens them as the solids they are. Each body is its own file. [docs/reports/stepExport_2026-09-20.md](docs/reports/stepExport_2026-09-20.md) records how the writer was chosen.
 
-[docs/structuralGeometryRoadmap.md](docs/structuralGeometryRoadmap.md) plans the step from these separate bodies to one printable part: closed and fused solids, the lines, flanges, rings and ports around the flow path, the blends between them, and a structural margin for each. [docs/reports/geometryRouteTrial_2026-12-13.md](docs/reports/geometryRouteTrial_2026-12-13.md) measures the two libraries that could fuse the bodies: OpenCASCADE builds the part, and manifold3d checks it.
+With `fusedPart` on, the run also joins those bodies into one part ([src/NOVA/fusedPart.py](src/NOVA/fusedPart.py)): the jacket, the shrouds and the volute shells as one solid, with the whole coolant circuit cut through it. OpenCASCADE builds the part on the exact surfaces for the STEP file, and manifold3d fuses the same surfaces as meshes for the STL. The two have to agree before either is written: one solid with the same closed surfaces and the same Euler characteristic on each, the same volume and area, the coolant passages in as many networks as the circuit has, and no opening to the outside but the channel mouths the design leaves. A part that fails is not written, and the run says which check it failed and where. `*PartReport.json` holds its mass, volume, surface area and every check's numbers. The same part comes from a finished run's pickle:
+
+```python
+import pickle
+from NOVA.fusedPart import exportFusedPart
+
+with open('novaRunOutputs/novaRun.pkl', 'rb') as handle:
+    nozzle = pickle.load(handle)
+report = exportFusedPart(nozzle, 'novaRunPart')
+```
+
+The volutes of the part end at their throats and its joins are sharp edges: the feed and drain lines, the flanges, the blends between bodies and a structural margin for each are the rest of [docs/structuralGeometryRoadmap.md](docs/structuralGeometryRoadmap.md). [docs/reports/geometryRouteTrial_2026-12-13.md](docs/reports/geometryRouteTrial_2026-12-13.md) is the trial that chose the two kernels.
 
 Generated `*Outputs/` directories are gitignored. The curated figures above are kept in [featureShowcase/](featureShowcase/), which is also where the documentation draws its figures from.
 
@@ -624,7 +643,7 @@ That is checked rather than asserted. `tests/testFacade.py` holds it structurall
 
 The nozzle interior point and the plume interior point are the same relations, and the fact that they now live in separate modules is what makes it checkable: `tests/testCharacteristics.py` compares them directly and states how far apart they end up.
 
-Program option flags (`plotsEnabled`, `export`, `makeCoolingChannels`, `makeInletVolute`, `makeOutletVolute`, `filmCooling`, `makeRadiativeExtension`, `inletVolutePrintability`, `outletVolutePrintability`) accept JSON booleans or the strings `"on"` / `"off"`.
+Program option flags (`plotsEnabled`, `export`, `fusedPart`, `makeCoolingChannels`, `makeInletVolute`, `makeOutletVolute`, `filmCooling`, `makeRadiativeExtension`, `inletVolutePrintability`, `outletVolutePrintability`) accept JSON booleans or the strings `"on"` / `"off"`.
 
 | Module                                                      | Holds                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -656,6 +675,7 @@ Program option flags (`plotsEnabled`, `export`, `makeCoolingChannels`, `makeInle
 | `config.py`                                               | Reading a configuration from JSON or a dictionary                                                                                                                                                                                                              |
 | `exports.py`                                              | Contours, STL and STEP geometry in one frame, the channel profile and the pickled run                                                                                                                                                                          |
 | `stepWriter.py`                                           | STEP as exact surfaces: revolved profiles, the jacket solid, and swept solids, capped or closed, with voids, bounded by B-spline surfaces through the swept grids                                                                                              |
+| `fusedPart.py`                                            | The bodies fused into one part: OpenCASCADE on the exact surfaces and manifold3d on meshes of them, the checks that hold the two to each other and to the circuit, and the process they run in                                                                 |
 | `validation.py`                                           | Input validation as rule tables rather than branches, with one checker behind them                                                                                                                                                                             |
 | `errors.py`                                               | The exception hierarchy every deliberate NOVA failure raises, and the context dictionary a raise site attaches to it                                                                                                                                            |
 | `progress.py`                                             | The progress events a run sends to a front end that listens: the stage plan, the stages as they open and close, the steps of long loops and the iterations of iterative solves. With no listener, loops draw tqdm bars on the terminal |

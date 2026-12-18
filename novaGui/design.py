@@ -172,6 +172,14 @@ def crossFieldProblems(config: dict) -> list:
             problems.append("A one-and-a-half-pass jacket's inlet manifold is drawn circular: set "
                             "'Inlet cross section' to Circle.")
 
+    # Both of the fused part's kernels are an optional install, and the run would refuse at its start
+    if config.get('fusedPart') in (True, 'on') and config.get('makeCoolingChannels') in (True, 'on'):
+        from NOVA.fusedPart import kernelsInstalled
+
+        if not kernelsInstalled():
+            problems.append("'Fused part' needs OpenCASCADE and manifold3d, NOVA's cad extra: "
+                            'pip install nova-nozzle[cad].')
+
     return problems
 
 def _chosenLabel(selector: configSchema.Selector, config: dict) -> str:

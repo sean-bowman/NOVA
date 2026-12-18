@@ -299,6 +299,16 @@ class TestTheMultiPassGeometry:
         assert np.mean(oneAndAHalf.xChannelDown[:-1, 0]) == pytest.approx(xCenter[0], abs = 1e-9)
         assert oneAndAHalf.xChannelDown.shape[1] <= len(circuit.down.stations)
 
+    def testTheShellClosesInTheLargerFamily(self, oneAndAHalf):
+
+        circuit = oneAndAHalf.coolantCircuitSolution
+        up = np.asarray(circuit.up.state.channelRadius)
+        larger = up.copy()
+        larger[circuit.down.stations] = np.maximum(up[circuit.down.stations], np.asarray(circuit.down.state.channelRadius))
+        depth = np.hypot(np.asarray(oneAndAHalf.xNozzleShell) - oneAndAHalf.xRegenNozzleTrimmed,
+                         np.asarray(oneAndAHalf.rNozzleShell) - oneAndAHalf.rRegenNozzleTrimmed)
+        assert depth == pytest.approx(oneAndAHalf.hotWallThickness + 2.0 * larger + oneAndAHalf.shellThickness, rel = 1e-9)
+
     def testTheReturnBendJoinsEachFamilyOnItsLastSection(self, oneAndAHalf):
 
         bend = np.stack([oneAndAHalf.xReturnBend, oneAndAHalf.yReturnBend, oneAndAHalf.zReturnBend], axis = -1)

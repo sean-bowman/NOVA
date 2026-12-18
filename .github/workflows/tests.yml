@@ -41,9 +41,10 @@ jobs:
 
       # Editable, as the development install is: the GUI reads the checkout's docs/ and assets.
       # The refprop extra is ctREFPROP, NIST's wrapper, as the release carries it; without REFPROP
-      # itself it stays unused.
+      # itself it stays unused. The cad extra is the two kernels of the fused part, and OpenCASCADE
+      # also reads back every STEP file the tests write.
       - name: Install NOVA and the test tools
-        run: python -m pip install -e ".[web,refprop]" -r tests/requirements.txt -c packaging/constraints.txt
+        run: python -m pip install -e ".[web,refprop,cad]" -r tests/requirements.txt -c packaging/constraints.txt
 
       # -ra lists every skip with its reason, so a test that skips on the runner says why
       - name: Run the test suite

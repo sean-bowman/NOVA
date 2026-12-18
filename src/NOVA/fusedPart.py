@@ -1,0 +1,1768 @@
+# -- NOVA: The Fused Part -- #
+
+'''
+
+One printable part from the bodies a cooled nozzle is built of.
+
+NOVA draws a regeneratively cooled nozzle as separate bodies: the jacket, the shroud along each
+flare's climb, the volute shells, and the passages the coolant runs in. The fused part is the union
+of the metal less the union of the passages, one solid with its coolant circuit as voids, written as
+STEP for CAD and as STL for print preparation.
+
+**Two kernels, one part.** OpenCASCADE builds the part that is written to STEP, on the same exact
+surfaces each body's own STEP file carries (`stepWriter.fitSweptSurface`, `fitProfileSpline`).
+manifold3d fuses the same surfaces as meshes, and its part is the STL. The mesh part is also the
+check on the exact one. OpenCASCADE's boolean depends on how the bodies' faces meet, and its own
+validity check has passed a part whose sixty channels never broke into their volute
+(docs/reports/geometryRouteTrial_2026-12-13.md), so no exact part is written until it agrees with
+the mesh part. Both kernels are optional, the `cad` extra, and are imported only here.
+
+**The bodies.** The metal is the jacket, the shrouds and the collar round an inlet manifold's ports,
+solids of revolution, and each volute's shell. The passages are one pitch of channels, the same all
+the way round the axis, and each volute's bore. A pitch holds everything that repeats with the up
+channels: the channel, or a split channel's parent and two daughters, and in a multi-pass jacket the
+down channel, its return bend and its port into the inlet manifold. It is joined once and then
+turned. A print support is metal inside a bore, added after the passages are cut.
+
+**Where surfaces meet.** The exact kernel's boolean fails without saying so on two surfaces that
+coincide or nearly do, and on an edge that runs through another body's opening, so the bodies are
+given to it without either:
+- the jacket and its shrouds share an end face, so their outlines are spliced into one
+  (`spliceOutlines`);
+- a channel that reaches the jacket's end face where no volute gathers it opens there, its flat end
+  within hundredths of a millimeter of the face. Its surface is carried on smoothly through the face
+  and ends one section radius outside (`_extended`);
+- a section with corners is one smooth face a side, each on a surface of its own
+  (`ExactPart._swept`). Faces that share one creased surface lose about one crossing in fifty where
+  channels break into a squircle bore at its corner.
+
+Where nothing but channels with corners is cut from the jacket, one wedge of it is cut and its copies
+are sewn together (`ExactPart._sewnFromOnePitch`). Cutting them all, the boolean ran past forty
+minutes on the SSME-like example's 390 channels.
+
+**The checks.** A part that fails any of them is not written.
+
+    networks    The coolant's passages, united on their own, fall into the networks the circuit has:
+                one where a volute gathers the channels, one per pitch where none does. A print
+                support that walls a lobe of a volute off from its channels shows here.
+    openings    The passages reach the outside once at each channel mouth the design leaves open and
+                nowhere else. For metal M and passages P, each place P breaks through M's surface
+                takes one disk from each surface, so with chi the Euler characteristic
+                    openings = (chi(M) + chi(P) - chi(M - P)) / 2
+                which counts a leak through a wall however small it is.
+    topology    The exact part and the mesh part are each one solid, with the same number of closed
+                surfaces and the same Euler characteristic on each. A channel that misses its volute
+                in one kernel, a void sealed off or a wall opened changes one of those numbers. The
+                metal is compared before any passage is cut and the part after. Where they differ
+                the mesh is refined first, to `finestChord` at most: chords open slivers between
+                surfaces that graze, and a finer mesh closes them (`refinedUntil`).
+    size        Their volumes and surface areas agree. A mesh inscribed in a curved surface encloses
+                less than the surface does, by an amount known for every body on its own, so the mesh
+                part's volume is corrected by what its bodies lose and held to `volumeTolerance`.
+    validity    BRepCheck_Analyzer passes the exact part.
+    files       Every exact check runs on the part read back from its STEP file, not the one in
+                memory. The STL is read back from disk, encloses the mesh part's volume and shares
+                every edge between exactly two facets.
+
+**A process of its own.** The fuse takes two to six minutes on the shipped and example engines, mostly
+in native code, and peaks at two to five gigabytes. `fusePart` runs it in a child process, so the
+memory goes back when it ends and a crash in a kernel ends the export rather than the run. The child
+is the interpreter started on `childMain`, or in the standalone build the executable started with
+`childFlag`; it is not a `multiprocessing` process, which would run a script's own top level again.
+
+----------------------------------------------------------------------
+                            Validation status
+----------------------------------------------------------------------
+
+**Both kernels are validated on parts with closed-form volumes** in tests/testFusedPart.py, and
+checked against each other on every part built. No closed form exists for a whole engine, where the
+agreement of the two is a cross-check between two tools: a fault both shared would pass it. They
+share the surface fits, which `stepWriter` validates, and nothing after them.
+
+What is not checked: the strength of the part (S8 of docs/structuralGeometryRoadmap.md), whether it
+prints (S7), and the wall left between two passages, which the kernels join without comment where
+they meet. The blends between bodies are S3's, so each join is a sharp edge.
+
+Lengths are millimeters in the export frame (`exports.exportFrame`), the nozzle axis on X, except
+where a name says otherwise.
+
+Author: Sean Bowman
+
+'''
+
+# Standard library imports
+import json
+import math
+import os
+import pickle
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Iterator
+
+# Third-party imports
+import numpy as np
+
+# Local imports
+from . import progress, stepWriter
+from .errors import FusedPartError, InvalidInputError
+
+__all__ = ['PartBodies', 'Revolved', 'Swept', 'exportFusedPart', 'fusePart', 'kernelsInstalled', 'partBodies']
+
+chordTolerance = 0.02           # [mm] how far a chord of the mesh may stray from its surface
+finestChord = 0.005             # [mm] the closest the mesh is refined to while the two kernels differ
+volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kernels
+areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
+readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
+faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
+childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
+kernelPackages = ('OCP', 'manifold3d')
+pitchesPerCut, mostCuts = 10, 12 # pitches the exact kernel cuts with at once, and most cuts it makes
+mostPoles, edgePoints = 100, 17 # poles past which a cut edge is refitted, and the points it is refitted through
+pitchAttempts = 8               # tries at joining one pitch, its seams moved round between them
+
+# What the child works through, in order, as the run's progress shows it
+steps = ('Meshing the bodies', 'Fusing the mesh part', 'Building the exact bodies', 'Fusing the metal',
+         'Cutting the passages', 'Writing the STEP file', 'Reading the STEP file back', 'Comparing the two parts',
+         'Writing the print mesh')
+
+#----------------------------------------------------------------------#
+# -- Bodies -- #
+#----------------------------------------------------------------------#
+
+@dataclass
+class Revolved:
+
+    '''
+
+    A solid of revolution about the axis.
+
+    Attributes:
+    -----------
+    name : str
+        What it is, for messages.
+    pieces : list
+        Its closed meridional outline as (axial, radial) pieces in loop order [mm], each ending
+        where the next starts. Two points are a straight edge; more are an interpolating spline.
+
+    '''
+
+    name:   str
+    pieces: list
+
+@dataclass
+class Swept:
+
+    '''
+
+    A solid swept from a grid of closed sections.
+
+    Attributes:
+    -----------
+    name : str
+        What it is, for messages.
+    grid : numpy.ndarray
+        (m, n, 3) points [mm], round the section on axis 0 and along the sweep on axis 1.
+    sectionDegree : int
+        Spline degree round the section, 1 for a section with corners.
+    ring : bool
+        True where the sweep closes on itself round the axis; otherwise its two ends are capped flat.
+    openEnds : tuple
+        Ends of a tube, 0 and 1, that run on out through the part's surface.
+
+    '''
+
+    name:          str
+    grid:          np.ndarray
+    sectionDegree: int = 3
+    ring:          bool = False
+    openEnds:      tuple = ()
+
+@dataclass
+class PartBodies:
+
+    '''
+
+    Everything the fused part is made of, and what it should come out as.
+
+    Attributes:
+    -----------
+    name : str
+        The part's name, which its files and the STEP product carry.
+    metal : list
+        Revolved and Swept bodies the part's metal is the union of.
+    pitch : list
+        Swept passages that repeat round the axis, one pitch of them.
+    copies : int
+        How many pitches there are.
+    bores : list
+        Swept passages that do not repeat, the volutes'.
+    supports : list
+        Swept bodies of metal inside the bores.
+    density : float | None
+        Of the part's alloy [kg/m^3].
+
+    '''
+
+    name:     str
+    metal:    list
+    pitch:    list
+    copies:   int
+    bores:    list = field(default_factory = list)
+    supports: list = field(default_factory = list)
+    density:  float | None = None
+
+    @property
+    def networks(self) -> int:
+
+        '''Networks the coolant's passages should fall into: one through a volute, else one a pitch.'''
+
+        return 1 if self.bores else self.copies
+
+    @property
+    def openings(self) -> int:
+
+        '''Places the passages should reach the outside, the open channel ends all the way round.'''
+
+        return self.copies * sum(len(body.openEnds) for body in self.pitch)
+
+def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
+
+    '''
+
+    Every body of a generated nozzle's fused part, kernel-neutral.
+
+    The radiation-cooled extension and an ablative liner are parts of their own, in another alloy,
+    and are left out.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A generated nozzle with a cooling jacket.
+    name : str
+        The part's name.
+
+    Raises:
+    -------
+    InvalidInputError
+        If the nozzle has no jacket to fuse.
+
+    '''
+
+    from .exports import _sectionDegree, exportFrame, jacketOutline, voluteArrays
+    from .materials import wallMaterialCurves
+
+    if nozzle.makeCoolingChannels == 'off' or np.ndim(getattr(nozzle, 'xChannel', None)) != 2:
+        raise InvalidInputError(
+            message = 'The fused part joins a cooling jacket to its passages and volutes, and this nozzle has '
+                      'no jacket. Switch makeCoolingChannels on.',
+            parameterName = 'makeCoolingChannels', value = nozzle.makeCoolingChannels, validRange = 'on')
+
+    def inMillimeters(pieces: list, scale: float = 1e3) -> list:
+
+        return [(np.asarray(axial, dtype = float) * scale, np.asarray(radial, dtype = float) * scale)
+                for axial, radial in pieces]
+
+    def grid(body: str, sectionOnAxis: int = 0) -> np.ndarray | None:
+
+        arrays = [getattr(nozzle, f'{c}{body}', None) for c in 'xyz']
+        if any(values is None or np.size(values) == 0 for values in arrays):
+            return None
+        points = np.stack(exportFrame(*arrays), axis = -1)
+        return np.transpose(points, (1, 0, 2)) if sectionOnAxis == 1 else points
+
+    # -- Metal of revolution. The outlines past the jacket's are in NOVA's own axial direction -- #
+    outline = inMillimeters(jacketOutline(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed,
+                                          nozzle.xNozzleShell, nozzle.rNozzleShell))
+    endFaces = (outline[1], outline[3])
+    others = {key: [(-axial, radial) for axial, radial in inMillimeters(getattr(nozzle, key))]
+              for key in ('inletShroudOutline', 'outletShroudOutline', 'inletCollarOutline')
+              if getattr(nozzle, key, None) is not None}
+    metal = [Revolved('jacket', spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key]))]
+    if 'inletCollarOutline' in others:
+        metal.append(Revolved('port collar', others['inletCollarOutline']))
+
+    # -- One pitch of passages -- #
+    circuit = getattr(nozzle, 'coolantCircuitSolution', None)
+    copies = int(circuit.up.channelCount if circuit is not None else nozzle.nChannel)
+    channelDegree = _sectionDegree(nozzle.channelType)
+    pitch = []
+    for label, body, degree in (('channel', 'Channel', channelDegree), ('down channel', 'ChannelDown', 3),
+                                ('split channel A', 'ChannelSplitA', 3), ('split channel B', 'ChannelSplitB', 3),
+                                ('return bend', 'ReturnBend', 3), ('inlet port', 'InletPort', 3)):
+        points = grid(body)
+        if points is None:
+            continue
+        openEnds = tuple(end for end in (0, 1) if 'channel' in label and _opensAt(points, -end, endFaces))
+        pitch.append(Swept(label, points, degree, openEnds = openEnds))
+
+    # -- The volutes -- #
+    bores, supports = [], []
+    for side in ('Inlet', 'Outlet'):
+        volute = getattr(nozzle, f'{side.lower()}Volute', None)
+        if volute is None:
+            continue
+        degree = _sectionDegree(volute.crossSectionType)
+        bores.append(Swept(f'{side.lower()} volute bore', grid(f'{side}Volute', 1), degree, ring = True))
+        metal.append(Swept(f'{side.lower()} volute shell', grid(f'{side}VoluteShell', 1), degree, ring = True))
+        for part in {'thick': ('Wall', 'Upper', 'Lower'), 'thin': ('Wall', 'Upper')}.get(volute.circlePrintability, ()):
+            points = np.stack(exportFrame(*voluteArrays(nozzle, f'{side}VoluteSupport{part}')), axis = -1)
+            supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
+                                  np.transpose(points, (1, 0, 2)), 1, ring = True))
+
+    return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
+                      supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']))
+
+def spliceOutlines(outline: list, others: list) -> list:
+
+    '''
+
+    The outline of solids of revolution that share a straight edge, with that edge gone.
+
+    A shroud starts on the jacket's own end face, so the two share an edge of their outlines exactly
+    and their union is the one outline that goes round both. Joined here they need no boolean, which
+    in OpenCASCADE can drop one of two solids that meet on a whole face without an error.
+
+    Parameters:
+    -----------
+    outline : list
+        The first solid's closed outline, (axial, radial) pieces in loop order.
+    others : list
+        The other solids' outlines. Each has one edge that is an edge of the outline.
+
+    Raises:
+    -------
+    FusedPartError
+        If an outline shares no edge with the one it joins.
+
+    '''
+
+    def ends(piece: tuple) -> tuple:
+
+        axial, radial = piece
+        return np.array([axial[0], radial[0]]), np.array([axial[-1], radial[-1]])
+
+    def same(a: np.ndarray, b: np.ndarray) -> bool:
+
+        return bool(np.linalg.norm(a - b) < 1e-6)
+
+    for other in others:
+        found = None
+        for i, piece in enumerate(outline):
+            for j, candidate in enumerate(other):
+                if len(piece[0]) == 2 and len(candidate[0]) == 2:
+                    (a, b), (c, d) = ends(piece), ends(candidate)
+                    if (same(a, c) and same(b, d)) or (same(a, d) and same(b, c)):
+                        found = (i, j, same(a, c))
+        if found is None:
+            raise FusedPartError('Two bodies of revolution that should share a face do not.', check = 'bodies')
+        i, j, sameWay = found
+        # The rest of the other loop runs from the shared edge's end to its start. Where the two
+        # loops run the edge the same way, that is against the outline, so it is turned round
+        rest = other[j + 1:] + other[:j]
+        if sameWay:
+            rest = [(axial[::-1], radial[::-1]) for axial, radial in rest[::-1]]
+        outline = outline[:i] + rest + outline[i + 1:]
+    return outline
+
+def _opensAt(points: np.ndarray, end: int, endFaces: tuple) -> bool:
+
+    '''Whether a channel's end section sits on one of the jacket's end faces, where nothing gathers it.'''
+
+    center = points[:-1, end].mean(axis = 0)
+    meridional = np.array([center[0], np.hypot(center[1], center[2])])
+    for axial, radial in endFaces:
+        first, last = np.array([axial[0], radial[0]]), np.array([axial[-1], radial[-1]])
+        edge = last - first
+        along = (meridional - first) @ edge / (edge @ edge)
+        if 0.0 < along < 1.0 and np.linalg.norm(meridional - first - along * edge) < faceTolerance:
+            return True
+    return False
+
+#----------------------------------------------------------------------#
+# -- Surfaces as meshes -- #
+#----------------------------------------------------------------------#
+
+def _segments(radius: float, chord: float = chordTolerance) -> int:
+
+    '''Polygon sides that hold a circle of this radius to the chord tolerance.'''
+
+    return max(8, int(math.ceil(np.pi / math.acos(1.0 - chord / max(radius, 2.0 * chord)))))
+
+def _adaptiveParameters(rows: np.ndarray, parameters: np.ndarray, minimum: int,
+                        chord: float = chordTolerance) -> np.ndarray:
+
+    '''
+
+    Parameters along a family of curves, spaced so no chord strays past the tolerance.
+
+    A chord of length ds on a curve of curvature k sags k ds^2 / 8, so the local spacing is
+    sqrt(8 tol / k). The samples are placed evenly in the count that spacing implies, taking the
+    worst of the rows at each parameter.
+
+    Parameters:
+    -----------
+    rows : numpy.ndarray
+        (curves, samples, 3) points.
+    parameters : numpy.ndarray
+        Their parameters, evenly spaced and fine.
+    minimum : int
+        Fewest samples to return.
+    chord : float
+        The tolerance [mm].
+
+    '''
+
+    first = np.gradient(rows, parameters, axis = 1)
+    second = np.gradient(first, parameters, axis = 1)
+    speed = np.linalg.norm(first, axis = -1)
+    curvature = np.linalg.norm(np.cross(first, second), axis = -1) / np.maximum(speed, 1e-30)**3
+    density = (np.sqrt(curvature / (8.0 * chord)) * speed).max(axis = 0)
+    count = np.concatenate([[0.0], np.cumsum(0.5 * (density[1:] + density[:-1]) * np.diff(parameters))])
+    samples = max(minimum, int(math.ceil(count[-1])) + 1)
+    if count[-1] <= 0.0:
+        return np.linspace(parameters[0], parameters[-1], samples)
+    return np.interp(np.linspace(0.0, count[-1], samples), count, parameters)
+
+def _gridTriangles(around: int, along: int, wrap: bool) -> np.ndarray:
+
+    '''Triangles of a grid closed round axis 0, and round axis 1 where `wrap`.'''
+
+    i, j = np.meshgrid(np.arange(around), np.arange(along if wrap else along - 1), indexing = 'ij')
+    i, j = i.ravel(), j.ravel()
+    a, b = i * along + j, ((i + 1) % around) * along + j
+    c, d = ((i + 1) % around) * along + (j + 1) % along, i * along + (j + 1) % along
+    return np.vstack([np.column_stack([a, b, c]), np.column_stack([a, c, d])])
+
+def _outward(vertices: np.ndarray, triangles: np.ndarray) -> tuple:
+
+    '''The mesh with its facets facing out, by the sign of the volume they enclose.'''
+
+    corners = vertices[triangles]
+    enclosed = np.einsum('ij,ij->i', corners[:, 0], np.cross(corners[:, 1], corners[:, 2])).sum()
+    return vertices, triangles if enclosed > 0.0 else triangles[:, ::-1]
+
+def sweptFit(body: Swept) -> dict:
+
+    '''
+
+    The surface both kernels take for a swept body, the one its own STEP file carries.
+
+    A section with corners is a polygon, and a point of it that sits on the straight line between its
+    neighbors, in the same proportion at every station, shapes nothing. Those points are left out, so
+    a straight side is one strip of the surface rather than several.
+
+    '''
+
+    grid = body.grid
+    if body.sectionDegree == 1:
+        keep = [0]
+        for i in range(1, len(grid) - 1):
+            before, here, after = grid[keep[-1]], grid[i], grid[i + 1]
+            side = after - before
+            share = np.sum((here - before) * side, axis = 1) / np.maximum(np.sum(side * side, axis = 1), 1e-30)
+            off = np.linalg.norm(here - before - share[:, None] * side, axis = 1).max()
+            if off > 1e-6 or np.ptp(share) > 1e-9:
+                keep.append(i)
+        grid = grid[keep + [len(grid) - 1]]
+    fit = stepWriter.fitSweptSurface(grid, sectionDegree = body.sectionDegree, sweepDegree = 3, closedSweep = body.ring)
+    for end in body.openEnds:
+        fit = _extended(fit, grid, end)
+    return fit
+
+def _extended(fit: dict, grid: np.ndarray, end: int) -> dict:
+
+    '''
+
+    A tube's fit carried on past one end, out to a flat section one section radius away.
+
+    The surface up to the end is the one fitted, to the last bit the spline holds. Past it, each line
+    along the tube is one cubic that leaves the end with the fit's own direction and arrives square to
+    a copy of the end section moved out along that section's normal. The two join with one continuous
+    derivative, at a double knot, so the surface has no crease and the solid no edge there.
+
+    Parameters:
+    -----------
+    fit : dict
+        From `stepWriter.fitSweptSurface`, or this.
+    grid : numpy.ndarray
+        The grid it was fitted to.
+    end : int
+        0 for the first station, 1 for the last.
+
+    '''
+
+    from scipy.interpolate import BSpline, make_interp_spline
+
+    degree = fit['alongDegree']
+    spline = BSpline(fit['alongKnotVector'], np.moveaxis(fit['net'], 1, 0), degree)
+    edge = float(fit['alongKnots'][-1 if end else 0])
+
+    section, inward = grid[:-1, -1 if end else 0], grid[:-1, -2 if end else 1].mean(axis = 0)
+    center = section.mean(axis = 0)
+    normal = np.linalg.svd(section - center, full_matrices = False)[2][-1]
+    normal = normal if normal @ (inward - center) < 0.0 else -normal
+    reach = float(np.linalg.norm(section - center, axis = 1).max())
+
+    # The parameter goes on at the pace it has, so the cubic is as long in it as the reach is
+    pace = float(np.linalg.norm(np.diff(grid[:-1].mean(axis = 0), axis = 0), axis = 1).sum()
+                 / (fit['alongKnots'][-1] - fit['alongKnots'][0]))
+    span = reach / pace
+    sign = 1.0 if end else -1.0
+    value, slope = spline(edge), spline(edge, nu = 1) * sign * span
+    arrive, arriveSlope = value + reach * normal, reach * normal
+
+    def line(v: np.ndarray) -> np.ndarray:
+
+        inside = spline(np.clip(v, fit['alongKnots'][0], fit['alongKnots'][-1]))
+        s = np.clip((v - edge) * sign / span, 0.0, 1.0)[:, None, None]
+        past = ((2.0 * s**3 - 3.0 * s**2 + 1.0) * value + (s**3 - 2.0 * s**2 + s) * slope
+                + (3.0 * s**2 - 2.0 * s**3) * arrive + (s**3 - s**2) * arriveSlope)
+        return np.where(s > 0.0, past, inside)
+
+    # The whole line lies in one spline space, so interpolating it at that space's own abscissae
+    # gives it exactly
+    knots = np.asarray(fit['alongKnotVector'], dtype = float)
+    inner = knots[degree + 1:-(degree + 1)]
+    ends = (knots[0], edge + span) if end else (edge - span, knots[-1])
+    inner = np.sort(np.concatenate([inner, [edge] * (degree - 1)]))
+    vector = np.concatenate([[ends[0]] * (degree + 1), inner, [ends[1]] * (degree + 1)])
+    abscissae = np.clip([vector[i + 1:i + degree + 1].mean() for i in range(len(vector) - degree - 1)],
+                        vector[0], vector[-1])
+    net = make_interp_spline(abscissae, line(abscissae), k = degree, t = vector).c
+
+    distinct, multiplicities = np.unique(vector, return_counts = True)
+    return {**fit, 'net': np.moveaxis(net, 0, 1), 'alongKnotVector': vector, 'alongKnots': distinct,
+            'alongMultiplicities': multiplicities, 'alongParameters': abscissae}
+
+def sweptMesh(body: Swept, aroundCount: int | None = None, chord: float = chordTolerance) -> tuple:
+
+    '''
+
+    A swept body's fitted surface as a closed mesh, within the chord tolerance of it.
+
+    Parameters:
+    -----------
+    body : Swept
+        The body.
+    aroundCount : int | None
+        Segments round a smooth section; None takes the body's own radius. Bodies that meet on a
+        shared section take one count, so their meshes share its vertices.
+    chord : float
+        The tolerance [mm].
+
+    Returns:
+    --------
+    tuple : (vertices, triangles), facing out
+
+    '''
+
+    from scipy.interpolate import BSpline
+
+    fit = sweptFit(body)
+
+    def evaluate(u: np.ndarray, v: np.ndarray) -> np.ndarray:
+
+        round_ = BSpline.design_matrix(u, fit['aroundKnotVector'], fit['aroundDegree']).toarray()
+        along_ = BSpline.design_matrix(v, fit['alongKnotVector'], fit['alongDegree']).toarray()
+        return np.stack([round_ @ fit['net'][..., d] @ along_.T for d in range(3)], axis = -1)
+
+    # A section with corners is fitted at degree one, so its own points are its mesh
+    if fit['aroundDegree'] == 1:
+        u = np.asarray(fit['aroundParameters'])[:-1]
+    else:
+        u = np.linspace(0.0, 1.0, (aroundCount or _segments(sectionRadius(body), chord)) + 1)[:-1]
+    if fit['alongDegree'] == 1:
+        v = np.asarray(fit['alongParameters'])
+    else:
+        fine = np.linspace(fit['alongKnots'][0], fit['alongKnots'][-1], 4001)
+        v = _adaptiveParameters(evaluate(np.linspace(0.0, 1.0, 9)[:-1], fine), fine, 2 * body.grid.shape[1], chord)
+    if body.ring:
+        v = v[:-1]
+
+    points = evaluate(u, v)
+    around, along = len(u), len(v)
+    vertices, triangles = points.reshape(-1, 3), _gridTriangles(around, along, body.ring)
+    if not body.ring:
+        # Each end is a fan about its section's center, wound against the side it closes
+        first, last = len(vertices), len(vertices) + 1
+        vertices = np.vstack([vertices, points[:, 0].mean(axis = 0), points[:, -1].mean(axis = 0)])
+        i = np.arange(around)
+        k = (i + 1) % around
+        triangles = np.vstack([triangles,
+                               np.column_stack([np.full(around, first), k * along, i * along]),
+                               np.column_stack([np.full(around, last), i * along + along - 1, k * along + along - 1])])
+    return _outward(vertices, triangles)
+
+def stitched(meshes: list, tolerance: float = 1e-6) -> list:
+
+    '''
+
+    Closed meshes, with those that share a face joined across it.
+
+    Two bodies that meet on a section carry it to rounding. A vertex within the tolerance [mm] of one
+    in an earlier mesh takes that one's place, so the shared face is the same triangles in both, facing
+    opposite ways. Both copies go, and the two meshes are one closed mesh. A boolean would have to
+    merge the two faces itself, and the mesh kernel leaves slivers where it has triangulated one of
+    them afresh.
+
+    Returns:
+    --------
+    list : (vertices, triangles) of each mesh left, facing as the ones given do
+
+    '''
+
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    placed = np.zeros((0, 3))
+    facets, owners = [], []
+    for owner, (vertices, triangles) in enumerate(meshes):
+        vertices = np.array(vertices, dtype = float)
+        if len(placed):
+            distance, index = cKDTree(placed).query(vertices, distance_upper_bound = tolerance)
+            near = np.isfinite(distance)
+            vertices[near] = placed[index[near]]
+        facets.append(np.asarray(triangles, dtype = np.int64) + len(placed))
+        owners.append(np.full(len(triangles), owner))
+        placed = np.vstack([placed, vertices])
+
+    # Adding zero gives a negative zero the same bits as a positive one
+    points, index = np.unique(placed + 0.0, axis = 0, return_inverse = True)
+    facets, owners = index.reshape(-1)[np.concatenate(facets)], np.concatenate(owners)
+
+    _, group, uses = np.unique(np.sort(facets, axis = 1), axis = 0, return_inverse = True, return_counts = True)
+    shared = uses[group.reshape(-1)] == 2
+    order = np.argsort(group.reshape(-1)[shared], kind = 'stable')
+    pairs = owners[shared][order].reshape(-1, 2)
+    count, chain = connected_components(
+        coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape = (len(meshes), len(meshes))),
+        directed = False)
+
+    joined = []
+    for k in range(count):
+        kept = facets[~shared & (chain[owners] == k)]
+        used, local = np.unique(kept, return_inverse = True)
+        joined.append((points[used], local.reshape(-1, 3)))
+    return joined
+
+def sectionRadius(body: Swept) -> float:
+
+    '''The largest reach of a swept body's sections from their centers [mm].'''
+
+    return float(np.linalg.norm(body.grid - body.grid[:-1].mean(axis = 0, keepdims = True), axis = 2).max())
+
+def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance) -> tuple:
+
+    '''A solid of revolution as a closed mesh, its outline sampled to the chord tolerance, facing out.'''
+
+    from scipy.interpolate import splev
+
+    points = []
+    for axial, radial in body.pieces:
+        if len(axial) == 2:
+            points.append(np.array([[axial[0], radial[0]]]))
+            continue
+        tck = stepWriter.fitProfileSpline(axial, radial)['tck']
+        fine = np.linspace(0.0, 1.0, 20001)
+        a, r = splev(fine, tck)
+        u = _adaptiveParameters(np.column_stack([a, r, np.zeros_like(a)])[None], fine, 16, chord)
+        points.append(np.column_stack(splev(u, tck))[:-1])
+    loop = np.vstack(points)
+
+    angle = np.linspace(0.0, 2.0 * np.pi, aroundCount + 1)[:-1]
+    grid = np.stack([np.outer(loop[:, 0], np.ones(aroundCount)), np.outer(loop[:, 1], np.cos(angle)),
+                     np.outer(loop[:, 1], np.sin(angle))], axis = -1)
+    return _outward(grid.reshape(-1, 3), _gridTriangles(len(loop), aroundCount, wrap = True))
+
+#----------------------------------------------------------------------#
+# -- The mesh part -- #
+#----------------------------------------------------------------------#
+
+def meshSurfaces(triangles: np.ndarray) -> list:
+
+    '''
+
+    The Euler characteristic of each closed surface of a triangle mesh, in ascending order.
+
+    A closed triangle mesh has three edges to every two facets, so chi = V - E + F = V - F / 2.
+
+    '''
+
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    triangles = np.unique(np.asarray(triangles, dtype = np.int64), return_inverse = True)[1].reshape(-1, 3)
+    count = int(triangles.max()) + 1
+    links = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]]])
+    surfaces, label = connected_components(
+        coo_matrix((np.ones(len(links), dtype = np.int8), (links[:, 0], links[:, 1])), shape = (count, count)),
+        directed = False)
+    vertices = np.bincount(label, minlength = surfaces)
+    facets = np.bincount(label[triangles[:, 0]], minlength = surfaces)
+    return sorted(int(v) - int(f) // 2 for v, f in zip(vertices, facets))
+
+class MeshPart:
+
+    '''The part fused by manifold3d from meshes held to a chord tolerance, and what its bodies and passages measure.'''
+
+    def __init__(self, bodies: PartBodies, report = lambda step: None, chord: float = chordTolerance):
+
+        import manifold3d
+
+        self._kernel = manifold3d
+        self.bodies, self.chord = bodies, chord
+        report('Meshing the bodies')
+
+        # One count round the axis for every solid of revolution and one round every section of a
+        # pitch, so bodies that meet on a shared face share its vertices
+        revolutions = [body for body in bodies.metal if isinstance(body, Revolved)]
+        axisCount = _segments(max(float(np.max(r)) for body in revolutions for _, r in body.pieces), chord)
+        pitchCount = _segments(max(sectionRadius(body) for body in bodies.pitch), chord)
+
+        self.bodyVolumes, self.bodyAreas = {}, {}
+        metal = [self._solid(body, *(revolvedMesh(body, axisCount, chord) if isinstance(body, Revolved)
+                                     else sweptMesh(body, chord = chord))) for body in bodies.metal]
+        pitch = [sweptMesh(body, pitchCount, chord) for body in bodies.pitch]
+        for body, mesh in zip(bodies.pitch, pitch):
+            self._solid(body, *mesh)
+        bores = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.bores]
+        supports = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.supports]
+
+        report('Fusing the mesh part')
+        onePitch = self._union([self._closed('channel pitch', *mesh) for mesh in stitched(pitch)])
+        turned = [onePitch.rotate((360.0 * k / bodies.copies, 0.0, 0.0)) for k in range(bodies.copies)]
+        self.metal = self._union(metal)
+        self.pitchSurfaces, self.metalSurfaces = (meshSurfaces(self._facets(solid)) for solid in (onePitch, self.metal))
+        self.passages = self._union(turned + bores)
+        self.part = self.metal - self.passages
+        self.coolant = self.passages
+        if supports:
+            blocked = self._union(supports)
+            self.coolant = self.passages - blocked
+            self.part = self.part + blocked
+        self.volume, self.area = float(self.part.volume()), float(self.part.surface_area())
+        if self.part.status() != manifold3d.Error.NoError or self.part.is_empty():
+            raise FusedPartError(f'The mesh kernel could not fuse the bodies: {self.part.status()}.', check = 'mesh')
+
+    def _closed(self, name: str, vertices: np.ndarray, triangles: np.ndarray):
+
+        mesh = self._kernel.Mesh64(vert_properties = np.ascontiguousarray(vertices, dtype = np.float64),
+                                   tri_verts = np.ascontiguousarray(triangles, dtype = np.uint32))
+        solid = self._kernel.Manifold(mesh)
+        if solid.status() != self._kernel.Error.NoError:
+            raise FusedPartError(f'The {name} does not mesh into a closed solid: {solid.status()}.', check = 'mesh')
+        return solid
+
+    def _solid(self, body, vertices: np.ndarray, triangles: np.ndarray):
+
+        '''One body's mesh in the kernel, its volume and area kept for the comparison with the exact part.'''
+
+        solid = self._closed(body.name, vertices, triangles)
+        self.bodyVolumes[body.name] = float(solid.volume())
+        self.bodyAreas[body.name] = float(solid.surface_area())
+        return solid
+
+    def _union(self, solids: list):
+
+        return self._kernel.Manifold.batch_boolean(solids, self._kernel.OpType.Add)
+
+    @staticmethod
+    def _facets(solid) -> np.ndarray:
+
+        return np.asarray(solid.to_mesh64().tri_verts)
+
+    def surfaces(self) -> list:
+
+        '''The Euler characteristic of each closed surface of the part.'''
+
+        return meshSurfaces(self._facets(self.part))
+
+    def openings(self) -> int:
+
+        '''Places the passages break through the metal's surface, from the Euler characteristics.'''
+
+        cut = self.metal - self.passages
+        chi = [sum(meshSurfaces(self._facets(solid))) for solid in (self.metal, self.passages, cut)]
+        return (chi[0] + chi[1] - chi[2]) // 2
+
+    def networks(self) -> list:
+
+        '''The volume of each network the coolant's passages fall into, the largest first [mm^3].'''
+
+        return sorted((float(piece.volume()) for piece in self.coolant.decompose()), reverse = True)
+
+    def leaks(self, limit: int = 4) -> list:
+
+        '''
+
+        Where passages lie outside the metal, for a failed check's message: up to `limit` places,
+        each (axial, radius, volume) in NOVA's own axial direction [mm, mm, mm^3], the largest first.
+
+        '''
+
+        places = []
+        for piece in sorted((self.passages - self.metal).decompose(), key = lambda solid: -solid.volume())[:limit]:
+            points = np.asarray(piece.to_mesh64().vert_properties)[:, :3]
+            places.append((-float(points[:, 0].mean()), float(np.hypot(points[:, 1], points[:, 2]).mean()),
+                           float(piece.volume())))
+        return places
+
+    def write(self, path: str) -> None:
+
+        '''The part as a binary STL.'''
+
+        mesh = self.part.to_mesh64()
+        corners = np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)]
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        normals /= np.maximum(np.linalg.norm(normals, axis = 1), 1e-30)[:, None]
+        record = np.zeros(len(corners), dtype = _stlRecord)
+        record['normal'], record['corners'] = normals, corners
+        with open(path, 'wb') as handle:
+            handle.write(f'NOVA {self.bodies.name}, mm'.encode('ascii', 'replace')[:80].ljust(80, b' '))
+            handle.write(np.uint32(len(record)).tobytes())
+            handle.write(record.tobytes())
+
+_stlRecord = np.dtype([('normal', '<f4', 3), ('corners', '<f4', (3, 3)), ('attribute', '<u2')])
+
+def checkStl(path: str) -> dict:
+
+    '''
+
+    What a binary STL encloses and how its facets meet, read back from the file.
+
+    Returns:
+    --------
+    dict
+        'triangles'; 'volume' by the divergence theorem [mm^3]; 'badEdges', edges not shared by
+        exactly two facets, corners being the same vertex where the file gives them the same numbers.
+
+    '''
+
+    with open(path, 'rb') as handle:
+        handle.seek(80)
+        count = int(np.frombuffer(handle.read(4), dtype = np.uint32)[0])
+        corners = np.fromfile(handle, dtype = _stlRecord, count = count)['corners']
+    points = corners.astype(np.float64)
+    volume = float(np.einsum('ij,ij->i', points[:, 0], np.cross(points[:, 1], points[:, 2])).sum() / 6.0)
+
+    _, index = np.unique(corners.reshape(-1, 3), axis = 0, return_inverse = True)
+    facets = index.reshape(-1, 3).astype(np.int64)
+    edges = np.sort(np.concatenate([facets[:, [0, 1]], facets[:, [1, 2]], facets[:, [2, 0]]]), axis = 1)
+    _, uses = np.unique(edges[:, 0] * (int(facets.max()) + 1) + edges[:, 1], return_counts = True)
+    return {'triangles': count, 'volume': volume, 'badEdges': int(np.sum(uses != 2))}
+
+#----------------------------------------------------------------------#
+# -- The exact part -- #
+#----------------------------------------------------------------------#
+
+def reseamed(body: Swept, attempt: int, place: int) -> Swept:
+
+    '''
+
+    The same swept body with the seam of its sections moved round.
+
+    A closed section's fit is periodic, so its surface does not depend on the point it starts from;
+    only the edge the solid closes on moves. Each attempt moves each body of a group, by its place in
+    it, to a different share of the way round. A section with corners has its edges at them, and stays.
+
+    '''
+
+    if attempt == 0 or body.sectionDegree == 1:
+        return body
+    count = len(body.grid) - 1
+    start = int(count * ((attempt * (place + 1) * 0.381966) % 1.0))
+    order = np.concatenate([np.arange(start, count), np.arange(0, start), [start]])
+    return Swept(body.name, body.grid[order], body.sectionDegree, body.ring, body.openEnds)
+
+def wedgeStart(bodies: PartBodies) -> float | None:
+
+    '''
+
+    Where a wedge of the part that holds one whole pitch of its passages starts [rad], or None.
+
+    There is one where the part repeats every pitch, its metal one solid of revolution with nothing in
+    it but the pitches, and a plane through the axis passes between one pitch and the next. It is
+    taken only for sections with corners. A wedge's copies meet on edges that stay in the part, so a
+    part the boolean can make in minutes keeps its hot wall and shell as single faces instead.
+
+    '''
+
+    if bodies.bores or bodies.supports or len(bodies.metal) != 1 or bodies.copies < 2:
+        return None
+    if all(body.sectionDegree != 1 for body in bodies.pitch):
+        return None
+    angles = np.concatenate([np.arctan2(body.grid[..., 2], body.grid[..., 1]).ravel() for body in bodies.pitch])
+    middle = np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())
+    spread = np.angle(np.exp(1j * (angles - middle)))
+    pitch = 2.0 * np.pi / bodies.copies
+    if np.ptp(spread) >= 0.98 * pitch:
+        return None
+    return float(middle + 0.5 * (spread.max() + spread.min()) - 0.5 * pitch)
+
+class ExactPart:
+
+    '''
+
+    The part fused by OpenCASCADE on the exact surfaces, and its measures. Building it joins the metal,
+    and `cut` takes the passages out.
+
+    Parameters:
+    -----------
+    bodies : PartBodies
+        What to fuse.
+    report : callable
+        Called with each step as it starts.
+
+    '''
+
+    def __init__(self, bodies: PartBodies, report = lambda step: None):
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+        from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
+
+        self.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0))
+        self.bodies, self.report = bodies, report
+        self.bodyVolumes, self.bodyAreas = {}, {}
+
+        report('Building the exact bodies')
+        metal = [self._measured(body) for body in bodies.metal]
+        self.pitch = [self._measured(body) for body in bodies.pitch]
+        self.bores = [self._measured(body) for body in bodies.bores]
+        self.supports = [self._measured(body) for body in bodies.supports]
+
+        report('Fusing the metal')
+        self.shape = self._boolean(BRepAlgoAPI_Fuse(), metal[:1], metal[1:])
+        self.metalSurfaces = exactSurfaces(self.shape)
+
+    def cut(self, pitchSurfaces: list | None = None) -> 'ExactPart':
+
+        '''
+
+        Cut the passages out of the metal.
+
+        Parameters:
+        -----------
+        pitchSurfaces : list | None
+            The Euler characteristics one joined pitch of the passages is held to, the mesh kernel's.
+
+        Returns:
+        --------
+        ExactPart
+            Itself, its `shape` the part.
+
+        '''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+        from OCP.gp import gp_Trsf
+        from OCP.TopLoc import TopLoc_Location
+
+        bodies, pitch = self.bodies, self.pitch
+        self.report('Cutting the passages')
+
+        # The pitch is joined once and then turned, so a joint in it that comes out wrong is wrong all
+        # the way round. Two round passages that cross on their axes, as a port and its channel do,
+        # are where the kernel most often fails, and it depends on where their seams lie
+        for self.attempts in range(1, pitchAttempts + 1):
+            onePitch = self._boolean(BRepAlgoAPI_Fuse(), pitch[:1], pitch[1:])
+            if pitchSurfaces is None or exactSurfaces(onePitch) == pitchSurfaces:
+                break
+            pitch = [self._swept(reseamed(body, self.attempts, place)) for place, body in enumerate(bodies.pitch)]
+        else:
+            raise FusedPartError(f'The exact kernel did not join one pitch of the passages as the mesh kernel did, in '
+                                 f'{pitchAttempts} attempts with their seams in different places.', check = 'topology')
+
+        def turned(shape, k: int):
+
+            '''A shape turned about the axis by k pitches.'''
+
+            rotation = gp_Trsf()
+            rotation.SetRotation(self.axis, 2.0 * np.pi * k / bodies.copies)
+            return shape.Moved(TopLoc_Location(rotation))
+
+        wedge = wedgeStart(bodies)
+        if wedge is not None:
+            self.shape = self._sewnFromOnePitch(onePitch, wedge, turned)
+            return self
+
+        # The bores first, then the pitches a few at a time. The boolean holds every pair of faces it
+        # compares, the tools' own pairs among them, so its memory follows the pitches in one cut, and
+        # pitches spaced round the axis have no near neighbors to compare
+        self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], self.bores)
+        cuts = min(mostCuts, math.ceil(bodies.copies / pitchesPerCut))
+        for first in range(cuts):
+            self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape],
+                                       [turned(onePitch, k) for k in range(first, bodies.copies, cuts)])
+        self.shape = self._boolean(BRepAlgoAPI_Fuse(), [self.shape], self.supports)
+        return self
+
+    # -- Building bodies -- #
+
+    def _measured(self, body):
+
+        solid = self._revolved(body) if isinstance(body, Revolved) else self._swept(body)
+        self.bodyVolumes[body.name], self.bodyAreas[body.name] = sizesOf(solid)
+        return solid
+
+    def _sewnFromOnePitch(self, onePitch, start: float, turned):
+
+        '''
+
+        The part sewn from copies of one pitch of it, cut once.
+
+        One wedge of the metal, between the middles of two lands, is cut by its one pitch of passages.
+        Its two flat sides are then dropped and its copies sewn round the axis along the edges they
+        share. Nothing is asked of the boolean past the first pitch, which is what a section with
+        corners needs: each of its sides runs the length of the jacket close beside the hot wall and
+        the shell, and every one of those pairs costs the kernel seconds to find apart.
+
+        The sewer compares every loose edge with every other, so the copies go in by stages: a few
+        pitches are sewn into one strip, a few strips into a wider one, and so on round. A strip has
+        loose edges only along its two sides however wide it is.
+
+        Parameters:
+        -----------
+        onePitch : TopoDS_Shape
+            One pitch of passages.
+        start : float
+            Angle of the wedge's first side [rad].
+        turned : callable
+            The shape given turned by a number of pitches.
+
+        '''
+
+        from OCP.BRep import BRep_Tool
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
+        from OCP.Geom import Geom_Plane
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL
+        from OCP.TopoDS import TopoDS
+
+        pitch = 2.0 * np.pi / self.bodies.copies
+        cut = self._boolean(BRepAlgoAPI_Cut(), [self._revolved(self.bodies.metal[0], start, pitch)], [onePitch])
+        kept = []
+        for face in _shapesOf(cut, TopAbs_FACE):
+            surface = BRep_Tool.Surface_s(TopoDS.Face(face))
+            if isinstance(surface, Geom_Plane):
+                normal, through = surface.Position().Direction(), surface.Location()
+                # A side of the wedge is a plane that holds the axis
+                if abs(normal.X()) < 1e-9 and abs(normal.Y() * through.Y() + normal.Z() * through.Z()) < 1e-6:
+                    continue
+            kept.append(face)
+        _thinEdges(cut)
+
+        shells, sewn = kept, 1
+        while sewn < self.bodies.copies:
+            # The smallest number of strips that divides what is left, so each stage is whole
+            left = self.bodies.copies // sewn
+            strips = next(number for number in range(2, left + 1) if left % number == 0)
+            sewing = BRepBuilderAPI_Sewing(1e-4)
+            for k in range(strips):
+                for shape in shells:
+                    sewing.Add(turned(shape, k * sewn))
+            sewing.Perform()
+            shells, sewn = _shapesOf(sewing.SewedShape(), TopAbs_SHELL), sewn * strips
+        if len(shells) != 1 or not TopoDS.Shell(shells[0]).Closed():
+            raise FusedPartError(f'The part does not close when its {self.bodies.copies} pitches are sewn together.',
+                                 check = 'topology')
+        return _facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid())
+
+    def _revolved(self, body: Revolved, start: float = 0.0, sweep: float = 2.0 * np.pi):
+
+        '''An outline's edges closed into a face in the meridional plane and turned about the axis.'''
+
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+        from OCP.gp import gp_Pnt, gp_Trsf
+        from OCP.TopLoc import TopLoc_Location
+
+        wire = BRepBuilderAPI_MakeWire()
+        for axial, radial in body.pieces:
+            if len(axial) == 2:
+                edge = BRepBuilderAPI_MakeEdge(*(gp_Pnt(float(a), float(r), 0.0) for a, r in zip(axial, radial)))
+            else:
+                edge = BRepBuilderAPI_MakeEdge(_profileCurve(stepWriter.fitProfileSpline(axial, radial)))
+            wire.Add(edge.Edge())
+        if not wire.IsDone():
+            raise FusedPartError(f"The {body.name}'s outline does not close.", check = 'exact bodies')
+        face = BRepBuilderAPI_MakeFace(wire.Wire(), True).Face()
+        if start:
+            rotation = gp_Trsf()
+            rotation.SetRotation(self.axis, start)
+            face = face.Moved(TopLoc_Location(rotation))
+        return _facingOut(BRepPrimAPI_MakeRevol(face, self.axis, sweep).Shape())
+
+    def _swept(self, body: Swept):
+
+        '''
+
+        A fitted surface sewn into a solid with as few faces as it can have.
+
+        A smooth tube is one face closing on its own seam, with a flat cap across each end. A ring
+        kept whole leaves the sewer no pair of edges to join, so it goes in as two halves round the
+        axis. Splitting a smooth face further puts edges where channels cross a bore, which the boolean
+        then misses. A section with corners is one face a side, each on a surface of its own: the
+        boolean does nothing, and reports nothing, on a face with a crease in it, and now and then
+        loses a crossing between faces whose shared surface has one.
+
+        '''
+
+        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace,
+                                        BRepBuilderAPI_MakeSolid, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing)
+        from OCP.TopAbs import TopAbs_SHELL
+        from OCP.TopoDS import TopoDS
+
+        fit = sweptFit(body)
+        surface = _splineSurface(fit)
+        around, along = [float(knot) for knot in fit['aroundKnots']], [float(knot) for knot in fit['alongKnots']]
+        if fit['aroundDegree'] == 1:
+            # Each side on a surface of its own two rows, so no face carries the rest of the section
+            sides = [(start, stop, _splineSurface(fit | {'net': fit['net'][row:row + 2], 'aroundKnots': (start, stop),
+                                                         'aroundMultiplicities': (2, 2)}))
+                     for row, (start, stop) in enumerate(zip(around, around[1:]))]
+        else:
+            sides = [(around[0], around[-1], surface)]
+        middle = 0.5 * (along[0] + along[-1])
+        spans = [(along[0], middle), (middle, along[-1])] if body.ring else [(along[0], along[-1])]
+
+        sewing = BRepBuilderAPI_Sewing(1e-4)
+        for first, last, side in sides:
+            for start, stop in spans:
+                sewing.Add(BRepBuilderAPI_MakeFace(side, first, last, start, stop, 1e-7).Face())
+        if not body.ring:
+            for station in (along[0], along[-1]):
+                outline, wire = surface.VIso(station), BRepBuilderAPI_MakeWire()
+                for first, last, _ in sides:
+                    wire.Add(BRepBuilderAPI_MakeEdge(outline, first, last).Edge())
+                sewing.Add(BRepBuilderAPI_MakeFace(wire.Wire(), True).Face())
+        sewing.Perform()
+        shells = _shapesOf(sewing.SewedShape(), TopAbs_SHELL)
+        if len(shells) != 1 or not TopoDS.Shell(shells[0]).Closed():
+            raise FusedPartError(f'The {body.name} does not sew into a closed solid.', check = 'exact bodies')
+        return _facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid())
+
+    # -- Booleans -- #
+
+    def _boolean(self, operation, arguments: list, tools: list):
+
+        from OCP.OCP.collections import List_TopoDS_Shape
+
+        if not tools:
+            return arguments[0]
+
+        def listed(shapes):
+
+            shapeList = List_TopoDS_Shape()
+            for shape in shapes:
+                shapeList.Append(shape)
+            return shapeList
+
+        operation.SetArguments(listed(arguments))
+        operation.SetTools(listed(tools))
+        operation.SetRunParallel(True)
+        # Boxes turned to each face rule out far more pairs than ones square to the axes
+        operation.SetUseOBB(True)
+        operation.Build()
+        if not operation.IsDone():
+            raise FusedPartError('The exact kernel could not join the bodies.', check = 'exact boolean')
+        return operation.Shape()
+
+    # -- Files -- #
+
+    def write(self, path: str) -> None:
+
+        '''The part as STEP, millimeters, its product named for the part.'''
+
+        from OCP.IFSelect import IFSelect_ReturnStatus
+        from OCP.Interface import Interface_Static
+        from OCP.STEPControl import STEPControl_StepModelType, STEPControl_Writer
+
+        writer = STEPControl_Writer()
+        Interface_Static.SetCVal_s('write.step.product.name', self.bodies.name)
+        writer.Transfer(self.shape, STEPControl_StepModelType.STEPControl_AsIs)
+        if writer.Write(path) != IFSelect_ReturnStatus.IFSelect_RetDone:
+            raise FusedPartError(f'The exact kernel could not write {os.path.basename(path)}.', check = 'files')
+
+def _facingOut(shape):
+
+    '''
+
+    A closed solid with its faces turned to point out of it.
+
+    The solid is rebuilt on its turned shell. A solid that is only marked reversed reads to the
+    booleans as everything outside it.
+
+    '''
+
+    from OCP.BRepLib import BRepLib
+    from OCP.TopoDS import TopoDS
+
+    solid = TopoDS.Solid(shape)
+    BRepLib.OrientClosedSolid_s(solid)
+    return solid
+
+def _array(kind, values, convert):
+
+    '''A kernel array, numbered from one, of converted values.'''
+
+    array = kind(1, len(values))
+    for index, value in enumerate(values, start = 1):
+        array.SetValue(index, convert(value))
+    return array
+
+def _profileCurve(fit: dict):
+
+    '''A `stepWriter.fitProfileSpline` fit as the kernel's curve in the plane z = 0.'''
+
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.gp import gp_Pnt
+    from OCP.OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+
+    poles = list(zip(fit['controlAxial'], fit['controlRadial']))
+    return Geom_BSplineCurve(_array(Array1_gp_Pnt, poles, lambda p: gp_Pnt(float(p[0]), float(p[1]), 0.0)),
+                             _array(Array1_double, fit['knots'], float),
+                             _array(Array1_int, fit['multiplicities'], int), int(fit['degree']), False)
+
+def _splineSurface(fit: dict):
+
+    '''A `stepWriter.fitSweptSurface` fit as the kernel's surface.'''
+
+    from OCP.Geom import Geom_BSplineSurface
+    from OCP.gp import gp_Pnt
+    from OCP.OCP.collections import Array1_double, Array1_int, Array2_gp_Pnt
+
+    net = fit['net']
+    poles = Array2_gp_Pnt(1, net.shape[0], 1, net.shape[1])
+    for i in range(net.shape[0]):
+        for j in range(net.shape[1]):
+            poles.SetValue(i + 1, j + 1, gp_Pnt(*(float(value) for value in net[i, j])))
+    return Geom_BSplineSurface(poles, _array(Array1_double, fit['aroundKnots'], float),
+                               _array(Array1_double, fit['alongKnots'], float),
+                               _array(Array1_int, fit['aroundMultiplicities'], int),
+                               _array(Array1_int, fit['alongMultiplicities'], int),
+                               int(fit['aroundDegree']), int(fit['alongDegree']), False, False)
+
+def _thinEdges(shape) -> None:
+
+    '''
+
+    Refit the edges a boolean left heavy with poles, in place.
+
+    The kernel draws the short edge where a channel's side crosses an end face with one to two thousand
+    poles and gives it as many again on each of the two faces, which over several hundred channels
+    makes a STEP file of gigabytes. A cubic through `edgePoints` points of each curve is the same edge:
+    on the SSME's channels it strays 6e-8 mm from the kernel's, whose own tolerance is 5e-6. All three
+    curves are fitted at the same parameters, which keeps them in step with one another.
+
+    '''
+
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.Geom2d import Geom2d_BSplineCurve, Geom2d_Curve
+    from OCP.gp import gp_Pnt, gp_Pnt2d
+    from OCP.OCP.collections import Array1_double, Array1_gp_Pnt, Array1_gp_Pnt2d, Array1_int
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopoDS import TopoDS
+    from scipy.interpolate import make_interp_spline
+
+    def refitted(curve, first: float, last: float):
+
+        flat = isinstance(curve, Geom2d_Curve)
+        at = np.linspace(first, last, edgePoints)
+        points = [curve.Value(float(value)) for value in at]
+        fit = make_interp_spline(at, [(p.X(), p.Y()) if flat else (p.X(), p.Y(), p.Z()) for p in points], k = 3)
+        knots, counts = np.unique(fit.t, return_counts = True)
+        poles = _array(Array1_gp_Pnt2d if flat else Array1_gp_Pnt, fit.c,
+                       lambda pole: (gp_Pnt2d if flat else gp_Pnt)(*map(float, pole)))
+        return (Geom2d_BSplineCurve if flat else Geom_BSplineCurve)(
+            poles, _array(Array1_double, knots, float), _array(Array1_int, counts, int), 3, False)
+
+    builder, heavy = BRep_Builder(), {}
+    for face in map(TopoDS.Face, _shapesOf(shape, TopAbs_FACE)):
+        for edge in map(TopoDS.Edge, _shapesOf(face, TopAbs_EDGE)):
+            curve = BRep_Tool.Curve_s(edge, 0.0, 1.0)
+            if isinstance(curve, Geom_BSplineCurve) and curve.NbPoles() > mostPoles:
+                heavy.setdefault(edge.TShape(), (edge, curve, []))[2].append(face)
+    for edge, curve, faces in heavy.values():
+        first, last = BRep_Tool.Range_s(edge)
+        tolerance = BRep_Tool.Tolerance_s(edge)
+        onFaces = [refitted(BRep_Tool.CurveOnSurface_s(edge, face, 0.0, 1.0), first, last) for face in faces]
+        builder.UpdateEdge(edge, refitted(curve, first, last), tolerance)
+        for onFace, face in zip(onFaces, faces):
+            builder.UpdateEdge(edge, onFace, face, tolerance)
+        builder.Range(edge, first, last)
+
+def _shapesOf(shape, kind) -> list:
+
+    '''The distinct sub-shapes of one kind.'''
+
+    from OCP.OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as ShapeMap
+    from OCP.TopExp import TopExp
+
+    found = ShapeMap()
+    TopExp.MapShapes_s(shape, kind, found)
+    return [found.FindKey(index) for index in range(1, found.Extent() + 1)]
+
+def sizesOf(shape) -> tuple:
+
+    '''
+
+    The volume an exact shape encloses [mm^3] and its surface area [mm^2].
+
+    Both are sums over the faces. A quick integral of each, at a fixed number of points, tells which
+    are copies of one another turned about the axis, and one of each kind is then measured closely.
+    The quick integral is no measure itself: it is 2.6 percent off on the shipped engine's part, where
+    sixty channels cut one face. Faces taken for different kinds by its scatter only cost time.
+
+    The close integral is asked for to 1e-7. Its error estimate runs far ahead of its error on a face
+    many channels cut: asked for 1e-5 the part's volume is 7e-5 low, and at 1e-3 nearly double.
+
+    '''
+
+    from OCP.BRepGProp import BRepGProp_Domain, BRepGProp_Face, BRepGProp_Sinert, BRepGProp_Vinert
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopoDS import TopoDS
+
+    # A volume is the faces' flux of the distance from one point, which on the axis is the same for
+    # every copy of a face
+    onAxis = gp_Pnt(0.0, 0.0, 0.0)
+
+    def integral(kind, face, *tolerance) -> float:
+
+        return float(kind(BRepGProp_Face(face), BRepGProp_Domain(face), onAxis, *tolerance).Mass())
+
+    kinds = []
+    for face in map(TopoDS.Face, _shapesOf(shape, TopAbs_FACE)):
+        quick = np.array([integral(BRepGProp_Vinert, face), integral(BRepGProp_Sinert, face)])
+        for kind in kinds:
+            if np.all(np.abs(quick - kind[0]) <= 1e-6 * np.abs(kind[0])):
+                kind[2] += 1
+                break
+        else:
+            kinds.append([quick, face, 1])
+    return (sum(count * integral(BRepGProp_Vinert, face, 1e-7) for _, face, count in kinds),
+            sum(count * integral(BRepGProp_Sinert, face, 1e-6) for _, face, count in kinds))
+
+def exactSurfaces(shape) -> list:
+
+    '''
+
+    The Euler characteristic of each closed surface of an exact shape, in ascending order.
+
+    A face cut along its seams is a disk less one hole for every boundary past the first, which
+    contributes 2 - (its boundaries), so each shell has chi = V - E + sum(2 - boundaries). An edge of
+    no length, at a pole, is not an edge of the surface.
+
+    '''
+
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopAbs_WIRE
+    from OCP.TopoDS import TopoDS
+
+    found = []
+    for shell in _shapesOf(shape, TopAbs_SHELL):
+        edges = sum(1 for edge in _shapesOf(shell, TopAbs_EDGE) if not BRep_Tool.Degenerated_s(TopoDS.Edge(edge)))
+        faces = sum(2 - len(_shapesOf(face, TopAbs_WIRE)) for face in _shapesOf(shell, TopAbs_FACE))
+        found.append(len(_shapesOf(shell, TopAbs_VERTEX)) - edges + faces)
+    return sorted(found)
+
+def readStep(path: str):
+
+    '''The shape a STEP file holds, through the kernel's own reader.'''
+
+    from OCP.IFSelect import IFSelect_ReturnStatus
+    from OCP.STEPControl import STEPControl_Reader
+
+    reader = STEPControl_Reader()
+    if reader.ReadFile(path) != IFSelect_ReturnStatus.IFSelect_RetDone:
+        raise FusedPartError(f'The exact kernel could not read {os.path.basename(path)} back.', check = 'files')
+    reader.TransferRoots()
+    return reader.OneShape()
+
+#----------------------------------------------------------------------#
+# -- Fusing and checking -- #
+#----------------------------------------------------------------------#
+
+def correctedSizes(bodies: PartBodies, mesh: MeshPart, exact: 'ExactPart') -> tuple:
+
+    '''
+
+    The mesh part's volume and area with what its bodies lose to their chords put back.
+
+    Each body's mesh is smaller than the body by an amount the two kernels give for that body alone.
+    The metal's losses leave the part's volume short and the passages' leave it over; every surface's
+    loss leaves the area short. Surface that a join removes is counted as though it were still there,
+    which is the correction's own error.
+
+    Returns:
+    --------
+    tuple : (volume [mm^3], area [mm^2])
+
+    '''
+
+    def lost(group: list, exactSizes: dict, meshSizes: dict) -> float:
+
+        return sum(exactSizes[body.name] - meshSizes[body.name] for body in group)
+
+    volumes, areas = (exact.bodyVolumes, mesh.bodyVolumes), (exact.bodyAreas, mesh.bodyAreas)
+    volume = (mesh.volume + lost(bodies.metal + bodies.supports, *volumes) - lost(bodies.bores, *volumes)
+              - bodies.copies * lost(bodies.pitch, *volumes))
+    area = (mesh.area + lost(bodies.metal + bodies.supports + bodies.bores, *areas)
+            + bodies.copies * lost(bodies.pitch, *areas))
+    return volume, area
+
+def shortened(values: list, limit: int = 6) -> str:
+
+    '''A list for a message, cut to its first few entries.'''
+
+    return str(values) if len(values) <= limit else f'[{", ".join(map(str, values[:limit]))}, and {len(values) - limit} more]'
+
+def checkedMesh(bodies: PartBodies, report = lambda step: None, chord: float = chordTolerance) -> MeshPart:
+
+    '''The mesh part, its passages held to the networks and the openings the circuit has.'''
+
+    mesh = MeshPart(bodies, report, chord)
+    networks, openings = mesh.networks(), mesh.openings()
+    if openings != bodies.openings:
+        places = '; '.join(f'x = {axial:.1f} mm, r = {radius:.1f} mm ({volume:.3g} mm^3)'
+                           for axial, radius, volume in mesh.leaks())
+        raise FusedPartError(
+            f'The coolant passages reach the outside in {openings} places where the design leaves {bodies.openings} '
+            f'channel mouths open, so a passage breaks through its wall. The largest lie at {places}.',
+            check = 'openings')
+    if len(networks) != bodies.networks:
+        reason = (' A print support runs the width of its volute, which walls one lobe of it off from the channels: '
+                  'switch the volute\'s printability support off.' if bodies.supports else '')
+        raise FusedPartError(
+            f'The coolant passages fall into {len(networks)} separate networks where the circuit has '
+            f'{bodies.networks}, of {", ".join(f"{volume:.4g}" for volume in networks[:4])} mm^3.{reason}',
+            check = 'networks')
+    return mesh
+
+def refinedUntil(mesh: MeshPart, agrees) -> MeshPart:
+
+    '''
+
+    A mesh part on ever finer meshes until `agrees` holds of it, or `finestChord` is reached.
+
+    Where two surfaces graze each other, as a scroll's wall does the jacket it stands on, chords that
+    stray two hundredths of a millimeter can open a sliver between them that neither surface has. A
+    topology the surfaces do have is the same on every finer mesh.
+
+    '''
+
+    while not agrees(mesh) and mesh.chord > 1.001 * finestChord:
+        mesh = checkedMesh(mesh.bodies, chord = max(0.5 * mesh.chord, finestChord))
+    return mesh
+
+def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict:
+
+    '''
+
+    Fuse the part in both kernels, hold it to every check, and write `<stem>.step` and `<stem>.stl`.
+
+    Parameters:
+    -----------
+    bodies : PartBodies
+        What to fuse.
+    stem : str
+        Path and name the files take.
+    report : callable
+        Called with each of `steps` as it starts.
+
+    Returns:
+    --------
+    dict
+        The part's measures and every check's numbers, for the report file.
+
+    Raises:
+    -------
+    FusedPartError
+        At the first check the part fails, naming it. Files written by then are left to the caller.
+
+    '''
+
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+
+    started = time.perf_counter()
+    stlPath, stepPath = stem + '.stl', stem + '.step'
+
+    # What the bodies make is known from the meshes in seconds, before the exact kernel spends a minute on them
+    mesh = checkedMesh(bodies, report)
+    exact = ExactPart(bodies, report)
+    mesh = refinedUntil(mesh, lambda each: each.metalSurfaces == exact.metalSurfaces)
+    if mesh.metalSurfaces != exact.metalSurfaces:
+        raise FusedPartError(
+            f'The two kernels did not join the metal bodies alike. The closed surfaces of the exact metal have Euler '
+            f'characteristics {shortened(exact.metalSurfaces)} and the mesh metal\'s {shortened(mesh.metalSurfaces)}.',
+            check = 'topology')
+    exact.cut(mesh.pitchSurfaces)
+    report('Writing the STEP file')
+    exact.write(stepPath)
+    exact.shape = None
+
+    report('Reading the STEP file back')
+    shape = readStep(stepPath)
+    report('Comparing the two parts')
+    exactShape = exactSurfaces(shape)
+    mesh = refinedUntil(mesh, lambda each: each.surfaces() == exactShape)
+    meshShape, networks = mesh.surfaces(), mesh.networks()
+    solids, pieces = len(_shapesOf(shape, TopAbs_SOLID)), len(mesh.part.decompose())
+    if solids != 1 or pieces != 1 or exactShape != meshShape:
+        raise FusedPartError(
+            f'The two kernels did not build the same part. The exact part is {solids} solid{"s" * (solids != 1)} whose '
+            f'closed surfaces have Euler characteristics {shortened(exactShape)}; the mesh part is {pieces} with '
+            f'{shortened(meshShape)}.', check = 'topology')
+
+    volume, area = sizesOf(shape)
+    meshVolume, meshArea = correctedSizes(bodies, mesh, exact)
+    volumeError, areaError = meshVolume / volume - 1.0, meshArea / area - 1.0
+    if abs(volumeError) > volumeTolerance or abs(areaError) > areaTolerance:
+        raise FusedPartError(
+            f'The two kernels\' parts differ in size: volume by {100.0 * volumeError:+.4f} % and area by '
+            f'{100.0 * areaError:+.4f} %, against {100.0 * volumeTolerance:g} % and {100.0 * areaTolerance:g} %.',
+            check = 'size')
+    if not BRepCheck_Analyzer(shape).IsValid():
+        raise FusedPartError('OpenCASCADE finds the exact part invalid.', check = 'validity')
+
+    report('Writing the print mesh')
+    mesh.write(stlPath)
+    stl = checkStl(stlPath)
+    if stl['badEdges'] or abs(stl['volume'] / mesh.volume - 1.0) > readBackTolerance:
+        raise FusedPartError(
+            f'The STL has {stl["badEdges"]} edges not shared by exactly two facets and encloses '
+            f'{stl["volume"]:.6g} mm^3 against the part\'s {mesh.volume:.6g}.', check = 'files')
+
+    return {
+        'name':                bodies.name,
+        'volume_mm3':          volume,
+        'mass_kg':             None if bodies.density is None else volume * 1e-9 * bodies.density,
+        'density_kgm3':        bodies.density,
+        'surfaceArea_mm2':     area,
+        'coolantVolume_mm3':   float(sum(networks)),
+        'checks': {
+            'networks':             {'found': len(networks), 'expected': bodies.networks},
+            'openings':             {'found': mesh.openings(), 'expected': bodies.openings},
+            'eulerCharacteristics': {'exact': exactShape, 'mesh': meshShape},
+            'volumeDifference':     {'value': volumeError, 'uncorrected': mesh.volume / volume - 1.0,
+                                     'limit': volumeTolerance},
+            'areaDifference':       {'value': areaError, 'uncorrected': mesh.area / area - 1.0,
+                                     'limit': areaTolerance},
+            'valid':                True,
+        },
+        'faces':               len(_shapesOf(shape, TopAbs_FACE)),
+        'triangles':           stl['triangles'],
+        'chordTolerance_mm':   mesh.chord,
+        'seconds':             round(time.perf_counter() - started, 1),
+    }
+
+#----------------------------------------------------------------------#
+# -- The child process -- #
+#----------------------------------------------------------------------#
+
+def kernelsInstalled() -> bool:
+
+    '''Whether both kernels of the `cad` extra can be imported, without importing them.'''
+
+    from importlib.util import find_spec
+
+    return all(find_spec(package) is not None for package in kernelPackages)
+
+def _limitProcessors() -> None:
+
+    '''Keep the child to five in eight of the processors, so the machine stays usable for its minutes.'''
+
+    count = os.cpu_count() or 1
+    share = max(1, count * 5 // 8)
+    if sys.platform == 'win32' and count <= 64:
+        import ctypes
+
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessAffinityMask(ctypes.c_void_p(kernel.GetCurrentProcess()), ctypes.c_size_t((1 << share) - 1))
+    elif hasattr(os, 'sched_setaffinity'):
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:share])
+
+def _endWithParent() -> None:
+
+    '''End this process when the one that started it goes, which closes the pipe on its input.'''
+
+    def wait() -> None:
+
+        try:
+            while os.read(0, 1024):
+                pass
+        except OSError:
+            return
+        os._exit(1)
+
+    threading.Thread(target = wait, daemon = True).start()
+
+def runJob(folder: str) -> int:
+
+    '''
+
+    The child: fuse the job a folder holds, and leave the result there.
+
+    `bodies.pkl` is the job. `steps.txt` gets one line as each step starts, `part.step` and `part.stl`
+    are the part, and `result.json` is its report, or the failed check and its message.
+
+    '''
+
+    _limitProcessors()
+    with open(os.path.join(folder, 'bodies.pkl'), 'rb') as handle:
+        bodies = pickle.load(handle)
+
+    def report(step: str) -> None:
+
+        with open(os.path.join(folder, 'steps.txt'), 'a', encoding = 'utf-8', newline = '\n') as handle:
+            handle.write(step + '\n')
+
+    try:
+        result = buildPart(bodies, os.path.join(folder, 'part'), report)
+    except FusedPartError as error:
+        result = {'failed': error.check, 'message': error.message}
+    except Exception as error:                     # noqa: BLE001 -- a kernel's own failure, carried to the parent
+        result = {'failed': 'kernel', 'message': f'{type(error).__name__}: {error}'}
+    path = os.path.join(folder, 'result.json')
+    with open(path + '.part', 'w', encoding = 'utf-8', newline = '\n') as handle:
+        json.dump(result, handle, indent = 2)
+    os.replace(path + '.part', path)
+    return 0
+
+def childMain() -> None:
+
+    '''The child's entry point, its job's folder the last argument it was started with.'''
+
+    _endWithParent()
+    sys.exit(runJob(sys.argv[-1]))
+
+def _childCommand(folder: str) -> list:
+
+    if getattr(sys, 'frozen', False):
+        return [sys.executable, childFlag, folder]
+    # Not `-m`, which would load this module a second time beside the package's copy, whose classes
+    # the pickled bodies are
+    return [sys.executable, '-c', 'from NOVA.fusedPart import childMain; childMain()', folder]
+
+def _childSteps(process: subprocess.Popen, folder: str) -> Iterator[str]:
+
+    '''Each step as the child starts it, until the child ends.'''
+
+    path, seen = os.path.join(folder, 'steps.txt'), 0
+    while True:
+        ended = process.poll() is not None
+        if os.path.isfile(path):
+            with open(path, encoding = 'utf-8') as handle:
+                started = handle.read().splitlines()
+            yield from started[seen:]
+            seen = len(started)
+        if ended:
+            return
+        time.sleep(0.25)
+
+def fusePart(bodies: PartBodies, stem: str) -> dict:
+
+    '''
+
+    Fuse a part in a child process and write it.
+
+    Parameters:
+    -----------
+    bodies : PartBodies
+        What to fuse.
+    stem : str
+        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`.
+
+    Returns:
+    --------
+    dict
+        The report, as written.
+
+    Raises:
+    -------
+    FusedPartError
+        If the part fails a check or a kernel fails. Nothing is written at `stem`.
+
+    '''
+
+    if not kernelsInstalled():
+        raise FusedPartError("The fused part needs OpenCASCADE and manifold3d, NOVA's cad extra: "
+                             'pip install nova-nozzle[cad].', check = 'kernels')
+
+    target = os.path.dirname(os.path.abspath(stem))
+    os.makedirs(target, exist_ok = True)
+    # Beside the files it will become, so moving them into place is a rename
+    with tempfile.TemporaryDirectory(prefix = '.fusedPart', dir = target, ignore_cleanup_errors = True) as folder:
+        with open(os.path.join(folder, 'bodies.pkl'), 'wb') as handle:
+            pickle.dump(bodies, handle)
+
+        # The child finds this NOVA whether or not it is installed
+        package = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        environment = dict(os.environ, PYTHONPATH = os.pathsep.join(
+            [package] + ([os.environ['PYTHONPATH']] if os.environ.get('PYTHONPATH') else [])))
+        log = open(os.path.join(folder, 'log.txt'), 'w+', encoding = 'utf-8', errors = 'replace')
+        process = subprocess.Popen(_childCommand(folder), stdin = subprocess.PIPE, stdout = log, stderr = log,
+                                   env = environment, creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        try:
+            for step in progress.track(_childSteps(process, folder), total = len(steps), label = 'Fusing the part'):
+                print(f'  {step}')
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            process.stdin.close()
+            log.seek(0)
+            said = log.read().strip()
+            log.close()
+
+        resultPath = os.path.join(folder, 'result.json')
+        if not os.path.isfile(resultPath):
+            last = f' It last said: {said.splitlines()[-1]}' if said else ''
+            raise FusedPartError(f'The process fusing the part ended without a result, exit code '
+                                 f'{process.returncode}.{last}', check = 'kernel')
+        with open(resultPath, encoding = 'utf-8') as handle:
+            result = json.load(handle)
+        if 'failed' in result:
+            raise FusedPartError(result['message'], check = result['failed'])
+        for extension in ('.step', '.stl'):
+            os.replace(os.path.join(folder, 'part' + extension), stem + extension)
+
+    with open(stem + 'Report.json', 'w', encoding = 'utf-8', newline = '\n') as handle:
+        json.dump(result, handle, indent = 2)
+    return result
+
+def exportFusedPart(nozzle, stem: str) -> dict:
+
+    '''
+
+    Fuse a generated nozzle into one part and write it as STEP and STL.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A generated nozzle with a cooling jacket; one read back from its pickle will do.
+    stem : str
+        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`.
+
+    Returns:
+    --------
+    dict
+        The part's volume, mass and surface area, and every check's numbers.
+
+    Raises:
+    -------
+    InvalidInputError
+        If the nozzle has no jacket.
+    FusedPartError
+        If the part fails a check or a kernel fails. No part is written.
+
+    '''
+
+    return fusePart(partBodies(nozzle, os.path.basename(stem)), stem)
