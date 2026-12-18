@@ -155,5 +155,6 @@
   "printOverhangAngle": 45.0,
   "printUnsupportedHole": 0.00635,
   "printSmallestHole": 0.000762,
+  "printMachiningStock": 0.0,
   "filename": "keroloxF1"
 }

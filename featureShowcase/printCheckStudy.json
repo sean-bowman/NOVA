@@ -1,50 +1,39 @@
 {
   "NOVANozzle": {
     "tilt 0": {
-      "prints": false,
-      "buildHeight_mm": 1171.0,
-      "externalSupportArea_cm2": 808.4,
-      "passage": {
-        "outlet volute bore": {
-          "regions": 1,
-          "widest_mm": 42.44
-        },
-        "inlet volute bore": {
-          "regions": 1,
-          "widest_mm": 23.09
-        },
-        "channel": {
-          "regions": 59,
-          "widest_mm": 6.74
-        }
-      },
+      "prints": true,
+      "buildHeight_mm": 1183.3,
+      "externalSupportArea_cm2": 364.6,
+      "passage": {},
       "drains": true,
-      "smallestPassage_mm": 3.96
+      "smallestPassage_mm": 3.96,
+      "supportEnvelope_cm3": 8460.8,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 469.6
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 1171.0,
-      "externalSupportArea_cm2": 472.8,
+      "buildHeight_mm": 1183.3,
+      "externalSupportArea_cm2": 0.0,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
-          "widest_mm": 42.44
+          "widest_mm": 42.48
         },
         "return bend": {
           "regions": 60,
-          "widest_mm": 11.69
+          "widest_mm": 11.98
         },
         "inlet volute bore": {
           "regions": 1,
-          "widest_mm": 23.09
-        },
-        "channel": {
-          "regions": 59,
-          "widest_mm": 6.26
+          "widest_mm": 24.4
         }
       },
       "drains": true,
-      "smallestPassage_mm": 3.96
+      "smallestPassage_mm": 3.96,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     }
   },
   "novaSinglePass": {
@@ -67,7 +56,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 4.61
+      "smallestPassage_mm": 4.61,
+      "supportEnvelope_cm3": 9934.6,
+      "supportOnPlate_cm2": 363.8,
+      "tallestSupport_mm": 412.3
     },
     "tilt 180": {
       "prints": false,
@@ -88,7 +80,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 4.61
+      "smallestPassage_mm": 4.61,
+      "supportEnvelope_cm3": 5621.1,
+      "supportOnPlate_cm2": 306.3,
+      "tallestSupport_mm": 379.6
     }
   },
   "novaSinglePass, squircle volutes": {
@@ -111,7 +106,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 4.61
+      "smallestPassage_mm": 4.61,
+      "supportEnvelope_cm3": 2397.2,
+      "supportOnPlate_cm2": 146.2,
+      "tallestSupport_mm": 390.8
     },
     "tilt 180": {
       "prints": false,
@@ -124,14 +122,17 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 4.61
+      "smallestPassage_mm": 4.61,
+      "supportEnvelope_cm3": 4607.1,
+      "supportOnPlate_cm2": 258.6,
+      "tallestSupport_mm": 368.7
     }
   },
   "keroloxF1": {
     "tilt 0": {
       "prints": false,
       "buildHeight_mm": 3118.9,
-      "externalSupportArea_cm2": 3528.2,
+      "externalSupportArea_cm2": 0.0,
       "passage": {
         "return bend": {
           "regions": 90,
@@ -139,7 +140,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 14.6
+      "smallestPassage_mm": 14.6,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     },
     "tilt 180": {
       "prints": false,
@@ -152,7 +156,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 14.6
+      "smallestPassage_mm": 14.6,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     }
   },
   "hydroloxVulcain": {
@@ -162,7 +169,10 @@
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
-      "smallestPassage_mm": 3.75
+      "smallestPassage_mm": 3.75,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     },
     "tilt 180": {
       "prints": true,
@@ -170,7 +180,10 @@
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
-      "smallestPassage_mm": 3.75
+      "smallestPassage_mm": 3.75,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     }
   },
   "methaloxBooster": {
@@ -189,7 +202,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 2.93
+      "smallestPassage_mm": 2.93,
+      "supportEnvelope_cm3": 23830.0,
+      "supportOnPlate_cm2": 493.7,
+      "tallestSupport_mm": 501.7
     },
     "tilt 180": {
       "prints": false,
@@ -206,7 +222,10 @@
         }
       },
       "drains": true,
-      "smallestPassage_mm": 2.93
+      "smallestPassage_mm": 2.93,
+      "supportEnvelope_cm3": 899.2,
+      "supportOnPlate_cm2": 574.2,
+      "tallestSupport_mm": 35.9
     }
   },
   "ssmeNozzle": {
@@ -216,7 +235,10 @@
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
-      "smallestPassage_mm": 1.02
+      "smallestPassage_mm": 1.02,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     },
     "tilt 180": {
       "prints": true,
@@ -224,7 +246,10 @@
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
-      "smallestPassage_mm": 1.02
+      "smallestPassage_mm": 1.02,
+      "supportEnvelope_cm3": 0.0,
+      "supportOnPlate_cm2": 0.0,
+      "tallestSupport_mm": 0.0
     }
   }
 }

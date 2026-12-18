@@ -51,10 +51,12 @@ VOLUTESECTIONS = ('circle', 'squarc')
 # once; a cutwater stops short of a full turn and puts a wall between its two ends.
 SCROLLTYPES = ('ring', 'cutwater')
 
-# The overhang supports a printed scroll can carry inside it. 'thick' braces the duct with a
-# rectilinear wall and two filleted transitions, 'thin' with a sheet and one. Both are drawn from a
-# circular wall, so a squircle section takes neither.
-VOLUTEPRINTABILITY = ('off', 'thick', 'thin')
+# How a printed scroll is shaped for its overhang. 'thick' braces the duct inside with a rectilinear
+# wall and two filleted transitions, 'thin' with a sheet and one; both are drawn from a circular wall,
+# so a squircle section takes neither, and the fused part takes neither. 'roof' points the crown of
+# the bore and of its shell toward the build direction (`printPreparation.roofedSweep`), on any
+# section, so the scroll prints with no support inside it.
+VOLUTEPRINTABILITY = ('off', 'thick', 'thin', 'roof')
 
 # A squircle of characteristic length L encloses (1 + 0.75 pi) L^2 behind a perimeter of
 # (2 + 1.5 pi) L. The expressions below are written in those factors rather than in these names,

@@ -457,6 +457,12 @@ def resultRows(nozzle) -> tuple:
             row(printed, 'Build height', printing['buildHeight_mm'], '{:.0f}', 'mm')
             row(printed, 'Prints as drawn', 'yes' if printing['prints'] else 'no')
             row(printed, 'Outside to support', 1e-2*printing['externalSupportArea_mm2'], '{:.0f}', 'cm^2')
+            supports = printing.get('supports') or {}
+            if supports.get('columns'):
+                row(printed, 'Support envelope', 1e-3*supports['volume_mm3'], '{:.0f}', 'cm^3')
+                row(printed, 'Supported from the plate', 1e-2*supports['onPlate_mm2'], '{:.0f}', 'cm^2')
+                row(printed, 'Supported from the part', 1e-2*supports['onPart_mm2'], '{:.0f}', 'cm^2')
+                row(printed, 'Tallest support', supports['tallest_mm'], '{:.0f}', 'mm')
             row(printed, 'Passage overhang past the limit', 1e-2*printing['passageOverhangArea_mm2'], '{:.1f}', 'cm^2')
             row(printed, 'Widest overhang that prints unsupported', printing['widthLimit_mm'], '{:.1f}', 'mm')
             for group in printing['groups']:

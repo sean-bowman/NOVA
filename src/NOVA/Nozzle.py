@@ -714,6 +714,7 @@ class Nozzle:
         self.printOverhangAngle                       = 45.0     # [deg] shallowest down-facing angle that prints unsupported
         self.printUnsupportedHole                     = 6.35e-3  # [m] largest horizontal round hole that prints unsupported
         self.printSmallestHole                        = 0.762e-3 # [m] smallest hole the process holds open
+        self.printMachiningStock                      = 0.0      # [m] metal on each flat end face, machined off
         self.filename                                 = None     # 'on' , 'off'
 
         self.dataFolder                               = None
@@ -1703,7 +1704,7 @@ class Nozzle:
         print(f"  {self.fusedPartReport['mass_kg']:.2f} kg, every check passed")
 
         # How it prints: what needs a support is said, what will not print is a warning
-        self.printOverhangFacets = announcePrintCheck(self.fusedPartReport.get('print'), stem + 'Overhangs.stl')
+        self.printOverhangFacets = announcePrintCheck(self.fusedPartReport.get('print'), stem)
         return self.fusedPartReport
 
     def pickleNozzle(self, filename: str):
