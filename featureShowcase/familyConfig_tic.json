@@ -131,7 +131,7 @@
   "inletGraylocDiameter": 1.0,
   "inletVoluteAxialOffset": 0.01,
   "inletVoluteFlareRoverD": 1.5,
-  "inletVoluteFlareLength": 0.03,
+  "inletVoluteFlareLength": 0.005,
   "outletVoluteCrossSection": "circle",
   "outletVoluteAlignment": "i",
   "outletVolutePrintability": "off",
@@ -140,8 +140,9 @@
   "outletGraylocDiameter": 1.0,
   "outletVoluteAxialOffset": 0.01,
   "outletVoluteFlareRoverD": 1.5,
-  "outletVoluteFlareLength": 0.03,
+  "outletVoluteFlareLength": 0.005,
   "plotsEnabled": false,
   "export": false,
+  "fusedPart": false,
   "filename": "family_tic"
 }

@@ -50,7 +50,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `modelComparisonsJacket.png` | The reference jacket solved under each model: hot wall temperature, coolant temperature and the channel the sizing march picked |
 | `jacket.png` | One cooling channel and its two neighbors swept against the cold wall, centerline and cross-sections called out on the middle one |
 | `coolingShowcase_*.png` | One engine per cooling architecture, the shipped one and each in `assets/examples/`: the coolant circuit on the half section, each pass's coolant and hot wall, the hot wall along the whole nozzle against each section's limit, and the extension under its films |
-| `coolingShowcase_*3D.png` | The channel split, or the alternating families and their turnaround ring, in three dimensions |
+| `coolingShowcase_*3D.png` | The channel split, or the alternating families joined by their return bends, in three dimensions |
 | `coolingCapabilities.png` | Which cooling features each of those engines uses |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
