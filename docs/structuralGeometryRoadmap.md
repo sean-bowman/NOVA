@@ -157,7 +157,10 @@ On the shipped and example engines at the default limits (`featureShowcase/build
 - The squared end face takes the F-1-like example's 3528 cm^2 of outside overhang at its aft face to none.
 - The two engines without volutes print as drawn either way up.
 
-Still to build: a datum feature that gives inspection something to measure from; and a self-supporting skirt under a volute that hangs over the part, in place of the columns under the shipped engine's outlet volute.
+Still to build:
+
+- **Datums.** Inspection measures from three features. Datum A is the machined end face that stands on the plate. Datum B is a turned band on the outside of the shell, which sets the axis. Datum C is a flat that clocks the volute ports about that axis.
+- **Volute skirt.** A self-supporting skirt under a volute that hangs over the part, in place of the columns under the shipped engine's outlet volute.
 
 ### S8. Structural margins
 
