@@ -473,6 +473,24 @@ def resultRows(nozzle) -> tuple:
                 row(printed, f"Narrowest passage ({narrowest['body']})", narrowest['size_mm'], '{:.2f}', 'mm')
             sealed = sum(not entry['drains'] for entry in printing['networks'])
             row(printed, 'Networks with no drain', sealed, '{:.0f}')
+            row(printed, 'Pockets sealed in the metal', len(printing.get('pockets', ())), '{:.0f}')
+
+        # What it is machined and inspected from: each datum's finished place, then the places of
+        # the part in their frame
+        datums = part.get('datums')
+        if datums is not None:
+            placed = section('Datums')
+            plane, band, flat = datums['A'], datums['B'], datums['C']
+            row(placed, 'A, end face: axial position', plane['axial_mm'], '{:.2f}', 'mm')
+            row(placed, 'B, band: finished radius', band['radius_mm'], '{:.2f}', 'mm')
+            row(placed, 'B, band: middle from A', 0.5*sum(band['fromA_mm']), '{:.2f}', 'mm')
+            row(placed, 'C, flat: finished distance from the axis', flat['distance_mm'], '{:.2f}', 'mm')
+            row(placed, 'C, flat: width', flat['width_mm'], '{:.1f}', 'mm')
+            row(placed, 'Stock on each datum', datums['stock_mm'], '{:.2f}', 'mm')
+            for place in datums['places']:
+                row(placed, f"{place['name'].capitalize()} from A", place['x_mm'], '{:.2f}', 'mm')
+                if 'clocking_deg' in place:
+                    row(placed, f"{place['name'].capitalize()} clocking from C", place['clocking_deg'], '{:.1f}', 'deg')
 
     # The march's own numbers first, because they say whether its picture can be used, then
     # the correlated quantities the march cannot produce

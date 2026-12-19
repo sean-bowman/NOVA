@@ -126,6 +126,7 @@
   "inletVoluteCrossSection": "circle",
   "inletVoluteAlignment": "i",
   "inletVolutePrintability": "off",
+  "inletVoluteSkirt": false,
   "inletVoluteSupportThickness": 0.00075,
   "inletVoluteTilt": 0.0,
   "inletGraylocDiameter": 1.0,
@@ -135,6 +136,7 @@
   "outletVoluteCrossSection": "circle",
   "outletVoluteAlignment": "i",
   "outletVolutePrintability": "off",
+  "outletVoluteSkirt": false,
   "outletVoluteSupportThickness": 0.00075,
   "outletVoluteTilt": 0.0,
   "outletGraylocDiameter": 1.0,
@@ -150,5 +152,10 @@
   "printUnsupportedHole": 0.00635,
   "printSmallestHole": 0.000762,
   "printMachiningStock": 0.0,
+  "printDatums": false,
+  "datumBandPosition": null,
+  "datumBandWidth": 0.010,
+  "datumBandHeight": 0.003,
+  "datumFlatClocking": null,
   "filename": "family_top"
 }

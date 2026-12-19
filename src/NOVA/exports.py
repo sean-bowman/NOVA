@@ -226,8 +226,9 @@ def voluteSectionDegree(nozzle, side: str) -> int:
 
     '''
 
-    Spline degree round a volute's section (`_sectionDegree`). A roofed section has a corner at its
-    apex whatever its family, so it is a polyline.
+    Spline degree round a volute's section (`_sectionDegree`). A roof puts a corner at the apex of a
+    section of any family and a skirt one at its foot, so a section with either is a polyline. The
+    volute holds the shell as it was before a skirt was drawn on it.
 
     Parameters:
     -----------
@@ -238,9 +239,12 @@ def voluteSectionDegree(nozzle, side: str) -> int:
 
     '''
 
+    volute = getattr(nozzle, f'{side.lower()}Volute', None)
     if getattr(nozzle, f'{side.lower()}VolutePrintability', None) == 'roof':
         return 1
-    volute = getattr(nozzle, f'{side.lower()}Volute', None)
+    if getattr(nozzle, f'{side.lower()}VoluteSkirt', None) == 'on' \
+            and not np.array_equal(getattr(nozzle, f'x{side}VoluteShell'), volute.zShell):
+        return 1
     shape = getattr(volute, 'crossSectionType', None) or getattr(nozzle, f'{side.lower()}VoluteCrossSection', None)
     return _sectionDegree(shape)
 

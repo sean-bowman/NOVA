@@ -3,7 +3,8 @@
 '''
 
 The fused part's print check (src/NOVA/printPreparation.py) on the shipped and example engines,
-and a figure of one part checked standing each way up.
+a figure of one part checked standing each way up, and one of the shapes that part is given to
+print and to be measured from.
 
 Each engine is solved once and its part fused by the mesh kernel alone, which is what the check
 reads; the exact kernel's part is the same solid and takes minutes more. The check then runs with
@@ -16,14 +17,18 @@ the outlet volute's throat, and what is drawn is what lies within one channel pi
 where an outside surface needs a support, with the support's column in gray down to the part below
 or the plate; red where a passage wall overhangs, where no support can be removed.
 
+The second figure is the same part up close, in four drawings: the outlet volute at its throat with
+its roof and skirt, the jacket's end face on the plate (datum A), the band on the shell (datum B)
+and its flat seen along the axis (datum C), the datums as finished and with their machining stock.
+
 Run from the NOVA root; it solves seven engines, about twenty-five minutes. `--figure` solves only
-the figure's engine and draws it again:
+the figures' engine and draws both again:
 
     python featureShowcase/buildPrintShowcase.py
     python featureShowcase/buildPrintShowcase.py --figure
 
-Writes featureShowcase/printCheckTilts.png and featureShowcase/printCheckStudy.json, and prints
-the study as a table.
+Writes featureShowcase/printCheckTilts.png, featureShowcase/printShapes.png and
+featureShowcase/printCheckStudy.json, and prints the study as a table.
 
 Author: Sean Bowman
 
@@ -65,6 +70,7 @@ engines = [
 figureEngine = 'NOVANozzle'
 tilts = (0.0, 180.0)
 figurePath = os.path.join(here, 'printCheckTilts.png')
+shapesPath = os.path.join(here, 'printShapes.png')
 studyPath = os.path.join(here, 'printCheckStudy.json')
 
 def solve(path: str, changes: dict, folder: str) -> Nozzle:
@@ -170,9 +176,121 @@ def drawPanel(axis, nozzle, report: dict, corners: np.ndarray, passage: np.ndarr
     axis.set_aspect('equal')
     axis.set_xlim(left = 0.0)
 
+def drawShapes(bodies) -> None:
+
+    '''
+
+    The shapes a part is given to print and the datums it is measured from, four drawings of the
+    bodies it is fused from, each in the meridional plane or along the axis [mm].
+
+    Parameters:
+    -----------
+    bodies : fusedPart.PartBodies
+        Of a nozzle standing on its exit plane, with a skirted outlet volute and datums.
+
+    '''
+
+    datums = bodies.datums
+    plane, band, flat, stock = datums['A'], datums['B'], datums['C'], datums['stock_mm']
+    plate = -plane['axial_mm']                          # the finished end face, in the export frame
+    named = {body.name: body for body in bodies.metal + bodies.bores}
+    jacket = np.vstack([np.column_stack(piece) for piece in named['jacket'].pieces])
+    bandLoop = np.vstack([np.column_stack(piece) for piece in named['datum band'].pieces])
+    side = np.array([-np.sin(np.radians(flat['clocking_deg'])), np.cos(np.radians(flat['clocking_deg']))])
+
+    figure, axes = plt.subplots(2, 2, figsize = (10.0, 8.8))
+
+    def metal(axis, loop: np.ndarray, color: str = style.copperDim) -> None:
+
+        axis.fill(loop[:, 1], loop[:, 0] - plate, color = color, alpha = 0.55, lw = 0)
+        axis.plot(loop[:, 1], loop[:, 0] - plate, color = style.muted, lw = 0.9)
+
+    # -- The outlet volute at the section the flat faces, its throat -- #
+    axis = axes[0, 0]
+    metal(axis, jacket)
+    for name, color in (('outlet volute shell', style.copper), ('outlet volute bore', style.panel)):
+        grid = named[name].grid
+        turn = np.arctan2(grid[..., 2].mean(axis = 0), grid[..., 1].mean(axis = 0)) - np.arctan2(side[1], side[0])
+        section = grid[:, int(np.argmin(np.abs(_wrapped(turn))))]
+        loop = np.column_stack([section[:, 0], np.hypot(section[:, 1], section[:, 2])])
+        axis.fill(loop[:, 1], loop[:, 0] - plate, color = color, alpha = 0.55 if 'shell' in name else 1.0, lw = 0)
+        axis.plot(loop[:, 1], loop[:, 0] - plate, color = style.ink, lw = 1.0)
+        if 'shell' in name:
+            low, high, right = loop[:, 0].min(), loop[:, 0].max(), loop[:, 1].max()
+            foot, top = loop[int(np.argmin(loop[:, 0]))], loop[int(np.argmax(loop[:, 0]))]
+            limit = np.radians(bodies.printing.overhangAngle)
+            axis.annotate('roof', (top[1], top[0] - plate), xytext = (12, 4), textcoords = 'offset points',
+                          color = style.ink, fontsize = 9)
+            reach = 0.5 * (right - foot[1])
+            axis.annotate(f'skirt, {bodies.printing.overhangAngle:g} degrees',
+                          (foot[1] + reach, foot[0] + reach * np.tan(limit) - plate), xytext = (10, -14),
+                          textcoords = 'offset points', color = style.ink, fontsize = 9)
+    axis.set_xlim(foot[1] - 18.0, right + 45.0)
+    axis.set_ylim(low - plate - 8.0, high - plate + 8.0)
+    axis.set_title('Outlet volute at its throat', color = style.ink, fontsize = 10)
+
+    # -- The end face on the plate -- #
+    axis = axes[0, 1]
+    metal(axis, jacket)
+    inner, outer = plane['innerRadius_mm'], plane['outerRadius_mm']
+    axis.plot([inner - 2.0, outer + 2.0], [0.0, 0.0], color = style.green, lw = 1.4, label = 'Finished datum')
+    axis.axhline(-stock, color = style.ink, lw = 1.6)
+    axis.annotate('A', (0.5 * (inner + outer), 0.0), xytext = (0, 6), textcoords = 'offset points', color = style.ink,
+                  fontsize = 11, fontweight = 'bold', ha = 'center')
+    axis.set_xlim(inner - 4.0, outer + 4.0)
+    axis.set_ylim(-stock - 2.5, 0.75 * (outer - inner + 8.0) - stock - 2.5)
+    axis.set_title(f'End face on the plate, {stock:g} mm of stock', color = style.ink, fontsize = 10)
+
+    # -- The band in the meridional plane, its flat's side -- #
+    axis = axes[1, 0]
+    metal(axis, jacket)
+    metal(axis, bandLoop, style.copper)
+    fromA, middle = band['fromA_mm'], 0.5 * sum(band['fromA_mm'])
+    axis.plot([band['radius_mm']] * 2, fromA, color = style.green, lw = 1.6)
+    axis.plot([flat['distance_mm']] * 2, fromA, color = style.green, lw = 1.6, ls = '--')
+    for key, x in (('B', band['radius_mm']), ('C', flat['distance_mm'])):
+        axis.annotate(key, (x, fromA[1]), xytext = (0, 5), textcoords = 'offset points', color = style.ink, fontsize = 11,
+                      fontweight = 'bold', ha = 'center')
+    reach = 0.6 * (fromA[1] - fromA[0]) + 5.0
+    axis.set_xlim(band['radius_mm'] - 14.0, band['radius_mm'] + 10.0)
+    axis.set_ylim(middle - reach - 3.0, middle + reach)
+    axis.set_title(f'Band on the shell, {middle:.0f} mm from A', color = style.ink, fontsize = 10)
+
+    # -- The flat along the axis, its normal up -- #
+    axis = axes[1, 1]
+    shellRadius = band['radius_mm'] - band['height_mm']
+    turn = np.radians(np.linspace(-20.0, 20.0, 401))
+    printed = np.minimum(band['printedRadius_mm'], flat['printedDistance_mm'] / np.cos(turn))
+    finished = np.minimum(band['radius_mm'], flat['distance_mm'] / np.cos(turn))
+    axis.fill(np.concatenate([printed * np.sin(turn), (shellRadius * np.sin(turn))[::-1]]),
+              np.concatenate([printed * np.cos(turn), (shellRadius * np.cos(turn))[::-1]]), color = style.copper,
+              alpha = 0.55, lw = 0, label = 'As printed')
+    axis.plot(finished * np.sin(turn), finished * np.cos(turn), color = style.green, lw = 1.4)
+    axis.annotate('C', (0.0, flat['distance_mm']), xytext = (0, -14), textcoords = 'offset points', color = style.ink,
+                  fontsize = 11, fontweight = 'bold', ha = 'center')
+    axis.annotate('B', (band['radius_mm'] * np.sin(0.27), band['radius_mm'] * np.cos(0.27)), xytext = (0, -16),
+                  textcoords = 'offset points', color = style.ink, fontsize = 11, fontweight = 'bold', ha = 'center')
+    axis.set_title(f"Flat along the axis, {flat['width_mm']:.0f} mm across", color = style.ink, fontsize = 10)
+    axis.set_xlabel('Across the flat [mm]')
+    axis.set_ylabel("Along the flat's normal [mm]")
+    axis.set_xlim(-38.0, 38.0)
+    axis.set_ylim(flat['distance_mm'] - 32.0, flat['distance_mm'] + 24.0)
+
+    for axis in axes.ravel():
+        axis.set_aspect('equal')
+    for axis in axes.ravel()[:3]:
+        axis.set_xlabel('Radius [mm]')
+        axis.set_ylabel('Height above datum A [mm]')
+    handles, labels = [sum(pair, []) for pair in zip(*(axis.get_legend_handles_labels() for axis in axes.ravel()))]
+    figure.legend(handles, labels, loc = 'lower center', ncol = 2, frameon = False, fontsize = 9)
+    figure.suptitle('The shapes and datums the shipped nozzle is printed with, standing on its exit plane',
+                    color = style.ink, fontsize = 11)
+    figure.tight_layout(rect = (0.0, 0.04, 1.0, 0.97))
+    figure.savefig(shapesPath, dpi = 160, facecolor = figure.get_facecolor())
+
 def main() -> None:
 
-    # --figure draws the figure again from its one engine and leaves the study as it was written
+    # --figure draws both figures again from their one engine and leaves the study as it was written
     figureOnly = '--figure' in sys.argv[1:]
     style.applyStyle()
     study, panels = {}, {}
@@ -181,7 +299,8 @@ def main() -> None:
             if figureOnly and name != figureEngine:
                 continue
             nozzle = solve(path, changes, folder)
-            mesh = fusedPart.checkedMesh(fusedPart.partBodies(nozzle, 'printCheck'))
+            bodies = fusedPart.partBodies(nozzle, 'printCheck')
+            mesh = fusedPart.checkedMesh(bodies)
             study[name] = {}
             for tilt in tilts:
                 report, corners, passage, columns = printPreparation.checkPrint(mesh, PrintSettings(tilt = tilt))
@@ -192,6 +311,7 @@ def main() -> None:
                                           for key, value in study[name].items()), flush = True)
             if name == figureEngine:
                 figureNozzle = nozzle
+                drawShapes(bodies)
 
     if not figureOnly:
         with open(studyPath, 'w', encoding = 'utf-8', newline = '\n') as handle:

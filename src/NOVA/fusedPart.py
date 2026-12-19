@@ -20,11 +20,12 @@ the mesh part. Both kernels are optional, the `cad` extra, and are imported only
 **The bodies.** The metal is the jacket, the shrouds and the collar round an inlet manifold's ports,
 solids of revolution, and each volute's shell. Each straight end face of the jacket that no shroud
 starts on and no channel opens through is squared to the axis and carries the machining stock
-(`printPreparation.endFaceRing`). The passages are one pitch of channels, the same all
-the way round the axis, and each volute's bore. A pitch holds everything that repeats with the up
-channels: the channel, or a split channel's parent and two daughters, and in a multi-pass jacket the
-down channel, its return bend and its port into the inlet manifold. It is joined once and then
-turned. A print support is metal inside a bore, added after the passages are cut.
+(`printPreparation.endFaceRing`). Where datums are asked for, a band on the shell joins the metal and
+a block cut from it leaves its flat (`datumFeatures`). The passages are one pitch of channels, the
+same all the way round the axis, and each volute's bore. A pitch holds everything that repeats with
+the up channels: the channel, or a split channel's parent and two daughters, and in a multi-pass
+jacket the down channel, its return bend and its port into the inlet manifold. It is joined once and
+then turned. A print support is metal inside a bore, added after the passages are cut.
 
 **Where surfaces meet.** The exact kernel's boolean fails without saying so on two surfaces that
 coincide or nearly do, and on an edge that runs through another body's opening, so the bodies are
@@ -62,6 +63,8 @@ minutes on the SSME-like example's 390 channels.
                 less than the surface does, by an amount known for every body on its own, so the mesh
                 part's volume is corrected by what its bodies lose and held to `volumeTolerance`.
     validity    BRepCheck_Analyzer passes the exact part.
+    datums      Each datum has its closed-form area on the mesh part, so nothing cuts into it or
+                covers it.
     files       Every exact check runs on the part read back from its STEP file, not the one in
                 memory. The STL is read back from disk, encloses the mesh part's volume and shares
                 every edge between exactly two facets.
@@ -110,7 +113,7 @@ from typing import Iterator
 import numpy as np
 
 # Local imports
-from . import progress, stepWriter
+from . import datumFeatures, progress, stepWriter
 from .errors import FusedPartError, InvalidInputError
 from .printPreparation import PrintSettings
 
@@ -212,6 +215,10 @@ class PartBodies:
     printing : printPreparation.PrintSettings | None
         The build orientation and limits the part's print check holds it to, the defaults unless
         given; None skips the check.
+    trims : list
+        Swept bodies cut from the joined metal before any passage is.
+    datums : dict | None
+        The part's datums and the areas they should have (`datumFeatures.layout`); None without any.
 
     '''
 
@@ -223,6 +230,8 @@ class PartBodies:
     supports: list = field(default_factory = list)
     density:  float | None = None
     printing: PrintSettings | None = field(default_factory = PrintSettings)
+    trims:    list = field(default_factory = list)
+    datums:   dict | None = None
 
     @property
     def networks(self) -> int:
@@ -320,10 +329,12 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
 
     # -- The jacket. Each end face no shroud starts on and no channel opens through is squared to the
     # axis and carried out by the machining stock, by a ring that shares the face (`endFaceRing`) -- #
+    plain = []
     for outward in (-1.0, 1.0):
         face = endFace(joined, outward)
         if face is None or any(_opensAt(body.grid, -end, (face,)) for body in pitch for end in body.openEnds):
             continue
+        plain.append(outward)
         ring = endFaceRing(face, outward, printing.machiningStock)
         if ring is not None:
             joined = spliceOutlines(joined, [ring])
@@ -345,9 +356,82 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
             supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
                                   np.transpose(points, (1, 0, 2)), 1, ring = True))
 
+    # -- The datums, on the end face that stands on the plate and on the shell -- #
+    trims, datums = [], None
+    if getattr(nozzle, 'printDatums', 'off') == 'on':
+        datums = _partDatums(nozzle, outline[2], joined, plain, metal, printing)
+        metal.append(Revolved(datumFeatures.bandName, datums['band']))
+        trims.append(Swept(datumFeatures.flatName, datums['cut'], 1))
+
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
-                      printing = printing)
+                      printing = printing, trims = trims, datums = datums['report'] if datums else None)
+
+def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, printing: PrintSettings) -> dict:
+
+    '''
+
+    The datums of a nozzle's part (`datumFeatures.layout`).
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        The generated nozzle, for the settings and the volutes' throats.
+    shell : tuple
+        The shell's outside, (axial, radial) [mm].
+    joined : list
+        The jacket's outline with its shrouds and end rings [mm].
+    plain : list
+        The jacket's ends that are plain faces, -1 the aft and +1 the forward.
+    metal : list
+        The part's other metal bodies, the jacket first.
+    printing : PrintSettings
+        The build orientation, the overhang limit and the machining stock.
+
+    '''
+
+    from .exports import exportFrame
+    from .printPreparation import axialUp, endFace
+
+    # The end on the plate looks along the export frame's X as NOVA's own axial direction builds: the
+    # aft end, toward -X, at a tilt of 0
+    try:
+        outward = axialUp(printing.tilt)
+    except ValueError:
+        raise FusedPartError(f'Datum A is the jacket\'s end face on the plate, which takes a build along the nozzle '
+                             f'axis: printTilt 0 or 180, not {printing.tilt:g}.', check = 'datums') from None
+    if outward not in plain:
+        raise FusedPartError(f'Datum A is the jacket\'s {"aft" if outward < 0 else "forward"} end face, which stands on '
+                             'the plate, and that end is not a plain face: channels open through it or climb from it to '
+                             'a volute. Switch printDatums off, or print the part the other way up.', check = 'datums')
+
+    blocked = []
+    for body in metal[1:]:
+        axial = body.grid[..., 0] if isinstance(body, Swept) else np.concatenate([a for a, _ in body.pieces])
+        blocked.append((float(np.min(axial)), float(np.max(axial))))
+
+    # Each scroll's throat is its largest section, taken before any roof is drawn on it
+    throats = []
+    for side in ('Outlet', 'Inlet'):
+        volute = getattr(nozzle, f'{side.lower()}Volute', None)
+        if volute is None:
+            continue
+        sections = np.stack(exportFrame(volute.zVolute, volute.xVolute, volute.yVolute), axis = -1)[:, :-1]
+        centers = sections.mean(axis = 1)
+        largest = int(np.argmax(np.linalg.norm(sections - centers[:, None], axis = -1).mean(axis = 1)))
+        throats.append((f'{side.lower()} volute', centers[largest]))
+
+    # NOVA's axial origin is the throat plane
+    far = -outward
+    places = [('throat plane', 0.0),
+              ('forward end of the jacket' if far > 0 else 'aft end of the jacket',
+               far * max(float(np.max(far * np.asarray(axial))) for axial, _ in joined))]
+    position, clocking = (getattr(nozzle, key, None) for key in ('datumBandPosition', 'datumFlatClocking'))
+    settings = datumFeatures.DatumSettings(
+        position = None if position is None else -1e3 * float(position), width = 1e3 * float(nozzle.datumBandWidth),
+        height = 1e3 * float(nozzle.datumBandHeight), clocking = None if clocking is None else float(clocking))
+    return datumFeatures.layout(settings, endFace(joined, outward), outward, shell, blocked, throats, places,
+                                printing.machiningStock, printing.overhangAngle, 0.5e3 * float(nozzle.shellThickness))
 
 def spliceOutlines(outline: list, others: list) -> list:
 
@@ -767,12 +851,15 @@ class MeshPart:
             self._solid(body, *mesh, passage = True)
         bores = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.bores]
         supports = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.supports]
+        trims = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.trims]
         self.boreSolids = [(body.name, solid) for body, solid in zip(bodies.bores, bores)]
 
         report('Fusing the mesh part')
         onePitch = self._union([self._closed(pitchName, *mesh, passage = True) for mesh in stitched(pitch)])
         turned = [onePitch.rotate((360.0 * k / bodies.copies, 0.0, 0.0)) for k in range(bodies.copies)]
         self.metal = self._union(metal)
+        if trims:
+            self.metal = self.metal - self._union(trims)
         self.pitchSurfaces, self.metalSurfaces = (meshSurfaces(self._facets(solid)) for solid in (onePitch, self.metal))
         self.passages = self._union(turned + bores)
         self.part = self.metal - self.passages
@@ -959,7 +1046,7 @@ def wedgeStart(bodies: PartBodies) -> float | None:
 
     '''
 
-    if bodies.bores or bodies.supports or len(bodies.metal) != 1 or bodies.copies < 2:
+    if bodies.bores or bodies.supports or bodies.trims or len(bodies.metal) != 1 or bodies.copies < 2:
         return None
     if all(body.sectionDegree != 1 for body in bodies.pitch):
         return None
@@ -989,7 +1076,7 @@ class ExactPart:
 
     def __init__(self, bodies: PartBodies, report = lambda step: None):
 
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
 
         self.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0))
@@ -1001,9 +1088,11 @@ class ExactPart:
         self.pitch = [self._measured(body) for body in bodies.pitch]
         self.bores = [self._measured(body) for body in bodies.bores]
         self.supports = [self._measured(body) for body in bodies.supports]
+        trims = [self._measured(body) for body in bodies.trims]
 
         report('Fusing the metal')
         self.shape = self._boolean(BRepAlgoAPI_Fuse(), metal[:1], metal[1:])
+        self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
         self.metalSurfaces = exactSurfaces(self.shape)
 
     def cut(self, pitchSurfaces: list | None = None) -> 'ExactPart':
@@ -1564,6 +1653,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
 
     # What the bodies make is known from the meshes in seconds, before the exact kernel spends a minute on them
     mesh = checkedMesh(bodies, report)
+    datums = None if bodies.datums is None else datumFeatures.measured(mesh, bodies.datums)
     exact = ExactPart(bodies, report)
     mesh = refinedUntil(mesh, lambda each: each.metalSurfaces == exact.metalSurfaces)
     if mesh.metalSurfaces != exact.metalSurfaces:
@@ -1640,6 +1730,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         'faces':               len(_shapesOf(shape, TopAbs_FACE)),
         'triangles':           stl['triangles'],
         'chordTolerance_mm':   mesh.chord,
+        'datums':              datums,
         'print':               printing,
         'seconds':             round(time.perf_counter() - started, 1),
     }

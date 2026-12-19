@@ -96,6 +96,23 @@ def flatPlate(slope: float, size: float = 20.0) -> tuple:
         triangles = triangles[:, ::-1]
     return vertices, triangles
 
+def ringSections(radius: float, axial: float, ringRadius: float, points: int = 181, sections: int = 5) -> tuple:
+
+    '''A ring's circular sections, one a row, each in its own meridional plane.'''
+
+    angle = np.linspace(0.0, 2.0 * np.pi, points)
+    around = np.linspace(0.0, 2.0 * np.pi, sections)[:, None]
+    r = ringRadius + radius * np.sin(angle)
+    x = np.tile(axial + radius * np.cos(angle), (sections, 1))
+    x[:, -1] = x[:, 0]
+    return x, np.cos(around) * r, np.sin(around) * r
+
+def sectionArea(axial: np.ndarray, radial: np.ndarray) -> float:
+
+    '''The area a closed outline encloses, its first point repeated last.'''
+
+    return 0.5 * abs(np.dot(axial[:-1], radial[1:]) - np.dot(radial[:-1], axial[1:]))
+
 #----------------------------------------------------------------------#
 # -- The geometry against closed forms -- #
 #----------------------------------------------------------------------#
@@ -217,6 +234,74 @@ class TestAgainstClosedForms:
         with pytest.raises(ValueError):
             printPreparation.axialUp(90.0)
 
+    def testASkirtFillsDownToTheJacketAtTheLimit(self):
+
+        # A circle of radius R whose center stands h outside the line the foot runs on, built
+        # toward +axial. The skirt is the region between the circle's underside, the tangent at 45
+        # degrees and that line: with v the height, the circle's underside is -sqrt(R^2 - (u - h)^2)
+        # a distance u out, and the tangent falls one for one from where it touches
+        radius, h, line = 10.0, 6.0, 50.0
+        x, y, z = ringSections(radius, 0.0, line + h, points = 1441)
+        middle = (np.array([-200.0, 200.0]), np.array([line, line]))
+        sx, sy, sz = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)
+        assert sx.shape == x.shape and np.allclose(sx[:, 0], sx[:, -1])
+
+        half = radius / np.sqrt(2.0)
+        touch = h + half
+        under = 0.5 * (half * np.sqrt(radius**2 - half**2) + h * np.sqrt(radius**2 - h**2)
+                       + radius**2 * (np.arcsin(half / radius) + np.arcsin(h / radius)))
+        expected = touch * half + 0.5 * touch**2 - under
+        added = [sectionArea(sx[k], np.hypot(sy[k], sz[k])) - sectionArea(x[k], np.hypot(y[k], z[k])) for k in range(len(x))]
+        assert added == pytest.approx([expected] * len(x), rel = 2e-3)
+        # Its lowest point is the tangent's foot on the line
+        assert sx.min() == pytest.approx(-half - touch, rel = 1e-4)
+
+    def testASkirtLeavesTheRestOfTheSectionAlone(self):
+
+        x, y, z = ringSections(10.0, 0.0, 56.0, points = 361)
+        middle = (np.array([-200.0, 200.0]), np.array([50.0, 50.0]))
+        sx, sy, sz = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)
+        moved = np.hypot(np.hypot(sx - x, sy - y), sz - z) > 1e-9
+        # The same points move in every section: the arc from 45 degrees below the outer side round
+        # the bottom to 30 above the inner one
+        assert np.all(moved.any(axis = 0) == moved.all(axis = 0))
+        assert moved[0].mean() == pytest.approx((45.0 + 90.0 + printPreparation.creviceAngle) / 360.0, abs = 0.01)
+        assert np.all(x[moved] < 10.0 * np.sin(np.radians(printPreparation.creviceAngle)) + 1e-9)
+        assert np.allclose(np.arctan2(sz, sy), np.arctan2(z, y))
+
+    @pytest.mark.parametrize('slope', [0.0, 0.6, -0.6])
+    @pytest.mark.parametrize('height', [2.0, 9.0, 12.0, 20.0])
+    @pytest.mark.parametrize('stations', [11, 16, 131])
+    def testASkirtNeverCutsIntoItsSection(self, slope, height, stations):
+
+        # A scroll's wall is its section, so the skirted outline stays on the circle or outside it
+        # wherever the circle stands: across the line the foot runs on, touching it or clear of it, on
+        # a barrel or on a cone either way, its stations far apart or close. A moved point lies on a chord of the circle's own points,
+        # its sagitta in at most, and the chord to the next takes as much again
+        radius, count = 10.0, 61
+        x, y, z = ringSections(radius, 0.0, 60.0 + height, points = count)
+        axial = np.linspace(-200.0, 60.0, stations)
+        sx, sy, sz = printPreparation.skirtedSweep(x, y, z, 1.0, limit, (axial, 60.0 - slope * axial))
+        outline = np.column_stack([sx[0], np.hypot(sy[0], sz[0]) - 60.0 - height])
+        fine = np.vstack([a + np.linspace(0.0, 1.0, 50)[:, None] * (b - a) for a, b in zip(outline, outline[1:])])
+        sagitta = radius * (1.0 - np.cos(np.pi / (count - 1)))
+        assert np.linalg.norm(fine, axis = 1).min() > radius - 2.0 * sagitta
+        assert sectionArea(sx[0], np.hypot(sy[0], sz[0])) > sectionArea(x[0], np.hypot(y[0], z[0]))
+
+    def testASectionInsideTheJacketTakesNoSkirt(self):
+
+        x, y, z = ringSections(3.0, 0.0, 44.0, points = 73)
+        middle = (np.array([-200.0, 200.0]), np.array([50.0, 50.0]))
+        for before, after in zip((x, y, z), printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)):
+            assert np.allclose(before, after, atol = 1e-12)
+
+    def testASkirtThatMissesTheJacketIsRefused(self):
+
+        # The jacket ends 5 mm under a scroll whose skirt would need 23
+        x, y, z = ringSections(10.0, 0.0, 56.0, points = 73)
+        with pytest.raises(printPreparation.SkirtMissesJacket, match = 'misses the jacket'):
+            printPreparation.skirtedSweep(x, y, z, 1.0, limit, (np.array([-5.0, 200.0]), np.array([50.0, 50.0])))
+
     def testAStockRingSquaresASlantedFace(self):
 
         # An annulus whose aft face (toward -X) runs 9 degrees off radial, as a bell's jacket ends
@@ -246,18 +331,37 @@ class TestAgainstClosedForms:
             with pytest.raises(ValueError):
                 PrintSettings(**bad)
 
-def testARoofAsksForABuildAlongTheAxis(tmp_path, monkeypatch):
+@pytest.mark.parametrize('shape', [{'outletVolutePrintability': 'roof'}, {'outletVoluteSkirt': True}])
+def testARoofAndASkirtAskForABuildAlongTheAxis(shape, tmp_path, monkeypatch):
 
     from NOVA import Nozzle
     from NOVA.errors import InvalidInputError
     monkeypatch.setattr(Nozzle, '_getOutputRoot', lambda self: str(tmp_path))
 
+    plain = {f'{side}Volute{key}': value for side in ('inlet', 'outlet')
+             for key, value in (('Printability', 'off'), ('Skirt', False))} | {'printDatums': False}
     nozzle = Nozzle()
-    with pytest.raises(InvalidInputError, match = 'printTilt 0 or 180'):
-        nozzle.setInputs(inputsPath = roofedConfig(printTilt = 90.0))
-    nozzle = Nozzle()
-    nozzle.setInputs(inputsPath = roofedConfig(printTilt = 180.0))
-    assert nozzle.outletVolutePrintability == 'roof'
+    nozzle.setInputs(inputsPath = shippedConfig(**plain, printTilt = 90.0))
+    for tilt in (90.0, 10.0):
+        with pytest.raises(InvalidInputError, match = 'printTilt 0 or 180'):
+            Nozzle().setInputs(inputsPath = shippedConfig(**plain | shape, printTilt = tilt))
+    nozzle.setInputs(inputsPath = shippedConfig(**plain | shape, printTilt = 180.0))
+    assert nozzle.outletVolutePrintability == shape.get('outletVolutePrintability', 'off')
+    assert nozzle.outletVoluteSkirt == ('on' if 'outletVoluteSkirt' in shape else 'off')
+
+def testAScrollOverThePlateIsLeftWithoutASkirt(tmp_path):
+
+    # The single-pass reference takes its coolant in at the jacket's aft end, over the plate at a
+    # tilt of 0, and lets it out at the forward end, over the jacket
+    from NOVA.exports import voluteSectionDegree
+    from testDefectGuards import runConfiguration
+
+    with pytest.warns(UserWarning, match = 'inlet volute has no skirt'):
+        nozzle = runConfiguration(tmp_path, inletVoluteSkirt = True, outletVoluteSkirt = True)
+    assert np.array_equal(nozzle.xInletVoluteShell, nozzle.inletVolute.zShell)
+    assert nozzle.xOutletVoluteShell.max() > nozzle.outletVolute.zShell.max() + 1.0e-3
+    # A shell with a skirt has corners round its section, and one without keeps its family's
+    assert voluteSectionDegree(nozzle, 'Inlet') == 3 and voluteSectionDegree(nozzle, 'Outlet') == 1
 
 #----------------------------------------------------------------------#
 # -- Parts fused by the mesh kernel -- #
@@ -315,7 +419,7 @@ def check(bodies: PartBodies, **settings) -> dict:
 
     return printPreparation.checkPrint(fusedPart.MeshPart(bodies), PrintSettings(**settings))[0]
 
-def roofedConfig(**changes) -> dict:
+def shippedConfig(**changes) -> dict:
 
     import json
     import os
@@ -395,6 +499,40 @@ class TestFusedParts:
         assert supports['onPart_mm2'] > 0.0 and supports['onPlate_mm2'] > 0.0
         assert supports['tallest_mm'] == pytest.approx(2.0 * innerRadius, rel = 1e-3)
 
+    @pytest.mark.parametrize('skirt', [False, True])
+    def testASkirtedScrollNeedsNoSupport(self, skirt):
+
+        # A scroll on the outside of the annulus, its wall 2 mm, growing from 8 to 12 mm in radius
+        # half way round and back. Its underside hangs over the plate unless a skirt carries it
+        around = np.linspace(0.0, 2.0 * np.pi, 121)[:, None]
+        angle = np.linspace(0.0, 2.0 * np.pi, 73)
+        radius = 10.0 - 2.0 * np.cos(around)
+
+        def grids(size: np.ndarray) -> tuple:
+
+            r = 58.0 + radius + size * np.sin(angle)
+            return 55.0 + size * np.cos(angle), np.cos(around) * r, np.sin(around) * r
+
+        bore, shell = grids(radius - 2.0), grids(radius)
+        if skirt:
+            middle = np.array([0.0, length]), np.full(2, 0.5 * (innerRadius + outerRadius))
+            shell = printPreparation.skirtedSweep(*shell, 1.0, limit, middle)
+
+        def ring(name: str, sweep: tuple) -> Swept:
+
+            grid = np.transpose(np.stack(sweep, axis = -1), (1, 0, 2))
+            grid[-1], grid[:, -1] = grid[0], grid[:, 0]
+            return Swept(name, grid, sectionDegree = 1, ring = True)
+
+        feed = tube(1.0, (-1.0, 59.0 - 2.5, 0.0), (55.0, 59.0 - 2.5, 0.0), openEnds = (0,))
+        report = check(PartBodies('scroll', [annulus(), ring('shell', shell)], [feed], copies = 1,
+                                  bores = [ring('bore', bore)]), tilt = 0.0)
+        outside = [region for region in report['regions'] if region['kind'] == 'outside']
+        if skirt:
+            assert not outside and report['supports']['columns'] == 0
+        else:
+            assert outside[0]['body'] == 'shell' and report['supports']['tallest_mm'] > 20.0
+
     def testASealedNetworkDoesNotDrain(self):
 
         along = tube(4.0, (10.0, 50.0, 0.0), (70.0, 50.0, 0.0), 'along')
@@ -402,6 +540,19 @@ class TestFusedParts:
         assert len(report['networks']) == 5
         assert not any(entry['drains'] for entry in report['networks'])
         assert not report['prints']
+
+    def testAPocketSealedInTheMetalIsReported(self):
+
+        # A block cut from inside the annulus before the channels are: a cavity no passage reaches
+        bodies = throughChannels(2.0, copies = 2)
+        ends = np.array([[[35.0, y, z], [45.0, y, z]] for y, z in ((-2.0, 47.0), (2.0, 47.0), (2.0, 53.0), (-2.0, 53.0),
+                                                                  (-2.0, 47.0))])
+        assert not check(bodies, tilt = 0.0)['pockets']
+        bodies.trims = [Swept('block', ends, 1)]
+        report = check(bodies, tilt = 0.0)
+        assert [pocket['volume_mm3'] for pocket in report['pockets']] == pytest.approx([10.0 * 4.0 * 6.0], rel = 1e-9)
+        assert report['pockets'][0]['axial_mm'] == pytest.approx(-40.0)
+        assert not report['prints'] and any('pocket' in finding for finding in printPreparation.findings(report))
 
     def testTheSmallestPassage(self):
 

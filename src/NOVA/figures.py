@@ -1690,6 +1690,7 @@ def printOverhangsFigure(nozzle):
     The cooled nozzle standing on the build plate in the fused part's print orientation, with the
     overhangs that need action: on the outside, where an external support goes, drawn with the
     envelope of the supports under it; on a passage wall, where the part will not print as drawn.
+    A part with datums shows each one as printed (`datumFeatures`).
 
     The jacket's hot wall and shell are revolved from their contours; the overhangs are the facets
     the print check wrote (`printPreparation.readOverhangs`), thinned evenly for the view where
@@ -1757,6 +1758,14 @@ def printOverhangsFigure(nozzle):
                                        j = index[:, 1], k = index[:, 2], color = color, opacity = 1.0, name = name,
                                        showlegend = True, flatshading = True, hoverinfo = 'name'))
 
+    datums = nozzle.fusedPartReport.get('datums')
+    if datums is not None:
+        for (key, surface), color in zip(_datumSurfaces(datums).items(), ('blue', 'green', 'yellow')):
+            standing = upright(surface)
+            figure.add_trace(go.Surface(x = standing[..., 0], y = standing[..., 1], z = standing[..., 2],
+                                        colorscale = _solid(_color(color)), showscale = False, showlegend = True,
+                                        name = f"Datum {key}, {datums[key]['feature']}", hoverinfo = 'name'))
+
     verdict = 'prints' if report['prints'] else 'will not print as drawn'
     figure.update_layout(
         scene = dict(xaxis_title = 'Across the plate [mm]', yaxis_title = 'Across the plate [mm]',
@@ -1766,6 +1775,33 @@ def printOverhangsFigure(nozzle):
         scene_aspectmode = 'data', showlegend = True)
     figure.update_layout(**_sceneLayout())
     return figure
+
+def _datumSurfaces(datums: dict) -> dict:
+
+    '''
+
+    The three datums of a fused part as printed, each a grid of points in the export frame [mm]: the
+    end face an annulus, the band's land a cylinder with the flat's side of it left out, and the flat
+    across the land.
+
+    '''
+
+    plane, band, flat = datums['A'], datums['B'], datums['C']
+    axial = -np.asarray(band['printedAxial_mm'])
+    half = np.arccos(flat['printedDistance_mm'] / band['printedRadius_mm'])
+    middle = np.radians(flat['clocking_deg'])
+
+    def ring(x, radius, clocking) -> np.ndarray:
+
+        x, radius, clocking = np.broadcast_arrays(x, radius, clocking)
+        return np.stack([x, -radius * np.sin(clocking), radius * np.cos(clocking)], axis = -1)
+
+    around = np.linspace(0.0, 2.0 * np.pi, 121)
+    beside = middle + np.linspace(half, 2.0 * np.pi - half, 121)
+    edges = middle + np.array([-half, half])
+    return {'A': ring(-plane['printedAxial_mm'], np.array([[plane['innerRadius_mm']], [plane['outerRadius_mm']]]), around),
+            'B': ring(axial[:, None], band['printedRadius_mm'], beside),
+            'C': ring(axial[:, None], band['printedRadius_mm'], edges)}
 
 def _printBedTrace(nozzle):
 

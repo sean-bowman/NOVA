@@ -54,6 +54,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `coolingShowcase_*3D.png` | The channel split, or the alternating families joined by their return bends, in three dimensions |
 | `coolingCapabilities.png` | Which cooling features each of those engines uses |
 | `printCheckTilts.png` | The fused part's print check on one part standing each way up: the overhangs that need a support from outside, and those on passage walls that will not print. `printCheckStudy.json` holds the check on every engine at both tilts |
+| `printShapes.png` | What the shipped nozzle's part is drawn with to print on its exit plane and to be measured: the outlet volute's roof and skirt, and the three datums as finished and with their machining stock |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
 | `fieldPressure.png` | Static pressure over the same field, on a logarithmic scale |
