@@ -431,6 +431,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.printOverhangAngle             = valueOr('printOverhangAngle', 45.0)
         nozzle.printUnsupportedHole           = valueOr('printUnsupportedHole', 6.35e-3)
         nozzle.printSmallestHole              = valueOr('printSmallestHole', 0.762e-3)
+        nozzle.printMachiningStock            = valueOr('printMachiningStock', 0.0)
         nozzle.filename                       = inputsPath['filename']
 
     # If exporting is on, make the export directory
@@ -634,9 +635,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             raise InvalidInputError(
                 message = f'{key} is a hole diameter [m] and must be positive.',
                 parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m]')
+    if not nozzle.printMachiningStock >= 0.0:
+        raise InvalidInputError(
+            message = 'printMachiningStock is the metal added to each flat end face to be machined off [m], zero or more.',
+            parameterName = 'printMachiningStock', value = nozzle.printMachiningStock, validRange = '>= 0 [m]')
 
-    # A printability support is a shape, not a flag: 'thick' and 'thin' draw different supports
-    # and 'off' draws none, so a boolean cannot select one.
+    # A printability shaping is a shape, not a flag: 'thick' and 'thin' draw different supports,
+    # 'roof' points the crown at the build direction and 'off' does none, so a boolean cannot select one.
     for flag, key in (('makeInletVolute', 'inletVolutePrintability'),
                       ('makeOutletVolute', 'outletVolutePrintability')):
         if getattr(nozzle, flag) != 'on':
@@ -647,11 +652,18 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = key,
                 value = getattr(nozzle, key),
                 validRange = ', '.join(VOLUTEPRINTABILITY))
+        # A roof is drawn in each section's meridional plane, which holds the build direction only
+        # when it runs along the axis
+        if getattr(nozzle, key) == 'roof' and nozzle.printTilt not in (0.0, 180.0):
+            raise InvalidInputError(
+                message = (f"{key} 'roof' points each section's crown at the build direction, which it can do for "
+                           f'a build along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
+                parameterName = 'printTilt', value = nozzle.printTilt, validRange = '0 or 180 [deg] with a roof')
 
     # A drawn support takes its wall's width, one value or one per cross section of its volute
     for flag, key, widthKey in (('makeInletVolute', 'inletVolutePrintability', 'inletVoluteSupportThickness'),
                                 ('makeOutletVolute', 'outletVolutePrintability', 'outletVoluteSupportThickness')):
-        if getattr(nozzle, flag) != 'on' or getattr(nozzle, key) == 'off':
+        if getattr(nozzle, flag) != 'on' or getattr(nozzle, key) not in ('thick', 'thin'):
             continue
         width = np.atleast_1d(np.asarray(getattr(nozzle, widthKey), dtype = float))
         sections = getattr(nozzle, 'numCSVolute', None)

@@ -2,7 +2,7 @@
 
 '''
 
-How the fused part prints in a chosen build orientation.
+How the fused part prints in a chosen build orientation, and the shapes that let it.
 
 A powder bed builds a part in layers on a plate. Each layer is laid on the one below, so a surface
 that faces down at a shallow angle to the plate has little or nothing under it and needs a support
@@ -16,10 +16,13 @@ This module reads the fused part's mesh (`fusedPart.MeshPart`) and says, for one
 - how wide each region is, against the widest a horizontal hole of the largest unsupported diameter
   leaves unsupported at its crown;
 - which regions need an external support and which, on a passage wall, will not print;
+- where each support stands and how tall it is;
 - whether every coolant network has a way for unfused powder to leave;
 - the narrowest passage, against the smallest hole the process holds open.
 
-It changes nothing. The supports it calls for are S7's second part (docs/structuralGeometryRoadmap.md).
+It also holds the shapes the part is given to print: the pointed roof that lets a volute's bore
+print with nothing inside it, and the ring that squares a jacket end face and carries its machining
+stock (S7 of docs/structuralGeometryRoadmap.md).
 
 **Build orientation.** `printTilt` is the angle between the nozzle axis and the build direction (the
 plate's normal, pointing away from it). At 0 the exit plane sits on the plate and the forward end is
@@ -46,6 +49,27 @@ reads a strip by its breadth and a patch by its span, wherever a region curves.
 where it holds a volute bore, whose powder leaves through the feed or drain line joined at the
 scroll throat (S2). A network with neither is a sealed cavity full of powder.
 
+**Roofs.** A volute whose printability is 'roof' has the crown of its bore and of its shell
+replaced by two lines tangent to the section at the overhang limit either side of the build
+direction, meeting at an apex (`roofSection`): the convex hull of the section and the apex. A
+circle of radius R becomes the squircle's teardrop, gaining R^2 (1 - pi / 4) of area with its apex
+R sqrt(2) from the centre. The shell's roof lines are tangent to the shell at the same angles, so
+they stand the wall's thickness off the bore's. Each section is roofed in its own meridional plane,
+which holds the build direction only for a build along the axis, so a roof asks for a tilt of 0 or
+180. The roof is drawn after the scroll is sized and is not counted by its area law or its hoop
+wall.
+
+**End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens
+through takes a ring of revolution (`endFaceRing`): out to a plane normal to the axis beyond the
+face's outer corner by the machining stock. A bell's jacket ends on the normal from its last wall
+station, a few degrees off radial, so without the ring the face that stands on the plate touches it
+along its inner edge only.
+
+**Supports.** Under each outside region that needs one, a column drops from each facet down the
+build direction to the first surface of the part below or to the plate (`supportColumns`), cast
+against the part's mesh. The columns' envelope is the space a support fills; a lattice fills a
+fraction of it.
+
 **Smallest passage.** Each passage's section is measured at every station along it: twice the least
 distance from the section's centroid to its outline, which is the diameter of a round section and
 the short side of a rectangular one. A passage below the smallest printable hole may close as it
@@ -63,7 +87,10 @@ face at the limit passes and one a degree shallower is flagged. The build direct
 stated convention for each tilt and clocking, and a round and a rectangular section measure their
 diameter and short side. On parts fused by the mesh kernel, a ring bore 12 mm across whose section
 has a square corner prints with the corner up and fails turned over, its crown within 2 percent
-of the closed-form width.
+of the closed-form width. A roofed circle is the squircle to 1e-4 of its area, its apex R sqrt(2)
+from the centre and both faces at the limit. A stock ring adds its closed-form volume of revolution
+to 1e-12. A support column's drop matches the vertical chord across a bore to 0.1 mm and the height
+above the plate exactly.
 
 **The limits are inputs, not results.** The defaults are the basic L-PBF design rules in Gradl,
 "Advanced and Additive Manufacturing Technologies for Liquid Rocket Engine Components", AIAA liquid
@@ -91,8 +118,9 @@ from dataclasses import dataclass
 # Third-party imports
 import numpy as np
 
-__all__ = ['PrintSettings', 'announce', 'buildDirection', 'checkPrint', 'findings', 'holeCrownWidth', 'overhangRegions',
-           'passageSizes', 'readOverhangs', 'regionWidth', 'uprightRotation']
+__all__ = ['PrintSettings', 'announce', 'axialUp', 'buildDirection', 'checkPrint', 'endFace', 'endFaceRing',
+           'findings', 'holeCrownWidth', 'overhangRegions', 'passageSizes', 'readOverhangs', 'regionWidth',
+           'roofSection', 'roofedSweep', 'supportColumns', 'uprightRotation']
 
 angleTolerance = 0.1            # [deg] how near the overhang limit a facet counts as at it
 plateTolerance = 1.0e-3         # [mm] how near the plate a facet's corners lie to rest on it
@@ -124,6 +152,8 @@ class PrintSettings:
         Diameter of the largest horizontal round hole that prints without support [mm].
     smallestHole : float
         Diameter of the smallest hole the process holds open [mm].
+    machiningStock : float
+        Metal added to each flat end face of the jacket, to be machined off [mm].
 
     '''
 
@@ -132,6 +162,7 @@ class PrintSettings:
     overhangAngle:   float = 45.0
     unsupportedHole: float = 6.35
     smallestHole:    float = 0.762
+    machiningStock:  float = 0.0
 
     def __post_init__(self):
 
@@ -141,6 +172,8 @@ class PrintSettings:
             raise ValueError(f'The overhang limit lies between 0 and 90 degrees, not {self.overhangAngle:g}.')
         if self.unsupportedHole <= 0.0 or self.smallestHole <= 0.0:
             raise ValueError('The largest unsupported hole and the smallest hole are positive diameters.')
+        if self.machiningStock < 0.0:
+            raise ValueError(f'The machining stock is a thickness, not {self.machiningStock:g}.')
 
 def buildDirection(tilt: float, clocking: float = 0.0) -> np.ndarray:
 
@@ -199,6 +232,243 @@ def uprightRotation(up: np.ndarray) -> np.ndarray:
     across = np.cross(up, [0.0, 0.0, 1.0] if abs(up[2]) < 0.9 else [0.0, 1.0, 0.0])
     across /= np.linalg.norm(across)
     return np.vstack([across, np.cross(up, across), up])
+
+#----------------------------------------------------------------------#
+# -- Pointed roofs -- #
+#----------------------------------------------------------------------#
+
+def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle: float) -> tuple:
+
+    '''
+
+    A closed convex section in a meridional plane with its crown replaced by a pointed roof.
+
+    The crown is the part of the outline that faces the build direction closer than the overhang
+    limit allows. The roof is the two lines tangent to the section whose outward normals stand the
+    limit either side of the build direction, meeting at an apex: the convex hull of the section
+    and the apex. A circle of radius R gains a roof of R^2 (1 - pi / 4) at a 45 degree limit and
+    becomes the squircle's teardrop, its apex R sqrt(2) from the centre. The points keep their
+    number: those on the crown move onto the two lines, the middle one to the apex.
+
+    Parameters:
+    -----------
+    axial, radial : numpy.ndarray
+        The outline, its first point repeated last [any length unit].
+    up : float
+        +1 where the build direction is NOVA's own axial direction, -1 where it is the reverse.
+    overhangAngle : float
+        The limit [deg].
+
+    Returns:
+    --------
+    tuple
+        The roofed outline (axial, radial), and the index of its apex, or None where the section
+        needs no roof.
+
+    '''
+
+    axial, radial = np.array(axial, dtype = float), np.array(radial, dtype = float)
+    closed = np.hypot(axial[0] - axial[-1], radial[0] - radial[-1]) <= 1e-12 * (1.0 + np.abs(axial).max())
+    x, r = (axial[:-1], radial[:-1]) if closed else (axial, radial)
+    count = len(x)
+    limit = math.radians(overhangAngle)
+
+    # The support lines: outward normals the limit either side of up, in (axial, radial)
+    normals = np.array([[up * math.cos(limit), side * math.sin(limit)] for side in (1.0, -1.0)])
+    reach = normals @ np.vstack([x, r])
+    touch = np.argmax(reach, axis = 1)
+    apex = np.linalg.solve(normals, reach[np.arange(2), touch])
+    top = int(np.argmax(up * x))
+    if up * (apex[0] - x[top]) <= 1e-9 * (1.0 + np.abs(x).max()):
+        return axial, radial, None
+
+    # The crown runs from one touch point to the other through the top
+    def between(start: int, stop: int) -> list:
+
+        return [(start + k) % count for k in range(1, (stop - start) % count)]
+
+    first, second = between(touch[0], touch[1]), between(touch[1], touch[0])
+    crown, (start, stop) = (first, touch) if top in first else (second, touch[::-1])
+    if not crown:
+        return axial, radial, None
+    middle = len(crown) // 2
+    begin, end = np.array([x[start], r[start]]), np.array([x[stop], r[stop]])
+    for j, index in enumerate(crown):
+        if j < middle:
+            point = begin + (j + 1) / (middle + 1) * (apex - begin)
+        elif j == middle:
+            point = apex
+        else:
+            point = apex + (j - middle) / (len(crown) - middle) * (end - apex)
+        x[index], r[index] = point
+    if closed:
+        x, r = np.append(x, x[0]), np.append(r, r[0])
+    return x, r, crown[middle]
+
+def roofedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float) -> tuple:
+
+    '''
+
+    A swept body whose sections each lie in a meridional plane, every one of them roofed
+    (`roofSection`): a volute's bore or its shell, for a build along the nozzle axis.
+
+    Parameters:
+    -----------
+    x, y, z : numpy.ndarray
+        (sections, points) in NOVA's own frame, one section a row [m].
+    up : float
+        +1 where the build direction is NOVA's own axial direction, -1 where it is the reverse.
+    overhangAngle : float
+        The limit [deg].
+
+    '''
+
+    x, y, z = (np.array(values, dtype = float) for values in (x, y, z))
+    for row in range(x.shape[0]):
+        radius = np.hypot(y[row], z[row])
+        # The section's meridional plane, at the clocking of its centre
+        clocking = math.atan2(float(z[row].mean()), float(y[row].mean()))
+        axial, radius, _ = roofSection(x[row], radius, up, overhangAngle)
+        x[row], y[row], z[row] = axial, radius * math.cos(clocking), radius * math.sin(clocking)
+    return x, y, z
+
+def axialUp(tilt: float) -> float:
+
+    '''
+
+    NOVA's own axial direction along the build direction, -1 at a tilt of 0 (the forward end up) and
+    +1 at 180. A roof is drawn in each section's meridional plane, which holds the build direction
+    only when it runs along the axis.
+
+    Raises:
+    -------
+    ValueError
+        At any other tilt.
+
+    '''
+
+    if abs(tilt) < 1e-9:
+        return -1.0
+    if abs(tilt - 180.0) < 1e-9:
+        return 1.0
+    raise ValueError(f'A volute roof is drawn for a build along the nozzle axis, printTilt 0 or 180, not {tilt:g}.')
+
+#----------------------------------------------------------------------#
+# -- End faces and supports -- #
+#----------------------------------------------------------------------#
+
+def endFace(outline: list, outward: float) -> tuple | None:
+
+    '''
+
+    The straight end face of a closed meridional outline at one axial end: the two-point piece that
+    holds the outline's axial extreme and runs nearer radial than axial. None where that end is not
+    a face, as at a shroud's climb.
+
+    Parameters:
+    -----------
+    outline : list
+        (axial, radial) pieces in loop order [mm], in the export frame.
+    outward : float
+        +1 for the end toward +X (the forward end), -1 for the end toward -X (the aft end).
+
+    '''
+
+    extreme = max(float(np.max(outward * np.asarray(axial))) for axial, _ in outline)
+    faces = [(axial, radial) for axial, radial in outline if len(axial) == 2
+             and abs(axial[1] - axial[0]) <= abs(radial[1] - radial[0])
+             and abs(outward * max(axial, key = lambda value: outward * value) - extreme) < 1e-6]
+    return faces[0] if len(faces) == 1 else None
+
+def endFaceRing(face: tuple, outward: float, stock: float) -> list | None:
+
+    '''
+
+    A ring of revolution on an end face that squares it to the axis and carries it out by the
+    machining stock: the face, then out to a plane normal to the axis `stock` beyond its outer
+    corner, and back. It shares the face exactly, so it joins the outline it stands on without a
+    boolean (`fusedPart.spliceOutlines`). None where the face is square already and there is no
+    stock.
+
+    Parameters:
+    -----------
+    face : tuple
+        The face, (axial, radial) of its two ends [mm].
+    outward : float
+        +1 where the face looks toward +X, -1 toward -X.
+    stock : float
+        Thickness to machine off [mm].
+
+    '''
+
+    (a0, a1), (r0, r1) = (np.asarray(values, dtype = float) for values in face)
+    plane = outward * max(outward * a0, outward * a1) + outward * stock
+    corners = [(a0, r0), (a1, r1), (plane, r1), (plane, r0)]
+    pieces = [(np.array([p[0], q[0]]), np.array([p[1], q[1]])) for p, q in zip(corners, corners[1:] + corners[:1])
+              if math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-9]
+    return pieces if len(pieces) >= 3 else None
+
+def supportColumns(solid, vertices: np.ndarray, triangles: np.ndarray, facets: np.ndarray, up: np.ndarray,
+                   plate: float) -> tuple:
+
+    '''
+
+    A column under each facet that needs a support, down the build direction to the first surface
+    of the part below it or to the plate. A column is the facet swept down by the drop from its
+    centroid, a prism whose volume is the facet's footprint on the plate times that drop: the
+    envelope a support fills, which a lattice fills only in part.
+
+    Parameters:
+    -----------
+    solid : manifold3d.Manifold
+        The part, which the drop is cast against.
+    vertices, triangles : numpy.ndarray
+        Its mesh [mm].
+    facets : numpy.ndarray
+        The facets to support.
+    up : numpy.ndarray
+        The build direction.
+    plate : float
+        The plate's height along `up` [mm].
+
+    Returns:
+    --------
+    tuple
+        The columns as (n, 3, 3) facet corners, eight facets to a column, facing out; and a dict of
+        their envelope volume [mm^3], their footprint on the plate and on the part [mm^2], and the
+        tallest [mm].
+
+    '''
+
+    corners = vertices[triangles[facets]]
+    normals, areas, centroids = _facets(vertices, triangles[facets])
+    heights = centroids @ up - plate
+    drops, onPart = heights.copy(), np.zeros(len(facets), dtype = bool)
+    clearance = 1e-3                                       # [mm] the ray starts this far under its facet
+    for k, centre in enumerate(centroids):
+        start, length = centre - clearance * up, heights[k] + 1.0
+        for hit in solid.ray_cast(tuple(start), tuple(centre - length * up)):
+            drop = clearance + hit.distance * (length - clearance)
+            if drop < heights[k] - clearance:
+                drops[k], onPart[k] = drop, True
+            break
+    footprint = areas * np.abs(normals @ up)
+
+    # Each column: its facet turned to face up, its foot, and a quad on each edge
+    feet = corners - drops[:, None, None] * up
+    top, foot = corners[:, ::-1], feet
+    sides = []
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        sides += [np.stack([corners[:, i], feet[:, i], feet[:, j]], axis = 1),
+                  np.stack([corners[:, i], feet[:, j], corners[:, j]], axis = 1)]
+    columns = np.stack([top, foot] + sides, axis = 1)
+    # Facing out: a column enclosing negative volume is turned over
+    signed = np.einsum('cfi,cfi->c', columns[:, :, 0], np.cross(columns[:, :, 1], columns[:, :, 2])) / 6.0
+    columns[signed < 0] = columns[signed < 0][:, :, ::-1]
+    summary = {'columns': int(len(facets)), 'volume_mm3': float(np.sum(footprint * drops)),
+               'onPlate_mm2': float(np.sum(footprint[~onPart])), 'onPart_mm2': float(np.sum(footprint[onPart])),
+               'tallest_mm': float(drops.max()) if len(drops) else 0.0}
+    return columns.reshape(-1, 3, 3), summary
 
 #----------------------------------------------------------------------#
 # -- Overhangs -- #
@@ -445,7 +715,8 @@ def checkPrint(mesh, settings: PrintSettings) -> tuple:
     --------
     tuple
         The report, a dict; the facets of every region wider than the limit as an (n, 3, 3) array
-        of corners [mm], for a mesh of what needs action; and per facet, True on a passage wall.
+        of corners [mm], for a mesh of what needs action; per facet, True on a passage wall; and
+        the support columns under the outside regions (`supportColumns`) as (n, 3, 3) corners.
 
     '''
 
@@ -513,7 +784,9 @@ def checkPrint(mesh, settings: PrintSettings) -> tuple:
                                    and (narrowest is None or narrowest[1] >= settings.smallestHole),
     }
     action = np.concatenate(actionFacets) if actionFacets else np.zeros(0, dtype = np.int64)
-    return report, vertices[triangles[action]], inside[action]
+    supported = action[~inside[action]]
+    columns, report['supports'] = supportColumns(mesh.part, vertices, triangles, supported, up, plate)
+    return report, vertices[triangles[action]], inside[action], columns
 
 def readOverhangs(path: str, most: int = viewFacets) -> dict | None:
 
@@ -580,7 +853,7 @@ def findings(report: dict) -> list:
                     f"{report['smallestHole_mm']:.2f} mm smallest hole the process holds open.")
     return said
 
-def announce(report: dict | None, overhangsPath: str) -> dict | None:
+def announce(report: dict | None, stem: str) -> dict | None:
 
     '''
 
@@ -591,13 +864,14 @@ def announce(report: dict | None, overhangsPath: str) -> dict | None:
     -----------
     report : dict | None
         The fused part report's `print` entry; None where the part had no print check.
-    overhangsPath : str
-        Where the check wrote the facets that need action.
+    stem : str
+        The part's path and name, beside which the check wrote `Overhangs.stl` and `Supports.stl`.
 
     Returns:
     --------
     dict | None
-        Those facets for the run's 3D view (`readOverhangs`), or None.
+        The overhangs for the run's 3D view (`readOverhangs`), with the support columns under
+        'supports' (n, 3, 3) [mm] where there are any; None where there was no check.
 
     '''
 
@@ -607,6 +881,15 @@ def announce(report: dict | None, overhangsPath: str) -> dict | None:
         return None
     print(f"  Printed at a tilt of {report['tilt_deg']:g} degrees: {report['externalSupportArea_mm2']:.0f} mm^2 "
           'to support from outside' + ('' if report['prints'] else ', and it will not print as drawn'))
+    supports = report.get('supports') or {}
+    if supports.get('columns'):
+        print(f"  Supports: {1e-3 * supports['volume_mm3']:.0f} cm^3 of envelope under {supports['onPlate_mm2']:.0f} mm^2 "
+              f"from the plate and {supports['onPart_mm2']:.0f} mm^2 from the part, {supports['tallest_mm']:.0f} mm at "
+              'the tallest')
     for finding in findings(report):
         warnings.warn(finding, stacklevel = 3)
-    return readOverhangs(overhangsPath)
+    facets = readOverhangs(stem + 'Overhangs.stl') or {'corners': np.zeros((0, 3, 3), np.float32),
+                                                       'passage': np.zeros(0, dtype = bool), 'facets': 0}
+    columns = readOverhangs(stem + 'Supports.stl')
+    facets['supports'] = columns['corners'] if columns is not None else np.zeros((0, 3, 3), np.float32)
+    return facets

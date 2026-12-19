@@ -92,7 +92,7 @@ The trial found bodies NOVA did not build, without which the shipped engine's pa
 
 A multi-pass jacket's shell closes in the larger of its two families at each station. On the F-1-like example the last down channel is 3 mm larger in radius than the up channel beside it and stood 1 mm out through a shell that followed the up channels alone.
 
-The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the shipped and example engines, which pulls the shipped outlet volute's scroll in from 133 to 108 mm.
+The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the shipped and example engines. The shipped outlet volute's flare climbs at 45 degrees to print (S7), and its scroll sits at a radius of 98 mm, 5.1 mm clear of the wall.
 
 ### S2. Feed and drain lines
 
@@ -131,11 +131,18 @@ The fused part prints in one orientation, and each surface's angle to the build 
 
 The report's `print` entry holds the results, `<name>PartOverhangs.stl` the facets that need action (attribute word 1 on a passage wall), and the GUI's Print overhangs view draws them on the part standing on its plate. The check is unvalidated: its geometry reproduces closed forms to 0.5 percent, and no part it passed or flagged has been compared with a build.
 
-On the shipped and example engines at the default limits (`featureShowcase/buildPrintShowcase.py`; the widest region past the limit on each passage, in mm, against 4.86 mm, the crown of a 6.35 mm hole):
+**Shaping and supports.** Three more pieces make a part printable and say what printing it takes:
+- **Roofs.** A volute whose printability is `roof` has the crown of its bore and of its shell pointed at the build direction once the scroll is sized: the two lines tangent to the section at the overhang limit either side of it, meeting at an apex (`printPreparation.roofSection`). A circle becomes the squircle's teardrop, and any section takes one. The roof is drawn in each section's meridional plane, so it asks for a build along the axis, `printTilt` 0 or 180. The area law and the hoop wall are the section's own: the roof adds void the scroll's sizing does not count, and its flat faces carry the pressure in bending, which is S8's to check.
+- **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens through is squared to the axis by a ring of revolution that shares it, and carried out by `printMachiningStock`. A bell's jacket ends on the normal from its last wall station, 9 degrees off radial on the shipped engine, so without the ring the face on the plate touched it along its inner edge only. No standard sets a machining allowance for powder bed fusion, so the stock is 0 unless set.
+- **Supports.** Under each outside region that needs one, a column drops from each facet down the build direction to the part below or to the plate, cast against the part's mesh. `<name>PartSupports.stl` is their envelope; the report gives its volume, its footprint on the plate and on the part, and the tallest column.
+
+**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. With the fused part on it prints with nothing on a passage wall past the limit, at 78.49 kg. Its supports all stand under the two volute shells and on the part: the outlet volute hangs over the chamber, and its columns drop up to 470 mm to the bell's shell, an envelope of 8.5 L.
+
+On the shipped and example engines at the default limits (`featureShowcase/buildPrintShowcase.py`; the widest region past the limit on each passage, in mm, against 4.86 mm, the crown of a 6.35 mm hole; the support envelope in cm^3 and the tallest column in mm):
 
 | Engine | Exit plane on the plate (0) | Forward end on the plate (180) | Narrowest passage [mm] |
 | --- | --- | --- | --- |
-| NOVANozzle | outlet volute 42.4, inlet manifold 23.1, channel 6.7 | outlet volute 42.4, return bend 11.7, inlet manifold 23.1, channel 6.3 | 3.96 |
+| NOVANozzle | prints; supports 8461, 470 | outlet volute 42.5, return bend 12.0, inlet manifold 24.4 | 3.96 |
 | novaSinglePass | outlet volute 42.4, inlet volute 34.4, channel 6.8 | outlet volute 42.4, inlet volute 34.4, channel 6.0 | 4.61 |
 | novaSinglePass, squircle volutes at -45 | outlet volute 43.6, inlet volute 35.7, channel 6.5 | channel 6.5 | 4.61 |
 | keroloxF1 | return bend 13.1 | return bend 28.6 | 14.60 |
@@ -143,13 +150,17 @@ On the shipped and example engines at the default limits (`featureShowcase/build
 | methaloxBooster | outlet volute 48.0, channel 5.6 | outlet volute 48.0, channel 5.6 | 2.93 |
 | ssmeNozzle | prints | prints | 1.02 |
 
-- A circular volute's bore, 30 to 63 mm across, fails at its crown either way up.
-- The squircle section prints its bore only with its square corner pointing up: turned 45 degrees toward the exit (`inletVoluteTilt`, `outletVoluteTilt` of -45) and standing on its forward end. At a volute tilt of 0 the corner leaves a flat top and the bore fails either way up.
-- A channel turns from the wall out into its volute's port through a horizontal run. On every engine with a volute that run is wider than 6.35 mm, 7 to 9 mm, and fails in both orientations.
-- A return bend's arch faces the plate when the exit is up, 11.7 mm wide on the shipped engine and 28.6 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 13.1 mm wide on the F-1-like example.
-- The two engines without volutes print as drawn: a jacket of revolution with channels running along its wall has nothing past the limit inside it.
+- The shipped engine's roofs point toward its forward end, so turned over they point at the plate and its bores fail.
+- The example engines keep their volutes as drawn. A circular volute's bore, 30 to 63 mm across, fails at its crown either way up, and the channel's horizontal run into each volute port is 7 to 9 mm across. A falling flare at the single-pass example's aft volute would set the volute over its radiative extension's wall, which the volute build refuses.
+- The squircle section prints its bore with its square corner pointing up: turned 45 degrees toward the exit (`inletVoluteTilt`, `outletVoluteTilt` of -45) and standing on its forward end. At a volute tilt of 0 the corner leaves a flat top and the bore fails either way up.
+- A return bend's arch faces the plate when the exit is up, 12.0 mm wide on the shipped engine and 28.6 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 13.1 mm wide on the F-1-like example. The shipped engine's bends print with the exit down.
+- The squared end face takes the F-1-like example's 3528 cm^2 of outside overhang at its aft face to none.
+- The two engines without volutes print as drawn either way up.
 
-Still to build: supports grown from the plate or the part below under each outside region, as a body of their own beside the part; reshaping where it can, such as a pointed roof on a horizontal run; machining stock on sealing faces and on the face that stands on the plate; and a datum feature that gives inspection something to measure from.
+Still to build:
+
+- **Datums.** Inspection measures from three features. Datum A is the machined end face that stands on the plate. Datum B is a turned band on the outside of the shell, which sets the axis. Datum C is a flat that clocks the volute ports about that axis.
+- **Volute skirt.** A self-supporting skirt under a volute that hangs over the part, in place of the columns under the shipped engine's outlet volute.
 
 ### S8. Structural margins
 

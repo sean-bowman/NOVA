@@ -222,6 +222,28 @@ def _sectionDegree(shape: str | None) -> int:
 
     return 3 if shape == 'circle' else 1
 
+def voluteSectionDegree(nozzle, side: str) -> int:
+
+    '''
+
+    Spline degree round a volute's section (`_sectionDegree`). A roofed section has a corner at its
+    apex whatever its family, so it is a polyline.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A nozzle with the volute built.
+    side : str
+        'Inlet' or 'Outlet'.
+
+    '''
+
+    if getattr(nozzle, f'{side.lower()}VolutePrintability', None) == 'roof':
+        return 1
+    volute = getattr(nozzle, f'{side.lower()}Volute', None)
+    shape = getattr(volute, 'crossSectionType', None) or getattr(nozzle, f'{side.lower()}VoluteCrossSection', None)
+    return _sectionDegree(shape)
+
 def exportStep(nozzle, stem: str) -> list:
 
     '''
@@ -332,7 +354,7 @@ def exportStep(nozzle, stem: str) -> list:
     for side in ('Inlet', 'Outlet'):
         if getattr(nozzle, f'{side.lower()}Volute', None) is None:
             continue
-        voluteDegree = _sectionDegree(getattr(nozzle, f'{side.lower()}VoluteCrossSection', None))
+        voluteDegree = voluteSectionDegree(nozzle, side)
         passage = voluteArrays(nozzle, f'{side}Volute')
         swept(f'{side}Volute', *passage, 1, voluteDegree)
         swept(f'{side}VoluteShell', *voluteArrays(nozzle, f'{side}VoluteShell'), 1, voluteDegree,

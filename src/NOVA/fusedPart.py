@@ -18,7 +18,9 @@ validity check has passed a part whose sixty channels never broke into their vol
 the mesh part. Both kernels are optional, the `cad` extra, and are imported only here.
 
 **The bodies.** The metal is the jacket, the shrouds and the collar round an inlet manifold's ports,
-solids of revolution, and each volute's shell. The passages are one pitch of channels, the same all
+solids of revolution, and each volute's shell. Each straight end face of the jacket that no shroud
+starts on and no channel opens through is squared to the axis and carries the machining stock
+(`printPreparation.endFaceRing`). The passages are one pitch of channels, the same all
 the way round the axis, and each volute's bore. A pitch holds everything that repeats with the up
 channels: the channel, or a split channel's parent and two daughters, and in a multi-pass jacket the
 down channel, its return bend and its port into the inlet manifold. It is joined once and then
@@ -259,7 +261,8 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
 
     '''
 
-    from .exports import _sectionDegree, exportFrame, jacketOutline, voluteArrays
+    from .exports import _sectionDegree, exportFrame, jacketOutline, voluteArrays, voluteSectionDegree
+    from .printPreparation import endFace, endFaceRing
     from .materials import wallMaterialCurves
 
     if nozzle.makeCoolingChannels == 'off' or np.ndim(getattr(nozzle, 'xChannel', None)) != 2:
@@ -288,9 +291,7 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
     others = {key: [(-axial, radial) for axial, radial in inMillimeters(getattr(nozzle, key))]
               for key in ('inletShroudOutline', 'outletShroudOutline', 'inletCollarOutline')
               if getattr(nozzle, key, None) is not None}
-    metal = [Revolved('jacket', spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key]))]
-    if 'inletCollarOutline' in others:
-        metal.append(Revolved('port collar', others['inletCollarOutline']))
+    joined = spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key])
 
     # -- One pitch of passages -- #
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
@@ -306,20 +307,6 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         openEnds = tuple(end for end in (0, 1) if 'channel' in label and _opensAt(points, -end, endFaces))
         pitch.append(Swept(label, points, degree, openEnds = openEnds))
 
-    # -- The volutes -- #
-    bores, supports = [], []
-    for side in ('Inlet', 'Outlet'):
-        volute = getattr(nozzle, f'{side.lower()}Volute', None)
-        if volute is None:
-            continue
-        degree = _sectionDegree(volute.crossSectionType)
-        bores.append(Swept(f'{side.lower()} volute bore', grid(f'{side}Volute', 1), degree, ring = True))
-        metal.append(Swept(f'{side.lower()} volute shell', grid(f'{side}VoluteShell', 1), degree, ring = True))
-        for part in {'thick': ('Wall', 'Upper', 'Lower'), 'thin': ('Wall', 'Upper')}.get(volute.circlePrintability, ()):
-            points = np.stack(exportFrame(*voluteArrays(nozzle, f'{side}VoluteSupport{part}')), axis = -1)
-            supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
-                                  np.transpose(points, (1, 0, 2)), 1, ring = True))
-
     # The print check's orientation and limits, lengths onto millimeters. A nozzle pickled before
     # they existed takes the defaults
     defaults = PrintSettings()
@@ -328,7 +315,35 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         clocking = float(getattr(nozzle, 'printClocking', defaults.clocking)),
         overhangAngle = float(getattr(nozzle, 'printOverhangAngle', defaults.overhangAngle)),
         unsupportedHole = 1e3 * float(getattr(nozzle, 'printUnsupportedHole', 1e-3 * defaults.unsupportedHole)),
-        smallestHole = 1e3 * float(getattr(nozzle, 'printSmallestHole', 1e-3 * defaults.smallestHole)))
+        smallestHole = 1e3 * float(getattr(nozzle, 'printSmallestHole', 1e-3 * defaults.smallestHole)),
+        machiningStock = 1e3 * float(getattr(nozzle, 'printMachiningStock', 0.0) or 0.0))
+
+    # -- The jacket. Each end face no shroud starts on and no channel opens through is squared to the
+    # axis and carried out by the machining stock, by a ring that shares the face (`endFaceRing`) -- #
+    for outward in (-1.0, 1.0):
+        face = endFace(joined, outward)
+        if face is None or any(_opensAt(body.grid, -end, (face,)) for body in pitch for end in body.openEnds):
+            continue
+        ring = endFaceRing(face, outward, printing.machiningStock)
+        if ring is not None:
+            joined = spliceOutlines(joined, [ring])
+    metal = [Revolved('jacket', joined)]
+    if 'inletCollarOutline' in others:
+        metal.append(Revolved('port collar', others['inletCollarOutline']))
+
+    # -- The volutes -- #
+    bores, supports = [], []
+    for side in ('Inlet', 'Outlet'):
+        volute = getattr(nozzle, f'{side.lower()}Volute', None)
+        if volute is None:
+            continue
+        degree = voluteSectionDegree(nozzle, side)
+        bores.append(Swept(f'{side.lower()} volute bore', grid(f'{side}Volute', 1), degree, ring = True))
+        metal.append(Swept(f'{side.lower()} volute shell', grid(f'{side}VoluteShell', 1), degree, ring = True))
+        for part in {'thick': ('Wall', 'Upper', 'Lower'), 'thin': ('Wall', 'Upper')}.get(volute.circlePrintability, ()):
+            points = np.stack(exportFrame(*voluteArrays(nozzle, f'{side}VoluteSupport{part}')), axis = -1)
+            supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
+                                  np.transpose(points, (1, 0, 2)), 1, ring = True))
 
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
@@ -1597,11 +1612,13 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
     printing = None
     if bodies.printing is not None:
         report('Checking how it prints')
-        printing, corners, passage = checkPrint(mesh, bodies.printing)
+        printing, corners, passage, columns = checkPrint(mesh, bodies.printing)
         if len(corners):
             # The attribute word marks a passage wall's facets with 1, the outside's with 0
             writeFacets(stem + 'Overhangs.stl', corners, f'NOVA {bodies.name} overhangs, mm',
                         passage.astype(np.uint16))
+        if len(columns):
+            writeFacets(stem + 'Supports.stl', columns, f'NOVA {bodies.name} support envelope, mm')
 
     return {
         'name':                bodies.name,
@@ -1800,12 +1817,14 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
             raise FusedPartError(result['message'], check = result['failed'])
         for extension in ('.step', '.stl'):
             os.replace(os.path.join(folder, 'part' + extension), stem + extension)
-        # The overhangs that need action, where there are any; none left from an earlier run
-        overhangs = os.path.join(folder, 'partOverhangs.stl')
-        if os.path.isfile(overhangs):
-            os.replace(overhangs, stem + 'Overhangs.stl')
-        elif os.path.isfile(stem + 'Overhangs.stl'):
-            os.remove(stem + 'Overhangs.stl')
+        # The overhangs that need action and the supports under them, where there are any; none
+        # left from an earlier run
+        for kind in ('Overhangs', 'Supports'):
+            written = os.path.join(folder, f'part{kind}.stl')
+            if os.path.isfile(written):
+                os.replace(written, f'{stem}{kind}.stl')
+            elif os.path.isfile(f'{stem}{kind}.stl'):
+                os.remove(f'{stem}{kind}.stl')
 
     with open(stem + 'Report.json', 'w', encoding = 'utf-8', newline = '\n') as handle:
         json.dump(result, handle, indent = 2)

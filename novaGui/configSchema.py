@@ -1047,11 +1047,13 @@ groups = [
                      'grows, and so whether the growing sections reach toward the nozzle or away '
                      'from it. Inner grows them outward, clear of the wall.'),
         Field('inletVolutePrintability', 'Inlet printability shaping', 'choice', fold = 'Inlet volute',
-              choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin')], default = 'off',
+              choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin'), ('Roof', 'roof')], default = 'off',
               showWhen = _inletVoluteOn,
-              help = 'Overhang support drawn inside the inlet scroll. Thick braces it with a wall '
-                     'and two filleted transitions, thin with a wall and a wedge under the crown. '
-                     'Circular sections only.'),
+              help = 'How the inlet scroll is shaped for its overhang. Roof points the crown of the bore and '
+                     'its shell at the build direction (Print tilt 0 or 180), so the scroll prints with no '
+                     'support inside it. Thick braces the bore inside with a wall and two filleted '
+                     'transitions, thin with a wall and a wedge under the crown: circular sections only, '
+                     'and not in the fused part.'),
         Field('inletVoluteSupportThickness', 'Inlet support thickness', 'floatList', default = 0.75e-3,
               unit = 'm', showWhen = _inletSupportOn, fold = 'Inlet volute',
               help = 'Width of the inlet support\'s wall. One value, or a comma-separated list with '
@@ -1086,11 +1088,13 @@ groups = [
                      'grows, and so whether the growing sections reach toward the nozzle or away '
                      'from it. Inner grows them outward, clear of the wall.'),
         Field('outletVolutePrintability', 'Outlet printability shaping', 'choice', fold = 'Outlet volute',
-              choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin')], default = 'off',
+              choices = [('Off', 'off'), ('Thick', 'thick'), ('Thin', 'thin'), ('Roof', 'roof')], default = 'off',
               showWhen = _outletVoluteOn,
-              help = 'Overhang support drawn inside the outlet scroll. Thick braces it with a wall '
-                     'and two filleted transitions, thin with a wall and a wedge under the crown. '
-                     'Circular sections only.'),
+              help = 'How the outlet scroll is shaped for its overhang. Roof points the crown of the bore and '
+                     'its shell at the build direction (Print tilt 0 or 180), so the scroll prints with no '
+                     'support inside it. Thick braces the bore inside with a wall and two filleted '
+                     'transitions, thin with a wall and a wedge under the crown: circular sections only, '
+                     'and not in the fused part.'),
         Field('outletVoluteSupportThickness', 'Outlet support thickness', 'floatList', default = 0.75e-3,
               unit = 'm', showWhen = _outletSupportOn, fold = 'Outlet volute',
               help = 'Width of the outlet support\'s wall. One value, or a comma-separated list with '
@@ -1153,6 +1157,11 @@ groups = [
               showWhen = _fusedPartOn, fold = 'Print check',
               help = 'Diameter of the smallest hole the process holds open, 0.030 in by the general rule. A '
                      'passage narrower than that may close as it prints.'),
+        Field('printMachiningStock', 'Machining stock', 'float', default = 0.0, unit = 'm',
+              showWhen = _fusedPartOn, fold = 'Print check',
+              help = 'Metal added to each flat end face of the jacket, the face on the plate among them, to be '
+                     'machined off after the build. Each such face is squared to the axis first. No standard '
+                     'sets the allowance, so none is added unless set.'),
     ]),
 ]
 

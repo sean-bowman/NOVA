@@ -22,7 +22,9 @@ The scroll geometry lives in Volute.py, which draws one from a scroll radius, a 
 family and an area distribution, and the section algebra in voluteSections.py. What happens here
 is everything around it: placing the scroll on the channel port it gathers, sizing its wall
 against the pressure and temperature the coolant is at, checking it clears the gas-side wall, and
-growing the print supports an unsupported scroll needs.
+growing the print supports an unsupported scroll needs. A scroll whose printability is 'roof' has the
+crown of its bore and of its shell pointed at the build direction once it is sized
+(`printPreparation.roofedSweep`), so it prints with no support inside it.
 
 **The shroud.** A volute fed through a flare sits off the wall, and the channels climb to it
 through the fillet and flare with no jacket round them. The shroud carries the jacket along that
@@ -108,6 +110,7 @@ import numpy as np
 
 from . import units
 from .geometryTools import DCM
+from .printPreparation import axialUp, roofedSweep
 from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
@@ -644,6 +647,9 @@ class RegenVoluteState:
     xChannelSplitA:                        Any = None
     yChannelSplitA:                        Any = None
     zChannelSplitA:                        Any = None
+    # The build orientation and overhang limit a volute's roof points toward
+    printTilt:                             Any = None
+    printOverhangAngle:                    Any = None
 
     # -- Read and written as the volutes are grown -- #
     inletVoluteThroatArea:                 Any = None
@@ -1312,6 +1318,33 @@ def solveRegenVolutes(state):
             sectionDegree = 3 if state.channelType == 'circle' else 1, firstStation = firstStation)
         setattr(state, f'{side}ShroudOutline', outline)
 
+    def roofed(side: str) -> None:
+
+        '''
+
+        A volute whose printability is 'roof', its bore and its shell pointed toward the build
+        direction (`printPreparation.roofedSweep`). The roof is drawn after the scroll is sized:
+        the area law, the velocity and the hoop-stress wall are the section's own, and the roof adds
+        void above the crown that none of them counts. Its flat faces carry the pressure in
+        bending, which the hoop sizing does not cover (S8 of docs/structuralGeometryRoadmap.md).
+
+        '''
+
+        if getattr(state, f'{side.lower()}VolutePrintability') != 'roof':
+            return
+        try:
+            up = axialUp(float(state.printTilt or 0.0))
+        except ValueError as error:
+            raise VoluteGenerationError(message = str(error),
+                                        context = createErrorContext(printTilt = state.printTilt,
+                                                                     voluteType = side.lower())) from error
+        limit = float(state.printOverhangAngle or 45.0)
+        for body in ('Volute', 'VoluteShell'):
+            key = f'{side}{body}'
+            grids = roofedSweep(*(getattr(state, f'{axis}{key}') for axis in 'xyz'), up, limit)
+            for axis, grid in zip('xyz', grids):
+                setattr(state, f'{axis}{key}', grid)
+
     if state.makeInletVolute == 'on':
 
         if state.coolantCircuitSolution is not None:
@@ -1319,10 +1352,12 @@ def solveRegenVolutes(state):
         else:
             generateRegenInletVolute()
             shroudFor('inlet', inletStation)
+        roofed('Inlet')
 
     if state.makeOutletVolute == 'on':
 
         generateRegenOutletVolute()
         shroudFor('outlet', outletStation)
+        roofed('Outlet')
 
     return state

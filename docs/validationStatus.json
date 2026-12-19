@@ -101,7 +101,7 @@
             "name": "Print check",
             "status": "unvalidated",
             "reference": "Closed forms for the geometry; NASA MSFC's general L-PBF design rules (Gradl, 2020) for the limits",
-            "result": "The down-facing area and width it measures reproduce a spherical cap and the crown of a horizontal hole to 0.5 percent, and a ring bore with a square corner prints with the corner up and fails turned over. No part it passed or flagged has been compared with a build, and its limits are general rules for the process rather than data for one alloy or machine.",
+            "result": "The down-facing area and width it measures reproduce a spherical cap and the crown of a horizontal hole to 0.5 percent, and a ring bore with a square corner prints with the corner up and fails turned over. A roofed circle is the squircle to 1e-4 of its area, and a support column drops by the vertical chord across a bore to 0.1 mm. No part it passed or flagged has been compared with a build, and its limits are general rules for the process rather than data for one alloy or machine.",
             "gap": "A coupon printed in the part's alloy on the machine that builds it, with overhangs and horizontal holes either side of the limits, read against the check.",
             "sources": [
                 {"path": "src/NOVA/printPreparation.py", "quote": "The check is unvalidated: no part it passed or flagged has been compared with a build."},

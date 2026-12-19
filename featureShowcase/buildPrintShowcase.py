@@ -10,12 +10,11 @@ reads; the exact kernel's part is the same solid and takes minutes more. The che
 the exit plane on the plate (tilt 0) and with the forward end on it (tilt 180), at the default
 limits: 45 degrees, a 6.35 mm largest unsupported hole and a 0.76 mm smallest hole.
 
-The figure is the single-pass example with squircle volutes whose square corner is turned 45
-degrees toward the exit (`inletVoluteTilt` and `outletVoluteTilt` of -45), as a half section with
-the build direction up. Standing on its forward end, the corner points up and the bores print. The
-half section cuts through the outlet volute's throat, and the facets drawn are those within one
-channel pitch of it, where they lie: copper on the outside, where a support stands from the plate or
-the part below and is removed after the build; red on a passage wall, where none can be.
+The figure is the shipped nozzle, drawn to print standing on its exit plane, as a half section with
+the build direction up: once standing that way and once turned over. The half section cuts through
+the outlet volute's throat, and what is drawn is what lies within one channel pitch of it: copper
+where an outside surface needs a support, with the support's column in gray down to the part below
+or the plate; red where a passage wall overhangs, where no support can be removed.
 
 Run from the NOVA root; it solves seven engines, about twenty-five minutes. `--figure` solves only
 the figure's engine and draws it again:
@@ -63,7 +62,7 @@ engines = [
     ('methaloxBooster', os.path.join(assets, 'examples', 'methaloxBooster.json'), {}),
     ('ssmeNozzle', os.path.join(assets, 'examples', 'ssmeNozzle.json'), {}),
 ]
-figureEngine = 'novaSinglePass, squircle volutes'
+figureEngine = 'NOVANozzle'
 tilts = (0.0, 180.0)
 figurePath = os.path.join(here, 'printCheckTilts.png')
 studyPath = os.path.join(here, 'printCheckStudy.json')
@@ -97,13 +96,17 @@ def summary(report: dict) -> dict:
                                     for group in report['groups'] if group['kind'] == 'passage'},
         'drains':                  all(entry['drains'] for entry in report['networks']),
         'smallestPassage_mm':      round(report['smallestPassage']['size_mm'], 2),
+        'supportEnvelope_cm3':     round(1e-3 * report['supports']['volume_mm3'], 1),
+        'supportOnPlate_cm2':      round(1e-2 * report['supports']['onPlate_mm2'], 1),
+        'tallestSupport_mm':       round(report['supports']['tallest_mm'], 1),
     }
 
 def _wrapped(angle: np.ndarray) -> np.ndarray:
 
     return (np.asarray(angle) + np.pi) % (2.0 * np.pi) - np.pi
 
-def drawPanel(axis, nozzle, report: dict, corners: np.ndarray, passage: np.ndarray, title: str) -> None:
+def drawPanel(axis, nozzle, report: dict, corners: np.ndarray, passage: np.ndarray, columns: np.ndarray,
+              title: str) -> None:
 
     '''
 
@@ -143,6 +146,16 @@ def drawPanel(axis, nozzle, report: dict, corners: np.ndarray, passage: np.ndarr
     centroids = corners.mean(axis = 1)
     near = np.abs(_wrapped(np.arctan2(centroids[:, 2], -centroids[:, 1]) - clocking)) < halfPitch
     radius = np.hypot(centroids[:, 1], centroids[:, 2])
+
+    # Each support column as a line from its foot to the facet it holds up
+    if len(columns):
+        tops, feet = (columns.reshape(-1, 8, 3, 3)[:, k].mean(axis = 1) for k in (0, 1))
+        inWedge = np.abs(_wrapped(np.arctan2(tops[:, 2], -tops[:, 1]) - clocking)) < halfPitch
+        for top, foot in zip(tops[inWedge], feet[inWedge]):
+            axis.plot([np.hypot(top[1], top[2])] * 2, [top @ rotation[2] - plate, foot @ rotation[2] - plate],
+                      color = style.dim, lw = 0.4, alpha = 0.5, rasterized = True)
+        axis.plot([], [], color = style.dim, lw = 1.0, label = 'Support column, to the part below or the plate')
+
     for chosen, color, label in ((~passage & near, style.copper, 'Outside: supported from outside, removed after the build'),
                                  (passage & near, style.red, 'Passage wall: no support can be removed, will not print')):
         if chosen.any():
@@ -171,10 +184,10 @@ def main() -> None:
             mesh = fusedPart.checkedMesh(fusedPart.partBodies(nozzle, 'printCheck'))
             study[name] = {}
             for tilt in tilts:
-                report, corners, passage = printPreparation.checkPrint(mesh, PrintSettings(tilt = tilt))
+                report, corners, passage, columns = printPreparation.checkPrint(mesh, PrintSettings(tilt = tilt))
                 study[name][f'tilt {tilt:g}'] = summary(report)
                 if name == figureEngine:
-                    panels[tilt] = (report, corners, passage)
+                    panels[tilt] = (report, corners, passage, columns)
             print(f'{name}: ' + '; '.join(f'{key} {"prints" if value["prints"] else "fails"}'
                                           for key, value in study[name].items()), flush = True)
             if name == figureEngine:
@@ -184,25 +197,29 @@ def main() -> None:
         with open(studyPath, 'w', encoding = 'utf-8', newline = '\n') as handle:
             json.dump(study, handle, indent = 2)
 
-    figure, axes = plt.subplots(1, 2, figsize = (11.0, 6.4), sharey = True)
+    figure, axes = plt.subplots(1, 2, figsize = (10.0, 7.6), sharey = True)
     for axis, tilt, title in zip(axes, tilts, ('Exit plane on the plate (printTilt 0)',
                                                'Forward end on the plate (printTilt 180)')):
         drawPanel(axis, figureNozzle, *panels[tilt], title)
     axes[0].set_ylabel('Build height [mm]')
-    handles, labels = axes[1].get_legend_handles_labels()
-    figure.legend(handles, labels, loc = 'lower center', ncol = 2, frameon = False, markerscale = 8, fontsize = 9)
-    figure.suptitle('Print check: one part, two build orientations, squircle volutes with the corner toward the exit',
+    handles, labels = [sum(pair, []) for pair in zip(axes[0].get_legend_handles_labels(), axes[1].get_legend_handles_labels())]
+    unique = dict(zip(labels, handles))
+    figure.legend(list(unique.values()), list(unique.keys()), loc = 'lower center', ncol = 1, frameon = False,
+                  markerscale = 8, fontsize = 9)
+    figure.suptitle('Print check: the shipped nozzle, drawn to print standing on its exit plane, each way up',
                     color = style.ink, fontsize = 11)
-    figure.tight_layout(rect = (0.0, 0.06, 1.0, 0.95))
+    figure.tight_layout(rect = (0.0, 0.13, 1.0, 0.95))
     figure.savefig(figurePath, dpi = 160, facecolor = figure.get_facecolor())
 
-    print('\n| Engine | Tilt | Prints | Passage overhangs past the limit (widest, mm) | Outside to support [cm^2] | Narrowest passage [mm] |')
-    print('| --- | --- | --- | --- | --- | --- |')
+    print('\n| Engine | Tilt | Prints | Passage overhangs past the limit (widest, mm) | Outside to support [cm^2] | '
+          'Support envelope [cm^3] | Tallest support [mm] | Narrowest passage [mm] |')
+    print('| --- | --- | --- | --- | --- | --- | --- | --- |')
     for name, checks in study.items():
         for key, value in checks.items():
             passages = ', '.join(f'{body} ({entry["widest_mm"]:.1f})' for body, entry in value['passage'].items()) or 'none'
             print(f'| {name} | {key[5:]} | {"yes" if value["prints"] else "no"} | {passages} | '
-                  f'{value["externalSupportArea_cm2"]:.0f} | {value["smallestPassage_mm"]:.2f} |')
+                  f'{value["externalSupportArea_cm2"]:.0f} | {value["supportEnvelope_cm3"]:.0f} | '
+                  f'{value["tallestSupport_mm"]:.0f} | {value["smallestPassage_mm"]:.2f} |')
 
 if __name__ == '__main__':
     main()
