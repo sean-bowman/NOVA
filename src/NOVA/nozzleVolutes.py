@@ -103,6 +103,7 @@ Author: Sean Bowman
 
 '''
 
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -110,7 +111,7 @@ import numpy as np
 
 from . import units
 from .geometryTools import DCM
-from .printPreparation import axialUp, roofedSweep
+from .printPreparation import SkirtMissesJacket, axialUp, roofedSweep, skirtedSweep
 from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
@@ -647,7 +648,9 @@ class RegenVoluteState:
     xChannelSplitA:                        Any = None
     yChannelSplitA:                        Any = None
     zChannelSplitA:                        Any = None
-    # The build orientation and overhang limit a volute's roof points toward
+    inletVoluteSkirt:                      Any = None
+    outletVoluteSkirt:                     Any = None
+    # The build orientation and overhang limit a volute's roof and skirt are drawn to
     printTilt:                             Any = None
     printOverhangAngle:                    Any = None
 
@@ -1330,20 +1333,57 @@ def solveRegenVolutes(state):
 
         '''
 
-        if getattr(state, f'{side.lower()}VolutePrintability') != 'roof':
+        if getattr(state, f'{side.lower()}VolutePrintability') == 'roof':
+            for body in ('Volute', 'VoluteShell'):
+                reshape(side, body, lambda grids, up, limit: roofedSweep(*grids, up, limit))
+
+    def skirted(side: str) -> None:
+
+        '''
+
+        A volute whose skirt is on, its shell carried down to the jacket at the overhang limit
+        (`printPreparation.skirtedSweep`). The foot runs down the middle of the jacket, between its
+        hot wall and its shell, and past an end that flares into a volute down the middle of the
+        shroud. A scroll that hangs over the plate rather than the jacket has nothing for a skirt to
+        stand on, so it is left as it was and the run says so.
+
+        '''
+
+        if getattr(state, f'{side.lower()}VoluteSkirt') != 'on':
             return
+        middle = 0.5 * (np.column_stack([state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed]).astype(float)
+                        + np.column_stack([state.xNozzleShell, state.rNozzleShell]).astype(float))
+        for outline in (state.inletShroudOutline, state.outletShroudOutline):
+            if outline is None:
+                continue
+            # Its inner line runs from the jacket out to the cap and its outer line back, point for point
+            climb = 0.5 * (np.column_stack(outline[0]) + np.column_stack(outline[2])[::-1])
+            if np.linalg.norm(climb[0] - middle[0]) < np.linalg.norm(climb[0] - middle[-1]):
+                middle = np.vstack([climb[:0:-1], middle])
+            else:
+                middle = np.vstack([middle, climb[1:]])
+        try:
+            reshape(side, 'VoluteShell', lambda grids, up, limit: skirtedSweep(*grids, up, limit, middle.T))
+        except VoluteGenerationError as error:
+            if not isinstance(error.__cause__, SkirtMissesJacket):
+                raise
+            warnings.warn(f'The {side.lower()} volute has no skirt: {error.__cause__}. Any support it needs can stand on '
+                          'the plate.', stacklevel = 2)
+
+    def reshape(side: str, body: str, shaped) -> None:
+
+        '''One of a volute's grids given a shape drawn for the build direction and the overhang limit.'''
+
         try:
             up = axialUp(float(state.printTilt or 0.0))
+            grids = shaped([getattr(state, f'{axis}{side}{body}') for axis in 'xyz'], up,
+                           float(state.printOverhangAngle or 45.0))
         except ValueError as error:
-            raise VoluteGenerationError(message = str(error),
-                                        context = createErrorContext(printTilt = state.printTilt,
-                                                                     voluteType = side.lower())) from error
-        limit = float(state.printOverhangAngle or 45.0)
-        for body in ('Volute', 'VoluteShell'):
-            key = f'{side}{body}'
-            grids = roofedSweep(*(getattr(state, f'{axis}{key}') for axis in 'xyz'), up, limit)
-            for axis, grid in zip('xyz', grids):
-                setattr(state, f'{axis}{key}', grid)
+            raise VoluteGenerationError(
+                message = f'The {side.lower()} volute cannot be shaped to print: {error}.',
+                context = createErrorContext(printTilt = state.printTilt, voluteType = side.lower())) from error
+        for axis, grid in zip('xyz', grids):
+            setattr(state, f'{axis}{side}{body}', grid)
 
     if state.makeInletVolute == 'on':
 
@@ -1359,5 +1399,10 @@ def solveRegenVolutes(state):
         generateRegenOutletVolute()
         shroudFor('outlet', outletStation)
         roofed('Outlet')
+
+    # A skirt stands on the jacket and both its shrouds, so it is drawn once they all are
+    for flag, side in ((state.makeInletVolute, 'Inlet'), (state.makeOutletVolute, 'Outlet')):
+        if flag == 'on':
+            skirted(side)
 
     return state

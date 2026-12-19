@@ -151,8 +151,9 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         # throughout this class, but JSON stores them as booleans, and
         # `False == 'on'` is silently False rather than an error. Without
         # this normalization every plot and export is quietly disabled.
-        for key in ('plotsEnabled', 'export', 'fusedPart',
+        for key in ('plotsEnabled', 'export', 'fusedPart', 'printDatums',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
+                    'inletVoluteSkirt', 'outletVoluteSkirt',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
                 inputsPath[key] = 'on' if inputsPath[key] else 'off'
@@ -399,6 +400,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.inletVoluteCrossSection        = inputsPath['inletVoluteCrossSection']
         nozzle.inletVoluteAlignment           = inputsPath['inletVoluteAlignment']
         nozzle.inletVolutePrintability        = inputsPath['inletVolutePrintability']
+        nozzle.inletVoluteSkirt               = nameOr('inletVoluteSkirt', 'off')
         nozzle.inletVoluteSupportThickness    = valuesOr('inletVoluteSupportThickness', 0.75e-3)
         nozzle.inletVoluteTilt                = inputsPath['inletVoluteTilt']
         nozzle.inletGraylocDiameter           = inputsPath['inletGraylocDiameter']
@@ -408,6 +410,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.outletVoluteCrossSection       = inputsPath['outletVoluteCrossSection']
         nozzle.outletVoluteAlignment          = inputsPath['outletVoluteAlignment']
         nozzle.outletVolutePrintability       = inputsPath['outletVolutePrintability']
+        nozzle.outletVoluteSkirt              = nameOr('outletVoluteSkirt', 'off')
         nozzle.outletVoluteSupportThickness   = valuesOr('outletVoluteSupportThickness', 0.75e-3)
         nozzle.outletVoluteTilt               = inputsPath['outletVoluteTilt']
         nozzle.outletGraylocDiameter          = inputsPath['outletGraylocDiameter']
@@ -432,6 +435,12 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.printUnsupportedHole           = valueOr('printUnsupportedHole', 6.35e-3)
         nozzle.printSmallestHole              = valueOr('printSmallestHole', 0.762e-3)
         nozzle.printMachiningStock            = valueOr('printMachiningStock', 0.0)
+        # The surfaces the part is machined and inspected from; a null position or clocking is found
+        nozzle.printDatums                    = nameOr('printDatums', 'off')
+        nozzle.datumBandPosition              = valueOr('datumBandPosition', None)
+        nozzle.datumBandWidth                 = valueOr('datumBandWidth', 10.0e-3)
+        nozzle.datumBandHeight                = valueOr('datumBandHeight', 3.0e-3)
+        nozzle.datumFlatClocking              = valueOr('datumFlatClocking', None)
         nozzle.filename                       = inputsPath['filename']
 
     # If exporting is on, make the export directory
@@ -637,8 +646,26 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m]')
     if not nozzle.printMachiningStock >= 0.0:
         raise InvalidInputError(
-            message = 'printMachiningStock is the metal added to each flat end face to be machined off [m], zero or more.',
+            message = 'printMachiningStock is the metal added to each flat end face and datum to be machined off [m], '
+                      'zero or more.',
             parameterName = 'printMachiningStock', value = nozzle.printMachiningStock, validRange = '>= 0 [m]')
+    for key in ('inletVoluteSkirt', 'outletVoluteSkirt', 'printDatums'):
+        if getattr(nozzle, key) not in ('on', 'off'):
+            raise InvalidInputError(
+                message = f"{key} is 'on' or 'off'.", parameterName = key, value = getattr(nozzle, key),
+                validRange = 'on, off')
+    for key in ('datumBandWidth', 'datumBandHeight'):
+        if not getattr(nozzle, key) > 0.0:
+            raise InvalidInputError(
+                message = f'{key} is a length [m] and must be positive.',
+                parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m]')
+    # The plane the other datums are set from is the end face on the plate, which a part lying on its
+    # side or at an angle does not have
+    if nozzle.printDatums == 'on' and nozzle.fusedPart == 'on' and nozzle.printTilt not in (0.0, 180.0):
+        raise InvalidInputError(
+            message = (f'printDatums takes the jacket\'s end face on the plate as its first datum, so the part has to '
+                       f'build along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
+            parameterName = 'printTilt', value = nozzle.printTilt, validRange = '0 or 180 [deg] with datums')
 
     # A printability shaping is a shape, not a flag: 'thick' and 'thin' draw different supports,
     # 'roof' points the crown at the build direction and 'off' does none, so a boolean cannot select one.
@@ -652,13 +679,17 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = key,
                 value = getattr(nozzle, key),
                 validRange = ', '.join(VOLUTEPRINTABILITY))
-        # A roof is drawn in each section's meridional plane, which holds the build direction only
-        # when it runs along the axis
-        if getattr(nozzle, key) == 'roof' and nozzle.printTilt not in (0.0, 180.0):
-            raise InvalidInputError(
-                message = (f"{key} 'roof' points each section's crown at the build direction, which it can do for "
-                           f'a build along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
-                parameterName = 'printTilt', value = nozzle.printTilt, validRange = '0 or 180 [deg] with a roof')
+        # A roof and a skirt are drawn in each section's meridional plane, which holds the build
+        # direction only when it runs along the axis
+        skirt = key.replace('Printability', 'Skirt')
+        for shape, asked in ((f"{key} 'roof'", getattr(nozzle, key) == 'roof'),
+                             (f"{skirt} 'on'", getattr(nozzle, skirt) == 'on')):
+            if asked and nozzle.printTilt not in (0.0, 180.0):
+                raise InvalidInputError(
+                    message = (f'{shape} shapes each section to the build direction, which it can do for a build '
+                               f'along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
+                    parameterName = 'printTilt', value = nozzle.printTilt,
+                    validRange = '0 or 180 [deg] with a roof or a skirt')
 
     # A drawn support takes its wall's width, one value or one per cross section of its volute
     for flag, key, widthKey in (('makeInletVolute', 'inletVolutePrintability', 'inletVoluteSupportThickness'),

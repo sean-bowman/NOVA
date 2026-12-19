@@ -101,11 +101,20 @@
             "name": "Print check",
             "status": "unvalidated",
             "reference": "Closed forms for the geometry; NASA MSFC's general L-PBF design rules (Gradl, 2020) for the limits",
-            "result": "The down-facing area and width it measures reproduce a spherical cap and the crown of a horizontal hole to 0.5 percent, and a ring bore with a square corner prints with the corner up and fails turned over. A roofed circle is the squircle to 1e-4 of its area, and a support column drops by the vertical chord across a bore to 0.1 mm. No part it passed or flagged has been compared with a build, and its limits are general rules for the process rather than data for one alloy or machine.",
+            "result": "The down-facing area and width it measures reproduce a spherical cap and the crown of a horizontal hole to 0.5 percent, and a ring bore with a square corner prints with the corner up and fails turned over. A roofed circle is the squircle to 1e-4 of its area, a support column drops by the vertical chord across a bore to 0.1 mm, and a skirt under a circular section adds its closed-form area to 0.2 percent. No part it passed or flagged has been compared with a build, and its limits are general rules for the process rather than data for one alloy or machine.",
             "gap": "A coupon printed in the part's alloy on the machine that builds it, with overhangs and horizontal holes either side of the limits, read against the check.",
             "sources": [
                 {"path": "src/NOVA/printPreparation.py", "quote": "The check is unvalidated: no part it passed or flagged has been compared with a build."},
                 {"path": "src/NOVA/printPreparation.py", "quote": "They are general rules for the process, not data for one alloy or machine."}
+            ]
+        },
+        "datums": {
+            "name": "Datum features",
+            "status": "construction",
+            "reference": "Pappus's theorem for the band, quadrature for the flat, places worked out by hand for the datum frame",
+            "result": "The exact kernel reproduces the closed-form volume of a ring with all three datums to 1e-6, and each datum's area on an engine's fused part is held to its closed form. The sizes of the band and the flat are inputs: no standard consulted sets them for a printed part.",
+            "sources": [
+                {"path": "src/NOVA/datumFeatures.py", "quote": "no standard consulted sets a datum's width or height on a printed part, so they are inputs."}
             ]
         },
         "gasSideUniform": {

@@ -292,6 +292,9 @@ def _coolingOn(config: dict) -> bool:
 def _fusedPartOn(config: dict) -> bool:
     return _coolingOn(config) and config.get('fusedPart') in (True, 'on')
 
+def _datumsOn(config: dict) -> bool:
+    return _fusedPartOn(config) and config.get('printDatums') in (True, 'on')
+
 def _rectangularChannels(config: dict) -> bool:
     return _coolingOn(config) and config.get('channelType') == 'rectangular'
 
@@ -1054,6 +1057,12 @@ groups = [
                      'support inside it. Thick braces the bore inside with a wall and two filleted '
                      'transitions, thin with a wall and a wedge under the crown: circular sections only, '
                      'and not in the fused part.'),
+        Field('inletVoluteSkirt', 'Inlet volute skirt', 'bool', default = False, fold = 'Inlet volute',
+              showWhen = _inletVoluteOn,
+              help = 'Carry the inlet scroll\'s shell down to the jacket at the overhang limit, for a scroll that '
+                     'hangs over the part as it prints (Print tilt 0 or 180). The skirt is metal that stays on '
+                     'the part, in place of supports that would stand on it and be cut away. A scroll that hangs '
+                     'over the plate gets none.'),
         Field('inletVoluteSupportThickness', 'Inlet support thickness', 'floatList', default = 0.75e-3,
               unit = 'm', showWhen = _inletSupportOn, fold = 'Inlet volute',
               help = 'Width of the inlet support\'s wall. One value, or a comma-separated list with '
@@ -1095,6 +1104,12 @@ groups = [
                      'support inside it. Thick braces the bore inside with a wall and two filleted '
                      'transitions, thin with a wall and a wedge under the crown: circular sections only, '
                      'and not in the fused part.'),
+        Field('outletVoluteSkirt', 'Outlet volute skirt', 'bool', default = False, fold = 'Outlet volute',
+              showWhen = _outletVoluteOn,
+              help = 'Carry the outlet scroll\'s shell down to the jacket at the overhang limit, for a scroll that '
+                     'hangs over the part as it prints (Print tilt 0 or 180). The skirt is metal that stays on '
+                     'the part, in place of supports that would stand on it and be cut away. A scroll that hangs '
+                     'over the plate gets none.'),
         Field('outletVoluteSupportThickness', 'Outlet support thickness', 'floatList', default = 0.75e-3,
               unit = 'm', showWhen = _outletSupportOn, fold = 'Outlet volute',
               help = 'Width of the outlet support\'s wall. One value, or a comma-separated list with '
@@ -1159,9 +1174,27 @@ groups = [
                      'passage narrower than that may close as it prints.'),
         Field('printMachiningStock', 'Machining stock', 'float', default = 0.0, unit = 'm',
               showWhen = _fusedPartOn, fold = 'Print check',
-              help = 'Metal added to each flat end face of the jacket, the face on the plate among them, to be '
-                     'machined off after the build. Each such face is squared to the axis first. No standard '
-                     'sets the allowance, so none is added unless set.'),
+              help = 'Metal added to each flat end face of the jacket, the face on the plate among them, and to '
+                     'the datum band and flat, to be machined off after the build. Each end face is squared to the '
+                     'axis first. No standard sets the allowance, so none is added unless set.'),
+        Field('printDatums', 'Datum features', 'bool', default = False, showWhen = _fusedPartOn, fold = 'Datums',
+              help = 'Give the fused part the surfaces it is machined and inspected from: A, the jacket\'s end face '
+                     'on the plate; B, a band round the shell that is turned to set the axis; C, a flat on the band '
+                     'that the volutes\' ports are clocked from. Needs a Print tilt of 0 or 180 and a plain end '
+                     'face on the plate.'),
+        Field('datumBandPosition', 'Band position', 'float', default = None, unit = 'm', showWhen = _datumsOn,
+              fold = 'Datums',
+              help = 'Axial position of the middle of the datum band, from the throat, positive toward the exit. '
+                     'Blank sets it in the middle of the longest cylinder on the shell clear of the volutes.'),
+        Field('datumBandWidth', 'Band width', 'float', default = 10.0e-3, unit = 'm', showWhen = _datumsOn,
+              fold = 'Datums', help = 'Length of the datum band\'s turned land along the axis.'),
+        Field('datumBandHeight', 'Band height', 'float', default = 3.0e-3, unit = 'm', showWhen = _datumsOn,
+              fold = 'Datums',
+              help = 'How far the finished datum band stands off the shell. The flat is half of it deep.'),
+        Field('datumFlatClocking', 'Flat clocking', 'float', default = None, unit = 'deg', showWhen = _datumsOn,
+              fold = 'Datums',
+              help = 'The side the datum flat faces, about the nozzle axis on the print clocking\'s convention. '
+                     'Blank faces it along the outlet volute\'s throat, the inlet\'s without an outlet volute.'),
     ]),
 ]
 

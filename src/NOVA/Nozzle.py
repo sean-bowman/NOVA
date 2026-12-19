@@ -714,7 +714,15 @@ class Nozzle:
         self.printOverhangAngle                       = 45.0     # [deg] shallowest down-facing angle that prints unsupported
         self.printUnsupportedHole                     = 6.35e-3  # [m] largest horizontal round hole that prints unsupported
         self.printSmallestHole                        = 0.762e-3 # [m] smallest hole the process holds open
-        self.printMachiningStock                      = 0.0      # [m] metal on each flat end face, machined off
+        self.printMachiningStock                      = 0.0      # [m] metal on each flat end face and datum, machined off
+        self.inletVoluteSkirt                         = 'off'    # 'on' , 'off', the shell carried down to the jacket to print
+        self.outletVoluteSkirt                        = 'off'    # 'on' , 'off'
+        # The surfaces the fused part is machined and inspected from (datumFeatures)
+        self.printDatums                              = 'off'    # 'on' , 'off', an end face, a band and a flat
+        self.datumBandPosition                        = None     # [m] axial, the band's middle; None finds a cylinder
+        self.datumBandWidth                           = 10.0e-3  # [m] the band's length along the axis
+        self.datumBandHeight                          = 3.0e-3   # [m] how far the finished band stands off the shell
+        self.datumFlatClocking                        = None     # [deg] side the flat faces, about +X from +Z; None the volute throat
         self.filename                                 = None     # 'on' , 'off'
 
         self.dataFolder                               = None

@@ -17,12 +17,14 @@ This module reads the fused part's mesh (`fusedPart.MeshPart`) and says, for one
   leaves unsupported at its crown;
 - which regions need an external support and which, on a passage wall, will not print;
 - where each support stands and how tall it is;
-- whether every coolant network has a way for unfused powder to leave;
+- whether every coolant network has a way for unfused powder to leave, and whether the metal seals
+  any pocket of it in;
 - the narrowest passage, against the smallest hole the process holds open.
 
 It also holds the shapes the part is given to print: the pointed roof that lets a volute's bore
-print with nothing inside it, and the ring that squares a jacket end face and carries its machining
-stock (S7 of docs/structuralGeometryRoadmap.md).
+print with nothing inside it, the skirt that carries a volute standing out over the part, and the
+ring that squares a jacket end face and carries its machining stock (S7 of
+docs/structuralGeometryRoadmap.md).
 
 **Build orientation.** `printTilt` is the angle between the nozzle axis and the build direction (the
 plate's normal, pointing away from it). At 0 the exit plane sits on the plate and the forward end is
@@ -47,7 +49,8 @@ reads a strip by its breadth and a patch by its span, wherever a region curves.
 
 **Drains.** A coolant network drains where it reaches the outside through an open channel mouth, or
 where it holds a volute bore, whose powder leaves through the feed or drain line joined at the
-scroll throat (S2). A network with neither is a sealed cavity full of powder.
+scroll throat (S2). A network with neither is a sealed cavity full of powder. So is a pocket: a
+cavity whose walls all come from the metal bodies, left where they meet round a gap.
 
 **Roofs.** A volute whose printability is 'roof' has the crown of its bore and of its shell
 replaced by two lines tangent to the section at the overhang limit either side of the build
@@ -58,6 +61,15 @@ they stand the wall's thickness off the bore's. Each section is roofed in its ow
 which holds the build direction only for a build along the axis, so a roof asks for a tilt of 0 or
 180. The roof is drawn after the scroll is sized and is not counted by its area law or its hoop
 wall.
+
+**Skirts.** A volute on the side of the jacket hangs over whatever is below it, which for a scroll
+near the forward end is the length of the bell. With its skirt on, each section of its shell is
+carried down to the jacket along its tangent at the overhang limit, on the side away from the axis,
+and the space between that line, the section and the jacket is metal (`skirtedSweep`). The line is
+the shallowest that prints, so the skirt is the least metal that holds the section up. It stays on
+the part: what it replaces is a support cut away after the build. A scroll whose line misses the
+jacket hangs over the plate, where its supports can stand, so it gets no skirt and the run says so.
+Like a roof, a skirt is drawn in each section's meridional plane and asks for a tilt of 0 or 180.
 
 **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens
 through takes a ring of revolution (`endFaceRing`): out to a plane normal to the axis beyond the
@@ -88,9 +100,11 @@ stated convention for each tilt and clocking, and a round and a rectangular sect
 diameter and short side. On parts fused by the mesh kernel, a ring bore 12 mm across whose section
 has a square corner prints with the corner up and fails turned over, its crown within 2 percent
 of the closed-form width. A roofed circle is the squircle to 1e-4 of its area, its apex R sqrt(2)
-from the centre and both faces at the limit. A stock ring adds its closed-form volume of revolution
-to 1e-12. A support column's drop matches the vertical chord across a bore to 0.1 mm and the height
-above the plate exactly.
+from the centre and both faces at the limit. A skirt under a circular section adds the area between
+the circle, its tangent and the jacket to 0.2 percent, on 1440 points round the section, and a scroll
+on a ring that needs support without a skirt needs none with it. A stock ring adds its closed-form
+volume of revolution to 1e-12. A support column's drop matches the vertical chord across a bore to
+0.1 mm and the height above the plate exactly.
 
 **The limits are inputs, not results.** The defaults are the basic L-PBF design rules in Gradl,
 "Advanced and Additive Manufacturing Technologies for Liquid Rocket Engine Components", AIAA liquid
@@ -118,13 +132,15 @@ from dataclasses import dataclass
 # Third-party imports
 import numpy as np
 
-__all__ = ['PrintSettings', 'announce', 'axialUp', 'buildDirection', 'checkPrint', 'endFace', 'endFaceRing',
-           'findings', 'holeCrownWidth', 'overhangRegions', 'passageSizes', 'readOverhangs', 'regionWidth',
-           'roofSection', 'roofedSweep', 'supportColumns', 'uprightRotation']
+__all__ = ['PrintSettings', 'SkirtMissesJacket', 'announce', 'axialUp', 'buildDirection', 'checkPrint', 'endFace',
+           'endFaceRing', 'findings', 'holeCrownWidth', 'overhangRegions', 'passageSizes', 'readOverhangs',
+           'regionWidth', 'roofSection', 'roofedSweep', 'skirtedSweep', 'supportColumns', 'uprightRotation']
 
 angleTolerance = 0.1            # [deg] how near the overhang limit a facet counts as at it
 plateTolerance = 1.0e-3         # [mm] how near the plate a facet's corners lie to rest on it
 edgeSpacing = 0.05              # [mm] spacing of the points a region's edge is measured at
+creviceAngle = 30.0             # [deg] how far round a section, above its innermost point, its skirt ends
+buriedShare = 0.2               # [-] spacing weight of a skirt's points inside the jacket, against those on the section
 regionsListed = 20              # regions the report lists, the largest first, of those that need action
 viewFacets = 150_000            # facets of the overhangs kept on the nozzle for its 3D view, at most
 
@@ -337,8 +353,8 @@ def axialUp(tilt: float) -> float:
     '''
 
     NOVA's own axial direction along the build direction, -1 at a tilt of 0 (the forward end up) and
-    +1 at 180. A roof is drawn in each section's meridional plane, which holds the build direction
-    only when it runs along the axis.
+    +1 at 180. A roof and a skirt are drawn in each section's meridional plane, which holds the build
+    direction only when it runs along the axis.
 
     Raises:
     -------
@@ -351,7 +367,145 @@ def axialUp(tilt: float) -> float:
         return -1.0
     if abs(tilt - 180.0) < 1e-9:
         return 1.0
-    raise ValueError(f'A volute roof is drawn for a build along the nozzle axis, printTilt 0 or 180, not {tilt:g}.')
+    raise ValueError(f'a roof and a skirt are drawn for a build along the nozzle axis, printTilt 0 or 180, not {tilt:g}')
+
+#----------------------------------------------------------------------#
+# -- Volute skirts -- #
+#----------------------------------------------------------------------#
+
+class SkirtMissesJacket(ValueError):
+
+    '''A scroll with no jacket under it at the overhang limit, so a skirt has nothing to stand on.'''
+
+def _meets(start: np.ndarray, stop: np.ndarray, line: np.ndarray) -> tuple:
+
+    '''
+
+    Where a segment crosses a polyline: the fractions along the segment, ascending, and the place on
+    the polyline of each, a segment's index plus the fraction along it.
+
+    '''
+
+    first, along, step = line[:-1], np.diff(line, axis = 0), stop - start
+    across = step[0] * along[:, 1] - step[1] * along[:, 0]
+    offset = first - start
+    with np.errstate(divide = 'ignore', invalid = 'ignore'):
+        fraction = (offset[:, 0] * along[:, 1] - offset[:, 1] * along[:, 0]) / across
+        place = (offset[:, 0] * step[1] - offset[:, 1] * step[0]) / across
+    inside = (np.abs(across) > 0.0) & (fraction >= 0.0) & (fraction <= 1.0) & (place >= 0.0) & (place <= 1.0)
+    index = np.flatnonzero(inside)
+    order = np.argsort(fraction[index])
+    return fraction[index][order], (index + place[index])[order]
+
+def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float, middle: tuple) -> tuple:
+
+    '''
+
+    A volute's shell whose sections, each in a meridional plane, stand on a skirt down to the jacket.
+
+    Under each section the skirt runs from the point whose tangent stands at the overhang limit, on
+    the side away from the axis, along that tangent down and in to the jacket. It fills everything
+    between that line, the section and the jacket, so nothing under the section faces the plate past
+    the limit. The line is the shallowest that prints, which makes the skirt the least metal that
+    holds the section up.
+
+    The skirt is part of the shell's own sections rather than a body beside it: it leaves the shell
+    along a tangent, where two bodies would graze. Its foot goes on into the jacket to the line down
+    the middle of it, follows that line back up past the section's innermost point, and ends on the
+    section `creviceAngle` above it. That fills the crevice where the section curves away from the
+    jacket, which a port collar on the far side could close into a pocket of powder.
+    The middle is as deep as the foot can lie: a few points carry the path round the jacket's bends,
+    and the chords between them have half the jacket's depth to stray in before one leaves it and
+    seals a void. The passages are cut after the skirt is joined, so nothing of it is left in them.
+    The points keep their number: those on the underside move onto the skirt, and each one keeps its
+    place in every section, so the swept surface runs smoothly round the axis.
+
+    Parameters:
+    -----------
+    x, y, z : numpy.ndarray
+        (sections, points) in NOVA's own frame, one section a row, its first point repeated last [m].
+    up : float
+        +1 where the build direction is NOVA's own axial direction, -1 where it is the reverse.
+    overhangAngle : float
+        The limit [deg].
+    middle : tuple
+        The line down the middle of the jacket the foot runs on, (axial, radial) from one end to the
+        other [m].
+
+    Raises:
+    -------
+    SkirtMissesJacket
+        Where the skirt's line from a section misses the jacket.
+
+    '''
+
+    x, y, z = (np.array(values, dtype = float) for values in (x, y, z))
+    clocking = np.arctan2(z.mean(axis = 1), y.mean(axis = 1))
+    sections = np.stack([x[:, :-1], np.hypot(y, z)[:, :-1]], axis = -1)        # (sections, points, 2)
+    count = sections.shape[1]
+    line = np.column_stack(middle)
+    # The way the part builds, without repeated points
+    line = line[np.concatenate([[True], np.linalg.norm(np.diff(line, axis = 0), axis = 1) > 1e-9])]
+    line = line if up * (line[-1, 0] - line[0, 0]) > 0.0 else line[::-1]
+    limit = math.radians(overhangAngle)
+    normal = np.array([-up * math.cos(limit), math.sin(limit)])
+    downhill = np.array([-up * math.sin(limit), -math.cos(limit)])
+
+    def common(reach: np.ndarray) -> int:
+
+        '''The point that reaches farthest in the sections taken together, so it is the same in each.'''
+
+        return int(np.argmax((reach - reach.max(axis = 1, keepdims = True)).sum(axis = 0)))
+
+    above = math.radians(creviceAngle)
+    touch, inner = common(sections @ normal), common(sections @ np.array([up * math.sin(above), -math.cos(above)]))
+    lowest = common(-up * sections[..., 0])
+    way = 1 if (lowest - touch) % count < (inner - touch) % count else -1
+    under = [(touch + way * k) % count for k in range(1, (way * (inner - touch)) % count)]
+    if len(under) < 3:
+        raise ValueError('a section has too few points under it to carry a skirt')
+
+    span = float(np.ptp(line[:, 0]) + np.ptp(line[:, 1]) + np.ptp(sections[..., 0]) + np.ptp(sections[..., 1]))
+    for section in sections:
+        start, stop = section[touch].copy(), section[inner].copy()
+        reach, place = _meets(start, start + span * downhill, line)
+        if not len(reach):
+            nearest = line[int(np.argmin(np.linalg.norm(line - start, axis = 1)))]
+            if start[1] <= nearest[1]:
+                continue                                    # already inside the jacket: nothing hangs over it
+            raise SkirtMissesJacket(f'the line at {overhangAngle:g} degrees from under its section at a radius of '
+                                    f'{1e3 * start[1]:.0f} mm misses the jacket')
+        foot, arc = start + reach[0] * span * downhill, np.vstack([section[[touch] + under], stop])
+
+        # Up the middle line from the foot until it meets the section or passes the skirt's end
+        way, meets = [foot], []
+        for point in line[int(math.floor(place[0])) + 1:]:
+            meets, where = _meets(way[-1], point, arc)
+            farther = np.linalg.norm(point - stop) > np.linalg.norm(way[-1] - stop)
+            if len(meets) or (farther and up * (point[0] - stop[0]) > 0.0):
+                break
+            way.append(point)
+        buried = len(way) - 1 + min(len(meets), 1)          # legs inside the jacket, the one that meets it too
+        if not len(meets):                                  # straight across for the skirt's end
+            point = stop
+            meets, where = _meets(way[-1], stop, arc[:-1])
+        # Where either run meets the section, the rest of the way is round the section
+        if len(meets):
+            way.append(way[-1] + meets[0] * (point - way[-1]))
+            way.extend(arc[int(math.floor(where[0])) + 1:])
+        else:
+            way.append(stop)
+
+        # The section's own points carry its wall, so the buried run takes a share of them only
+        way = np.vstack(way)
+        steps = np.linalg.norm(np.diff(way, axis = 0), axis = 1)
+        steps[:buried] *= buriedShare
+        length = np.concatenate([[0.0], np.cumsum(steps)])
+        at = np.linspace(0.0, length[-1], len(under) + 1)[:-1]
+        section[under] = np.column_stack([np.interp(at, length, way[:, k]) for k in (0, 1)])
+
+    axial, radius = (np.concatenate([sections[..., k], sections[:, :1, k]], axis = 1) for k in (0, 1))
+    return axial, radius * np.cos(clocking)[:, None], radius * np.sin(clocking)[:, None]
 
 #----------------------------------------------------------------------#
 # -- End faces and supports -- #
@@ -646,6 +800,30 @@ def _drains(mesh) -> list:
                        'drains': bool(opens or volutes)})
     return sorted(drains, key = lambda entry: -entry['volume_mm3'])
 
+def _pockets(vertices: np.ndarray, triangles: np.ndarray, inside: np.ndarray) -> list:
+
+    '''
+
+    The cavities no passage has a wall in: closed surfaces of the part that face inward and hold no
+    facet of a passage, each with its volume [mm^3] and its place, the largest first.
+
+    '''
+
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    links = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]]])
+    count, label = connected_components(coo_matrix((np.ones(len(links), dtype = np.int8), (links[:, 0], links[:, 1])),
+                                                   shape = (len(vertices), len(vertices))), directed = False)
+    surface = label[triangles[:, 0]]
+    corners = vertices[triangles]
+    signed = np.einsum('ij,ij->i', corners[:, 0], np.cross(corners[:, 1], corners[:, 2])) / 6.0
+    volumes = np.bincount(surface, weights = signed, minlength = count)
+    passages = np.bincount(surface, weights = inside, minlength = count)
+    pockets = [{'volume_mm3': float(-volumes[k]), **_place(corners[surface == k].reshape(-1, 3).mean(axis = 0))}
+               for k in np.flatnonzero((volumes < 0.0) & (passages == 0))]
+    return sorted(pockets, key = lambda pocket: -pocket['volume_mm3'])
+
 #----------------------------------------------------------------------#
 # -- The check -- #
 #----------------------------------------------------------------------#
@@ -760,6 +938,7 @@ def checkPrint(mesh, settings: PrintSettings) -> tuple:
     narrowest = sizes[0] if sizes else None
     failing = [region for region in regions if region['kind'] == 'passage']
     sealed = [entry for entry in drains if not entry['drains']]
+    pockets = _pockets(vertices, triangles, inside)
     report = {
         'tilt_deg':                settings.tilt,
         'clocking_deg':            settings.clocking,
@@ -777,10 +956,11 @@ def checkPrint(mesh, settings: PrintSettings) -> tuple:
         'groups':                  _groups(regions),
         'regions':                 sorted(regions, key = lambda r: (r['kind'] != 'passage', -r['area_mm2']))[:regionsListed],
         'networks':                drains,
+        'pockets':                 pockets,
         'smallestPassage':         None if narrowest is None else {
             'body': narrowest[0], 'size_mm': narrowest[1], 'station': narrowest[2],
             'opens': bool(narrowest[1] >= settings.smallestHole)},
-        'prints':                  not failing and not sealed
+        'prints':                  not failing and not sealed and not pockets
                                    and (narrowest is None or narrowest[1] >= settings.smallestHole),
     }
     action = np.concatenate(actionFacets) if actionFacets else np.zeros(0, dtype = np.int64)
@@ -828,7 +1008,8 @@ def findings(report: dict) -> list:
     '''
 
     What a print report asks of the designer, one sentence each: the passage overhangs that will not
-    print, a body at a time; the networks with no drain; a passage below the smallest hole.
+    print, a body at a time; the networks with no drain and the pockets sealed in the metal; a
+    passage below the smallest hole.
 
     '''
 
@@ -847,6 +1028,12 @@ def findings(report: dict) -> list:
         if not entry['drains']:
             said.append(f"A coolant network of {entry['volume_mm3']:.0f} mm^3 reaches neither a channel mouth nor a "
                         'volute, so the powder in it has no way out.')
+    if report['pockets']:
+        largest = report['pockets'][0]
+        count = f"{len(report['pockets'])} pockets" if len(report['pockets']) > 1 else 'a pocket'
+        said.append(f"The metal seals in {count} of powder, the largest {largest['volume_mm3']:.2g} mm^3 at "
+                    f"x = {largest['axial_mm']:.0f} mm and a radius of {largest['radius_mm']:.0f} mm, where the bodies "
+                    'meet round a gap.')
     narrowest = report['smallestPassage']
     if narrowest is not None and not narrowest['opens']:
         said.append(f"The {narrowest['body']} narrows to {narrowest['size_mm']:.2f} mm, under the "

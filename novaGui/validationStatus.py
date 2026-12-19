@@ -66,6 +66,7 @@ sectionModelIds = {
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],
+    'Datums': ['fusedPart', 'datums'],
     'Plume': ['plumeMarch', 'plumeCorrelations'],
 }
 headlineModelIds = {

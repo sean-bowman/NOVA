@@ -639,7 +639,8 @@ def testWithoutTheKernelsItSaysWhatToInstall(tmp_path, monkeypatch):
 
 ENGINE = dict(regenTruncationType = 'er', regenTruncationValue = 6.0, makeRadiativeExtension = False,
               makeInletVolute = True, makeOutletVolute = True, filmCooling = False, numCrossSections = 30,
-              nChannel = 30, coolantCircuit = 'oneAndHalfPass', coolantInletAreaRatio = 2.5)
+              nChannel = 30, coolantCircuit = 'oneAndHalfPass', coolantInletAreaRatio = 2.5,
+              inletVoluteSkirt = True, outletVoluteSkirt = True, printDatums = True, printMachiningStock = 1.0e-3)
 
 @pytest.fixture(scope = 'module')
 def engine(tmp_path_factory):
@@ -680,6 +681,37 @@ class TestAnEngine:
 
         rows = dict(dict(analysis.resultRows(engine)[1])['Fused part'])
         assert rows['Mass'] == f"{engine.fusedPartReport['mass_kg']:.2f} kg" and rows['Coolant networks'] == '1'
+
+    def testItsVolutesStandOnTheirSkirts(self, engine):
+
+        # Both shells hang over the bell with the exit on the plate; nothing outside needs a support
+        printing = engine.fusedPartReport['print']
+        assert not any(group['kind'] == 'outside' for group in printing['groups'])
+        assert printing['supports']['columns'] == 0
+
+    def testItCarriesItsDatums(self, engine):
+
+        from NOVA import figures
+        from novaGui import analysis
+
+        datums = engine.fusedPartReport['datums']
+        # The band finds the chamber's barrel, forward of the throat and clear of the outlet volute
+        low, high = datums['B']['printedAxial_mm']
+        assert 1e3 * float(np.max(engine.xOutletVoluteShell)) < low < high < 0.0
+        assert datums['stock_mm'] == 1.0 and datums['C']['clocking_deg'] == datums['places'][2]['clocking_deg'] == 0.0
+        # The throat plane from the finished end face is the jacket's own length aft of the throat
+        assert datums['places'][0]['x_mm'] == pytest.approx(datums['A']['axial_mm'])
+
+        rows = dict(dict(analysis.resultRows(engine)[1])['Datums'])
+        assert rows['Stock on each datum'] == '1.00 mm' and 'Outlet volute throat from A' in rows
+
+        # The view draws each where it was printed: the band and the flat's edges at the printed radius
+        surfaces = figures._datumSurfaces(datums)
+        assert np.allclose(surfaces['A'][..., 0], -datums['A']['printedAxial_mm'])
+        for key in 'BC':
+            assert np.allclose(np.hypot(surfaces[key][..., 1], surfaces[key][..., 2]), datums['B']['printedRadius_mm'])
+        names = [trace.name for trace in figures.printOverhangsFigure(engine).data]
+        assert sum((name or '').startswith('Datum') for name in names) == 3
 
     def testTheBodiesOnTheirOwnAreStillWritten(self, engine):
 
