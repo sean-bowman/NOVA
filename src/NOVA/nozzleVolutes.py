@@ -15,8 +15,8 @@ uniform. The flow passing a station is linear in the ports it has already served
 linear in wrap angle, and the throat that closes the law is the tongue area times the ports one
 run serves: Huzel and Huang, Design of Liquid Propellant Rocket Engines, eq. 6-69. A `cutwater`
 scroll serves every port on one run; a `ring` is fed from both directions and serves half on each.
-The tongue itself is fixed by the channel port it opens onto, so the throat is what the law sets,
-and the Grayloc fitting is what the throat then transitions into rather than the throat itself.
+The tongue itself is fixed by the channel port it opens onto, so the throat is what the law sets.
+Where a fitting is named, a line runs from the throat to it (`feedLines`).
 
 The scroll geometry lives in Volute.py, which draws one from a scroll radius, a cross section
 family and an area distribution, and the section algebra in voluteSections.py. What happens here
@@ -91,8 +91,7 @@ Volute geometry follows the cooling channel convention:
     - Y is orthogonal to X in the plane of the volute scroll
     - Z completes the set and is the nozzle axis
 
-All units are mass base SI, except the Grayloc interface diameters, which are named in inches
-because that is how the fittings are specified:
+All units are mass base SI:
     - Length      [m]
     - Pressure    [Pa]
     - Temperature [K]
@@ -109,7 +108,7 @@ from typing import Any
 
 import numpy as np
 
-from . import units
+from .feedLines import buildFeedLine, linesClear
 from .geometryTools import DCM
 from .printPreparation import SkirtMissesJacket, axialUp, roofedSweep, skirtedSweep
 from .errors import VoluteGenerationError, createErrorContext
@@ -598,7 +597,6 @@ class RegenVoluteState:
     coolantMassFlow:                       Any = None
     dataFolder:                            Any = None
     export:                                Any = None
-    inletGraylocDiameter:                  Any = None
     inletVoluteAlignment:                  Any = None
     inletVoluteCrossSection:               Any = None
     inletVolutePrintability:               Any = None
@@ -616,7 +614,6 @@ class RegenVoluteState:
     numCSVolute:                           Any = None
     rChannelCenterline2D:                  Any = None
     rNozzleWall:                           Any = None
-    outletGraylocDiameter:                 Any = None
     outletVoluteAlignment:                 Any = None
     outletVoluteCrossSection:              Any = None
     outletVolutePrintability:              Any = None
@@ -653,6 +650,25 @@ class RegenVoluteState:
     # The build orientation and overhang limit a volute's roof and skirt are drawn to
     printTilt:                             Any = None
     printOverhangAngle:                    Any = None
+
+    # The line from each throat to its fitting (feedLines), and what its wall and loss are read from
+    inletLineFitting:                      Any = None
+    inletLineSize:                         Any = None
+    inletLineBore:                         Any = None
+    inletLineLean:                         Any = None
+    inletLineTurn:                         Any = None
+    inletLineClocking:                     Any = None
+    inletLineLength:                       Any = None
+    outletLineFitting:                     Any = None
+    outletLineSize:                        Any = None
+    outletLineBore:                        Any = None
+    outletLineLean:                        Any = None
+    outletLineTurn:                        Any = None
+    outletLineClocking:                    Any = None
+    outletLineLength:                      Any = None
+    lineBendRadius:                        Any = None
+    printMachiningStock:                   Any = None
+    channelSurfaceRoughness:               Any = None
 
     # -- Read and written as the volutes are grown -- #
     inletVoluteThroatArea:                 Any = None
@@ -708,6 +724,9 @@ class RegenVoluteState:
     # meridional outline it revolves (`shroudOutline`)
     inletShroudOutline:                    Any = None
     outletShroudOutline:                   Any = None
+    # The line from each throat to its fitting, a `feedLines.FeedLine`
+    inletLine:                             Any = None
+    outletLine:                            Any = None
 
     # -- Produced by the build -- #
 
@@ -728,7 +747,7 @@ regenVoluteOutputs = (
     'zOutletVolute', 'zOutletVoluteShell', 'zOutletVoluteSupportLower',
     'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall',
     'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletCollarOutline',
-    'inletShroudOutline', 'outletShroudOutline')
+    'inletShroudOutline', 'outletShroudOutline', 'inletLine', 'outletLine')
 
 def solveRegenVolutes(state):
 
@@ -854,8 +873,7 @@ def solveRegenVolutes(state):
 
         return clearance if np.isfinite(clearance) else None
 
-    def scrollThroat(side: str, station: int, tongueDiameter: float, fittingDiameter: float,
-                     temperature: float, pressure: float) -> tuple:
+    def scrollThroat(side: str, station: int, tongueDiameter: float, temperature: float, pressure: float) -> tuple:
 
         '''
 
@@ -874,8 +892,6 @@ def solveRegenVolutes(state):
             Channel station the volute attaches to.
         tongueDiameter : float
             Hydraulic diameter of the tongue section [m].
-        fittingDiameter : float
-            Bore of the fitting the scroll transitions into [m].
         temperature, pressure : float
             Coolant state in the scroll, for the density the velocity is read at.
 
@@ -931,8 +947,6 @@ def solveRegenVolutes(state):
             print(f'  {side} scroll: throat {throatArea*1e6:.0f} mm2 ({bore*1e3:.1f} mm bore), '
                   f'{velocity:.1f} m/s, velocity head {head/1e3:.0f} kPa, '
                   f'{head/drop:.2f} times the jacket pressure drop')
-            print(f'  {side} fitting: {fittingDiameter*1e3:.1f} mm bore, so the scroll transitions '
-                  f'through an area ratio of {throatArea/(np.pi*(fittingDiameter/2)**2):.2f}')
 
         return throatArea, velocity, head
 
@@ -1029,7 +1043,6 @@ def solveRegenVolutes(state):
         inletVolute.interfaceHydraulicDiameter     = portDiameter(inletStation)*tongueOverPort
         state.inletVoluteThroatArea, state.inletVoluteVelocity, state.inletVoluteVelocityHead = \
             scrollThroat('inlet', inletStation, inletVolute.interfaceHydraulicDiameter,
-                         units.toSI(state.inletGraylocDiameter, 'length', 'in'),
                          state.coolantInitialTemperature, state.coolantInitialPressure)
         inletVolute.expandedArea                   = state.inletVoluteThroatArea
         # The scroll is placed on the channel port it gathers, at the end of the flare rather than
@@ -1079,7 +1092,7 @@ def solveRegenVolutes(state):
         The ports are not the scroll's tongue, so the throat is set by the scroll's velocity,
         `inletManifoldVelocity`, and the area law gives the tongue from it; a tongue narrower than
         the port it opens onto is widened to it, which slows the scroll. The scroll takes the inlet
-        volute's section, alignment, supports, fitting and wall settings. Its sections grow square
+        volute's section, alignment, supports, line and wall settings. Its sections grow square
         to the shell from the point where the ports break into it, so they are circles. The down
         channel's forward end is closed by the metal ahead of it (`manifoldEndWall`), which is
         held to the clamped-plate thickness over the port and the volute's wall floor.
@@ -1236,7 +1249,6 @@ def solveRegenVolutes(state):
         outletVolute.interfaceHydraulicDiameter = portDiameter(outletStation)*tongueOverPort
         state.outletVoluteThroatArea, state.outletVoluteVelocity, state.outletVoluteVelocityHead = \
             scrollThroat('outlet', outletStation, outletVolute.interfaceHydraulicDiameter,
-                         units.toSI(state.outletGraylocDiameter, 'length', 'in'),
                          state.coolantExitTemperature, state.coolantExitPressure)
         outletVolute.expandedArea               = state.outletVoluteThroatArea
         # The outlet flare leaves the injector face as the mirror image of the inlet flare, so its
@@ -1337,6 +1349,59 @@ def solveRegenVolutes(state):
             for body in ('Volute', 'VoluteShell'):
                 reshape(side, body, lambda grids, up, limit: roofedSweep(*grids, up, limit))
 
+    def lineFrom(side: str) -> None:
+
+        '''
+
+        The line between a volute's throat and its fitting (`feedLines.buildFeedLine`).
+
+        The throat is the ring's first section, its largest. Its center and the way its sections grow
+        come from the scroll's own anchor, and how far its outside reaches from the shell as drawn, a
+        roof included. The coolant is at the scroll's state, and the wall at the volute's allowable.
+
+        '''
+
+        if getattr(state, f'{side}LineFitting') in (None, 'off'):
+            return
+        volute = getattr(state, f'{side}Volute')
+        temperature, pressure = ((state.coolantInitialTemperature, state.coolantInitialPressure) if side == 'inlet'
+                                 else (state.coolantExitTemperature, state.coolantExitPressure))
+        density, viscosity, soundSpeed = (float(np.atleast_1d(fluidProps(state.coolant, 'TP', name, temperature, pressure))[0])
+                                          for name in ('D', 'VIS', 'W'))
+
+        radius = 0.5*float(volute.hydraulicDiameter[0])
+        outward, along = volute._anchorOffset(radius)
+        section = np.array([volute.xVolute[0, :-1].mean(), volute.yVolute[0, :-1].mean()])
+        away = section/np.linalg.norm(section)
+        center = np.array([volute.axialOffset + along, *((volute.voluteScrollRadius + outward)*away)])
+        grown = np.array([along, *(outward*away)])
+        # Sections centered on the scroll radius, or reaching in from it, stand on no inner line
+        grown = grown/np.linalg.norm(grown) if outward > 0.0 else np.array([0.0, *away])
+        shell = np.stack([getattr(state, f'{axis}{side.capitalize()}VoluteShell')[0] for axis in 'xyz'], axis = -1)
+
+        lean = getattr(state, f'{side}LineLean')
+        if lean is None:
+            # Leaned to the overhang limit toward the build direction, a line prints with nothing inside it
+            tilt = float(state.printTilt or 0.0)
+            lean = 0.0 if tilt not in (0.0, 180.0) else \
+                (1.0 if tilt == 0.0 else -1.0)*float(state.printOverhangAngle or 45.0)
+        line = buildFeedLine(
+            side, fitting = getattr(state, f'{side}LineFitting'), size = getattr(state, f'{side}LineSize'),
+            bore = getattr(state, f'{side}LineBore'), lean = float(lean), turn = float(getattr(state, f'{side}LineTurn')),
+            clocking = float(getattr(state, f'{side}LineClocking')), length = float(getattr(state, f'{side}LineLength')),
+            bendRatio = float(state.lineBendRadius), throatCenter = center, throatNormal = grown, throatRadius = radius,
+            throatArea = float(getattr(state, f'{side}VoluteThroatArea')),
+            scrollReach = float(np.linalg.norm(shell - center, axis = 1).max()),
+            scrollVelocity = float(getattr(state, f'{side}VoluteVelocity')), runs = 2, massFlow = float(state.coolantMassFlow),
+            density = density, viscosity = viscosity, soundSpeed = soundSpeed, pressure = float(pressure),
+            allowable = voluteYieldStrength(state.material, max(float(temperature), ambientProofTemperature))/state.voluteFOS,
+            minWall = float(state.minVoluteWallThickness or 0.0), roughness = float(state.channelSurfaceRoughness or 0.0),
+            stock = float(state.printMachiningStock or 0.0), profile = (state.xNozzleShell, state.rNozzleShell))
+        setattr(state, f'{side}Line', line)
+        loss = line.loss
+        print(f'  {side} line: {line.bore*1e3:.1f} mm bore, {line.wallThickness*1e3:.2f} mm wall, {line.length*1e3:.0f} mm to '
+              f'its {line.ending}, {loss["velocity"]:.1f} m/s, {loss["drop"]/1e3:.0f} kPa lost, {line.pressure/1e6:.3f} MPa at the fitting')
+
     def skirted(side: str) -> None:
 
         '''
@@ -1399,6 +1464,13 @@ def solveRegenVolutes(state):
         generateRegenOutletVolute()
         shroudFor('outlet', outletStation)
         roofed('Outlet')
+
+    # A line joins the scroll as it stands before any skirt runs down from it
+    for flag, side in ((state.makeInletVolute, 'inlet'), (state.makeOutletVolute, 'outlet')):
+        if flag == 'on':
+            lineFrom(side)
+    if state.inletLine is not None and state.outletLine is not None:
+        linesClear(state.inletLine, state.outletLine)
 
     # A skirt stands on the jacket and both its shrouds, so it is drawn once they all are
     for flag, side in ((state.makeInletVolute, 'Inlet'), (state.makeOutletVolute, 'Outlet')):

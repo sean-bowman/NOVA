@@ -396,6 +396,22 @@ def resultRows(nozzle) -> tuple:
             row(passes, 'Rib heat into the down pass', downRib, '{:.0f}', 'W')
             row(passes, 'Outer iteration', f'{circuit.iterations} passes, last change {circuit.history[-1]:.3f} K')
 
+    # Each volute's line: what it takes from the coolant and where the feed system meets it
+    lines = [line for line in (getattr(nozzle, 'inletLine', None), getattr(nozzle, 'outletLine', None)) if line is not None]
+    if lines:
+        feed = section('Feed and drain lines')
+        for line in lines:
+            row(feed, f'{line.side.capitalize()} line', line.ending)
+            row(feed, '  bore', 1e3*line.bore, '{:.1f}', 'mm')
+            row(feed, '  wall', 1e3*line.wallThickness, '{:.2f}', 'mm')
+            row(feed, '  length', 1e3*line.length, '{:.0f}', 'mm')
+            row(feed, '  velocity', line.loss['velocity'], '{:.1f}', 'm/s')
+            row(feed, '  pressure lost', line.loss['drop'], '{:.0f}', 'Pa')
+            row(feed, '  pressure at the fitting', line.pressure, '{:.0f}', 'Pa')
+            rating = line.summary()['rating_Pa']
+            if rating is not None:
+                row(feed, '  fitting rating, in its own steel', rating, '{:.0f}', 'Pa')
+
     # The extension's own circuit, the gas generator, and the films over the extension
     extensionCircuit = getattr(nozzle, 'extensionCircuitSolution', None)
     if extensionCircuit is not None:
@@ -491,6 +507,8 @@ def resultRows(nozzle) -> tuple:
                 row(placed, f"{place['name'].capitalize()} from A", place['x_mm'], '{:.2f}', 'mm')
                 if 'clocking_deg' in place:
                     row(placed, f"{place['name'].capitalize()} clocking from C", place['clocking_deg'], '{:.1f}', 'deg')
+                if 'direction' in place:
+                    row(placed, f"{place['name'].capitalize()} radius", place['radius_mm'], '{:.2f}', 'mm')
 
     # The march's own numbers first, because they say whether its picture can be used, then
     # the correlated quantities the march cannot produce

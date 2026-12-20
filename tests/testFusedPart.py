@@ -743,6 +743,36 @@ class TestTheSwitch:
         with pytest.raises(InvalidInputError, match = r'nova-nozzle\[cad\]'):
             runConfiguration(tmp_path, export = True, fusedPart = True)
 
+    def testACutwaterScrollIsRefused(self, tmp_path):
+
+        # Both kernels close a scroll into a ring, which would draw a cutwater's throat down to its tongue
+        # in each and pass every check
+        from types import SimpleNamespace
+
+        from novaGui import design
+        from testDefectGuards import runConfiguration
+
+        if fusedPart.kernelsInstalled():
+            with pytest.raises(InvalidInputError, match = 'cutwater'):
+                runConfiguration(tmp_path, export = True, fusedPart = True, makeInletVolute = True, voluteScrollType = 'cutwater')
+        config = {'makeCoolingChannels': True, 'makeOutletVolute': True, 'voluteScrollType': 'cutwater'}
+        said = lambda **changes: [problem for problem in design.crossFieldProblems({**config, **changes}) if 'Scroll type' in problem]
+        assert len(said(fusedPart = True)) == 1 and len(said(outletLineFitting = 'stub')) == 1 and not said()
+
+        # A nozzle built with one is refused too, however it came to be fused
+        turn, angle = np.linspace(0.0, 1.9 * np.pi, 20)[:, None], np.linspace(0.0, 2.0 * np.pi, 9)[None]
+        radius = 0.12 + 0.01 * np.cos(angle)
+        scroll = {f'{axis}InletVolute': values for axis, values in zip('xyz', (
+            0.01 * np.sin(angle) + 0.0 * turn, radius * np.cos(turn), radius * np.sin(turn)))}
+        straight = np.linspace(0.0, 0.2, 5)
+        nozzle = SimpleNamespace(
+            makeCoolingChannels = 'on', channelType = 'circle', nChannel = 1, xRegenNozzleTrimmed = straight,
+            rRegenNozzleTrimmed = np.full(5, 0.09), xNozzleShell = straight, rNozzleShell = np.full(5, 0.1),
+            xChannel = np.zeros((9, 5)), yChannel = np.zeros((9, 5)), zChannel = np.zeros((9, 5)),
+            inletVolute = SimpleNamespace(circlePrintability = 'off'), inletVolutePrintability = 'off', **scroll)
+        with pytest.raises(FusedPartError, match = 'cutwater'):
+            fusedPart.partBodies(nozzle)
+
     def testTheDesignFormSaysTheKernelsAreMissing(self, monkeypatch):
 
         from novaGui import design

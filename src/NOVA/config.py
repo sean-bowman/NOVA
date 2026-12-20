@@ -61,6 +61,7 @@ from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
 from .channelSections import SECTIONFAMILIES
 from .voluteSections import SCROLLTYPES, VOLUTEPRINTABILITY, VOLUTESECTIONS
 from .ceaInterface import CEA
+from .feedLines import LINEFITTINGS
 from .flowAccounting import accountForFlows
 from . import units
 from .contour import divergingSectionFamily
@@ -111,7 +112,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
     Regen Volutes:
         - Inlet volute (makeInletVolute, inletVoluteCrossSection, inletVoluteAlignment, etc.)
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
-        - Grayloc fittings (inletGraylocDiameter, outletGraylocDiameter)
+        - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
 
     Program Options:
         - One plotting switch (plotsEnabled)
@@ -176,6 +177,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             if isinstance(value, (list, tuple, np.ndarray)):
                 return [float(entry) for entry in value]
             return valueOr(name, default)
+
+        # A fitting's size, a name whose digits a file may carry as a number
+        def sizeOr(name):
+            value = inputsPath.get(name)
+            if value is None or value == '' or (isinstance(value, float) and np.isnan(value)):
+                return None
+            return f'{value:g}' if isinstance(value, float) else str(value)
 
         # -- Read dict and assign values -- #
 
@@ -403,7 +411,6 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.inletVoluteSkirt               = nameOr('inletVoluteSkirt', 'off')
         nozzle.inletVoluteSupportThickness    = valuesOr('inletVoluteSupportThickness', 0.75e-3)
         nozzle.inletVoluteTilt                = inputsPath['inletVoluteTilt']
-        nozzle.inletGraylocDiameter           = inputsPath['inletGraylocDiameter']
         nozzle.inletVoluteAxialOffset         = inputsPath['inletVoluteAxialOffset']
         nozzle.inletVoluteFlareRoverD         = inputsPath['inletVoluteFlareRoverD']
         nozzle.inletVoluteFlareLength         = inputsPath['inletVoluteFlareLength']
@@ -413,10 +420,26 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.outletVoluteSkirt              = nameOr('outletVoluteSkirt', 'off')
         nozzle.outletVoluteSupportThickness   = valuesOr('outletVoluteSupportThickness', 0.75e-3)
         nozzle.outletVoluteTilt               = inputsPath['outletVoluteTilt']
-        nozzle.outletGraylocDiameter          = inputsPath['outletGraylocDiameter']
         nozzle.outletVoluteAxialOffset        = inputsPath['outletVoluteAxialOffset']
         nozzle.outletVoluteFlareRoverD        = inputsPath['outletVoluteFlareRoverD']
         nozzle.outletVoluteFlareLength           = inputsPath['outletVoluteFlareLength']
+        # The line from each volute's throat to its fitting. An unset size is the smallest that fits, an
+        # unset bore holds the scroll's velocity and an unset lean is the one that prints
+        nozzle.inletLineFitting               = nameOr('inletLineFitting', 'off')
+        nozzle.inletLineSize                  = sizeOr('inletLineSize')
+        nozzle.inletLineBore                  = valueOr('inletLineBore', None)
+        nozzle.inletLineLean                  = valueOr('inletLineLean', None)
+        nozzle.inletLineTurn                  = valueOr('inletLineTurn', 0.0)
+        nozzle.inletLineClocking              = valueOr('inletLineClocking', 0.0)
+        nozzle.inletLineLength                = valueOr('inletLineLength', 0.05)
+        nozzle.outletLineFitting              = nameOr('outletLineFitting', 'off')
+        nozzle.outletLineSize                 = sizeOr('outletLineSize')
+        nozzle.outletLineBore                 = valueOr('outletLineBore', None)
+        nozzle.outletLineLean                 = valueOr('outletLineLean', None)
+        nozzle.outletLineTurn                 = valueOr('outletLineTurn', 0.0)
+        nozzle.outletLineClocking             = valueOr('outletLineClocking', 0.0)
+        nozzle.outletLineLength               = valueOr('outletLineLength', 0.05)
+        nozzle.lineBendRadius                 = valueOr('lineBendRadius', 1.5)
 
         # -- Program Options -- #
         #
@@ -627,6 +650,12 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             message = "The fused part needs OpenCASCADE and manifold3d, NOVA's cad extra: pip install "
                       'nova-nozzle[cad]. Switch fusedPart off to run without it.',
             parameterName = 'fusedPart', value = nozzle.fusedPart, validRange = "'off' without the cad extra")
+    if nozzle.fusedPart == 'on' and nozzle.export == 'on' and nozzle.voluteScrollType == 'cutwater' \
+            and 'on' in (nozzle.makeInletVolute, nozzle.makeOutletVolute):
+        raise InvalidInputError(
+            message = ('The fused part closes each volute into a ring, and a cutwater scroll stops short of a full turn. '
+                       'Switch fusedPart off, or make the scroll a ring.'),
+            parameterName = 'voluteScrollType', value = nozzle.voluteScrollType, validRange = "'ring' with a fused part")
 
     # The print check's orientation and limits, held to ranges where they mean something
     for key, low, high, unit in (('printTilt', 0.0, 180.0, 'deg'), ('printOverhangAngle', 0.0, 90.0, 'deg')):
@@ -713,6 +742,43 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             parameterName = 'voluteScrollType',
             value = nozzle.voluteScrollType,
             validRange = ', '.join(SCROLLTYPES))
+
+    # A line leaves a volute's throat for one of the fittings NOVA holds dimensions of
+    for side in ('inlet', 'outlet'):
+        kind = getattr(nozzle, f'{side}LineFitting')
+        if kind not in LINEFITTINGS:
+            raise InvalidInputError(
+                message = f"{side}LineFitting must be one of {', '.join(LINEFITTINGS)}.",
+                parameterName = f'{side}LineFitting', value = kind, validRange = ', '.join(LINEFITTINGS))
+        if kind == 'off':
+            continue
+        if getattr(nozzle, f'make{side.capitalize()}Volute') != 'on':
+            raise InvalidInputError(
+                message = f'The {side} line leaves the {side} volute, which is off. Switch make{side.capitalize()}Volute on.',
+                parameterName = f'{side}LineFitting', value = kind, validRange = "'off' without the volute")
+        if nozzle.voluteScrollType != 'ring':
+            raise InvalidInputError(
+                message = ('A line is drawn into the throat of a ring scroll, where the flow splits and runs both ways '
+                           'round the axis. A cutwater scroll takes none.'),
+                parameterName = 'voluteScrollType', value = nozzle.voluteScrollType, validRange = "'ring' with a line")
+        if kind == 'stub' and getattr(nozzle, f'{side}LineSize') is not None:
+            raise InvalidInputError(
+                message = f'A stub is the plain end of the line and has no size. Leave {side}LineSize null.',
+                parameterName = f'{side}LineSize', value = getattr(nozzle, f'{side}LineSize'), validRange = 'null')
+        bore, lean = getattr(nozzle, f'{side}LineBore'), getattr(nozzle, f'{side}LineLean')
+        for key, value, inside, allowed in (
+                ('LineBore', bore, bore is None or bore > 0.0, '> 0 [m], or null'),
+                ('LineLean', lean, lean is None or -90.0 <= lean <= 90.0, '-90 to 90 [deg], or null'),
+                ('LineTurn', getattr(nozzle, f'{side}LineTurn'), 0.0 <= getattr(nozzle, f'{side}LineTurn') <= 180.0, '0 to 180 [deg]'),
+                ('LineLength', getattr(nozzle, f'{side}LineLength'), getattr(nozzle, f'{side}LineLength') > 0.0, '> 0 [m]')):
+            if not inside:
+                raise InvalidInputError(message = f'{side}{key} is out of range.', parameterName = f'{side}{key}', value = value,
+                                        validRange = allowed)
+    if not 1.0 <= nozzle.lineBendRadius <= 3.0:
+        raise InvalidInputError(
+            message = ('lineBendRadius is a line\'s bend, its centerline radius in bores: from 1, below which the inner '
+                       'side of the bend has next to no radius, to 3, where the bend loss stops being tabulated.'),
+            parameterName = 'lineBendRadius', value = nozzle.lineBendRadius, validRange = '1 to 3 [-]')
 
     # Each volute names its own cross section, and either volute can be off, so the check runs
     # per volute rather than once.

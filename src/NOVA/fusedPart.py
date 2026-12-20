@@ -21,8 +21,11 @@ the mesh part. Both kernels are optional, the `cad` extra, and are imported only
 solids of revolution, and each volute's shell. Each straight end face of the jacket that no shroud
 starts on and no channel opens through is squared to the axis and carries the machining stock
 (`printPreparation.endFaceRing`). Where datums are asked for, a band on the shell joins the metal and
-a block cut from it leaves its flat (`datumFeatures`). The passages are one pitch of channels, the
-same all the way round the axis, and each volute's bore. A pitch holds everything that repeats with
+a block cut from it leaves its flat (`datumFeatures`). A volute with a line adds the line's wall and the
+fitting it ends in, a solid of revolution about the line's own end, and a flange's bolt holes are cut
+from it (`feedLines`). The passages are one pitch of channels, the
+same all the way round the axis, each volute's bore and each line's, which opens through its fitting's
+face. A pitch holds everything that repeats with
 the up channels: the channel, or a split channel's parent and two daughters, and in a multi-pass
 jacket the down channel, its return bend and its port into the inlet manifold. It is joined once and
 then turned. A print support is metal inside a bore, added after the passages are cut.
@@ -48,8 +51,8 @@ minutes on the SSME-like example's 390 channels.
     networks    The coolant's passages, united on their own, fall into the networks the circuit has:
                 one where a volute gathers the channels, one per pitch where none does. A print
                 support that walls a lobe of a volute off from its channels shows here.
-    openings    The passages reach the outside once at each channel mouth the design leaves open and
-                nowhere else. For metal M and passages P, each place P breaks through M's surface
+    openings    The passages reach the outside once at each channel mouth the design leaves open, once at
+                each line's end and nowhere else. For metal M and passages P, each place P breaks through M's surface
                 takes one disk from each surface, so with chi the Euler characteristic
                     openings = (chi(M) + chi(P) - chi(M - P)) / 2
                 which counts a leak through a wall however small it is.
@@ -146,7 +149,7 @@ class Revolved:
 
     '''
 
-    A solid of revolution about the axis.
+    A solid of revolution, about the nozzle's axis or one of its own.
 
     Attributes:
     -----------
@@ -155,11 +158,15 @@ class Revolved:
     pieces : list
         Its closed meridional outline as (axial, radial) pieces in loop order [mm], each ending
         where the next starts. Two points are a straight edge; more are an interpolating spline.
+    frame : tuple | None
+        (origin [mm], unit direction) of the axis it turns about, the outline's axial distance
+        measured from the origin; None turns it about the nozzle's.
 
     '''
 
     name:   str
     pieces: list
+    frame:  tuple | None = None
 
 @dataclass
 class Swept:
@@ -207,7 +214,7 @@ class PartBodies:
     copies : int
         How many pitches there are.
     bores : list
-        Swept passages that do not repeat, the volutes'.
+        Swept passages that do not repeat, the volutes' and their lines'.
     supports : list
         Swept bodies of metal inside the bores.
     density : float | None
@@ -243,9 +250,9 @@ class PartBodies:
     @property
     def openings(self) -> int:
 
-        '''Places the passages should reach the outside, the open channel ends all the way round.'''
+        '''Places the passages should reach the outside: the open channel ends all the way round, and the lines' ends.'''
 
-        return self.copies * sum(len(body.openEnds) for body in self.pitch)
+        return self.copies * sum(len(body.openEnds) for body in self.pitch) + sum(len(body.openEnds) for body in self.bores)
 
 def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
 
@@ -267,6 +274,8 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
     -------
     InvalidInputError
         If the nozzle has no jacket to fuse.
+    FusedPartError
+        If a volute is a cutwater scroll.
 
     '''
 
@@ -348,6 +357,11 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         volute = getattr(nozzle, f'{side.lower()}Volute', None)
         if volute is None:
             continue
+        # Both kernels take a scroll for a ring that closes on itself, so one that stops short of a full
+        # turn would be fused with its throat drawn down to its tongue, and no check would tell
+        if not stepWriter.gridCloses(grid(f'{side}Volute', 1), axis = 1, tolerance = 1e-3):
+            raise FusedPartError(f'The {side.lower()} volute is a cutwater scroll, which stops short of a full turn, and the '
+                                 'fused part is drawn for a ring.', check = 'bodies')
         degree = voluteSectionDegree(nozzle, side)
         bores.append(Swept(f'{side.lower()} volute bore', grid(f'{side}Volute', 1), degree, ring = True))
         metal.append(Swept(f'{side.lower()} volute shell', grid(f'{side}VoluteShell', 1), degree, ring = True))
@@ -356,8 +370,24 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
             supports.append(Swept(f'{side.lower()} volute support {part.lower()}',
                                   np.transpose(points, (1, 0, 2)), 1, ring = True))
 
-    # -- The datums, on the end face that stands on the plate and on the shell -- #
+    # -- Each volute's line and the fitting it ends in. The bore opens through the fitting's face, and
+    # a flange's bolt holes are cut from the metal -- #
     trims, datums = [], None
+    for side in ('inlet', 'outlet'):
+        line = getattr(nozzle, f'{side}Line', None)
+        if line is None:
+            continue
+        metal.append(Swept(f'{side} line', np.stack(exportFrame(*line.shell), axis = -1)))
+        bores.append(Swept(f'{side} line bore', np.stack(exportFrame(*line.passage), axis = -1), openEnds = (1,)))
+        if line.body is not None:
+            loop = 1e3 * np.vstack([line.body['outline'], line.body['outline'][:1]])
+            pieces = [(loop[k:k + 2, 0], loop[k:k + 2, 1]) for k in range(len(loop) - 1)]
+            metal.append(Revolved(f'{side} fitting', pieces, (np.array(exportFrame(*line.bodyOrigin)),
+                                                              np.array(exportFrame(*line.direction, scale = 1.0)))))
+            trims += [Swept(f'{side} bolt hole {k + 1}', np.stack(exportFrame(*hole), axis = -1))
+                      for k, hole in enumerate(line.boltHoles())]
+
+    # -- The datums, on the end face that stands on the plate and on the shell -- #
     if getattr(nozzle, 'printDatums', 'off') == 'on':
         datums = _partDatums(nozzle, outline[2], joined, plain, metal, printing)
         metal.append(Revolved(datumFeatures.bandName, datums['band']))
@@ -407,7 +437,15 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
 
     blocked = []
     for body in metal[1:]:
-        axial = body.grid[..., 0] if isinstance(body, Swept) else np.concatenate([a for a, _ in body.pieces])
+        if isinstance(body, Swept):
+            axial = body.grid[..., 0]
+        else:
+            axial = np.concatenate([a for a, _ in body.pieces])
+            if body.frame is not None:
+                # Turned about a line's end, its axial reach is that of the circles its outline sweeps
+                lean, radial = float(body.frame[1][0]), np.concatenate([r for _, r in body.pieces])
+                middle, reach = body.frame[0][0] + lean * axial, radial * math.sqrt(max(1.0 - lean**2, 0.0))
+                axial = np.concatenate([middle - reach, middle + reach])
         blocked.append((float(np.min(axial)), float(np.max(axial))))
 
     # Each scroll's throat is its largest section, taken before any roof is drawn on it
@@ -421,6 +459,11 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
         largest = int(np.argmax(np.linalg.norm(sections - centers[:, None], axis = -1).mean(axis = 1)))
         throats.append((f'{side.lower()} volute', centers[largest]))
 
+    # Each line's finished face, where the rest of the feed system meets the part, and the way it looks
+    faces = [(f'{side} {line.kind if line.size else "line"} face', np.array(exportFrame(*line.face)),
+              np.array(exportFrame(*line.direction, scale = 1.0)))
+             for side, line in ((side, getattr(nozzle, f'{side}Line', None)) for side in ('outlet', 'inlet')) if line is not None]
+
     # NOVA's axial origin is the throat plane
     far = -outward
     places = [('throat plane', 0.0),
@@ -431,7 +474,7 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
         position = None if position is None else -1e3 * float(position), width = 1e3 * float(nozzle.datumBandWidth),
         height = 1e3 * float(nozzle.datumBandHeight), clocking = None if clocking is None else float(clocking))
     return datumFeatures.layout(settings, endFace(joined, outward), outward, shell, blocked, throats, places,
-                                printing.machiningStock, printing.overhangAngle, 0.5e3 * float(nozzle.shellThickness))
+                                printing.machiningStock, printing.overhangAngle, 0.5e3 * float(nozzle.shellThickness), faces)
 
 def spliceOutlines(outline: list, others: list) -> list:
 
@@ -773,6 +816,15 @@ def sectionRadius(body: Swept) -> float:
 
     return float(np.linalg.norm(body.grid - body.grid[:-1].mean(axis = 0, keepdims = True), axis = 2).max())
 
+def turnedOnto(direction) -> np.ndarray:
+
+    '''A rotation that takes the X axis onto a unit direction: its columns are the turned axes.'''
+
+    x = np.asarray(direction, dtype = float) / np.linalg.norm(direction)
+    y = np.cross(x, [1.0, 0.0, 0.0] if abs(x[0]) < 0.9 else [0.0, 1.0, 0.0])
+    y /= np.linalg.norm(y)
+    return np.column_stack([x, y, np.cross(x, y)])
+
 def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance) -> tuple:
 
     '''A solid of revolution as a closed mesh, its outline sampled to the chord tolerance, facing out.'''
@@ -794,6 +846,8 @@ def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance
     angle = np.linspace(0.0, 2.0 * np.pi, aroundCount + 1)[:-1]
     grid = np.stack([np.outer(loop[:, 0], np.ones(aroundCount)), np.outer(loop[:, 1], np.cos(angle)),
                      np.outer(loop[:, 1], np.sin(angle))], axis = -1)
+    if body.frame is not None:
+        grid = np.asarray(body.frame[0], dtype = float) + grid @ turnedOnto(body.frame[1]).T
     return _outward(grid.reshape(-1, 3), _gridTriangles(len(loop), aroundCount, wrap = True))
 
 #----------------------------------------------------------------------#
@@ -835,17 +889,22 @@ class MeshPart:
         self.bodies, self.chord = bodies, chord
         report('Meshing the bodies')
 
-        # One count round the axis for every solid of revolution and one round every section of a
+        # One count round the axis for every solid of revolution about it and one round every section of a
         # pitch, so bodies that meet on a shared face share its vertices
-        revolutions = [body for body in bodies.metal if isinstance(body, Revolved)]
-        axisCount = _segments(max(float(np.max(r)) for body in revolutions for _, r in body.pieces), chord)
+        def widest(body: Revolved) -> float:
+
+            return max(float(np.max(radial)) for _, radial in body.pieces)
+
+        axisCount = _segments(max(widest(body) for body in bodies.metal if isinstance(body, Revolved) and body.frame is None),
+                              chord)
         pitchCount = _segments(max(sectionRadius(body) for body in bodies.pitch), chord)
 
         # Every solid is an original of its own, so each facet of the part says which body it came
         # from (`facetOrigins`): the print check needs to know a passage wall from the outside
         self.bodyVolumes, self.bodyAreas, self.origins = {}, {}, {}
-        metal = [self._solid(body, *(revolvedMesh(body, axisCount, chord) if isinstance(body, Revolved)
-                                     else sweptMesh(body, chord = chord))) for body in bodies.metal]
+        metal = [self._solid(body, *(sweptMesh(body, chord = chord) if isinstance(body, Swept) else
+                                     revolvedMesh(body, axisCount if body.frame is None else _segments(widest(body), chord),
+                                                  chord))) for body in bodies.metal]
         pitch = [sweptMesh(body, pitchCount, chord) for body in bodies.pitch]
         for body, mesh in zip(bodies.pitch, pitch):
             self._solid(body, *mesh, passage = True)
@@ -1233,7 +1292,7 @@ class ExactPart:
 
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
         from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
-        from OCP.gp import gp_Pnt, gp_Trsf
+        from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
         from OCP.TopLoc import TopLoc_Location
 
         wire = BRepBuilderAPI_MakeWire()
@@ -1250,7 +1309,13 @@ class ExactPart:
             rotation = gp_Trsf()
             rotation.SetRotation(self.axis, start)
             face = face.Moved(TopLoc_Location(rotation))
-        return _facingOut(BRepPrimAPI_MakeRevol(face, self.axis, sweep).Shape())
+        solid = BRepPrimAPI_MakeRevol(face, self.axis, sweep).Shape()
+        if body.frame is not None:
+            x, _, z = turnedOnto(body.frame[1]).T
+            placed, home = gp_Trsf(), gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0))
+            placed.SetDisplacement(home, gp_Ax3(gp_Pnt(*map(float, body.frame[0])), gp_Dir(*map(float, z)), gp_Dir(*map(float, x))))
+            solid = solid.Moved(TopLoc_Location(placed))
+        return _facingOut(solid)
 
     def _swept(self, body: Swept):
 
@@ -1589,7 +1654,7 @@ def checkedMesh(bodies: PartBodies, report = lambda step: None, chord: float = c
                            for axial, radius, volume in mesh.leaks())
         raise FusedPartError(
             f'The coolant passages reach the outside in {openings} places where the design leaves {bodies.openings} '
-            f'channel mouths open, so a passage breaks through its wall. The largest lie at {places}.',
+            f'open, its channel mouths and its lines\' ends, so a passage breaks through its wall. The largest lie at {places}.',
             check = 'openings')
     if len(networks) != bodies.networks:
         reason = (' A print support runs the width of its volute, which walls one lobe of it off from the channels: '

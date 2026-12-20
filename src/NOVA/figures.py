@@ -1610,8 +1610,8 @@ def volutesFigure(nozzle):
 
     '''
 
-    The nozzle wall and shell, the print bed, and both volutes with their shells and print
-    supports, in one 3D assembly.
+    The nozzle wall and shell, the print bed, and both volutes with their shells, print supports
+    and lines, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1671,6 +1671,15 @@ def volutesFigure(nozzle):
             x, y, z = outlineSurface(outline)
             figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = grey, opacity = 0.5,
                                         showscale = False))
+    # Each volute's line, its wall over its bore, and the fitting it ends in
+    for line in (getattr(nozzle, 'inletLine', None), getattr(nozzle, 'outletLine', None)):
+        if line is None:
+            continue
+        for surface, color, opacity in ((line.passage, 'cyan', 0.8), (line.shell, 'yellow', 0.35), (line.surface, 'yellow', 0.6)):
+            if surface is not None:
+                x, y, z = surface
+                figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color(color)), opacity = opacity,
+                                            showscale = False))
     if getattr(nozzle, 'xInletPort', None) is not None:
         figure.add_trace(go.Surface(x = nozzle.xInletPort, y = nozzle.yInletPort, z = nozzle.zInletPort,
                                     colorscale = _solid(_color('accent')), opacity = 1, showscale = False))
