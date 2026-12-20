@@ -154,7 +154,7 @@
   "printMachiningStock": 0.0,
   "printDatums": false,
   "datumBandPosition": null,
-  "datumBandWidth": 0.010,
+  "datumBandWidth": 0.01,
   "datumBandHeight": 0.003,
   "datumFlatClocking": null,
   "filename": "family_cone"

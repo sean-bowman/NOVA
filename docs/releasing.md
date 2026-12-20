@@ -37,7 +37,7 @@ The build lands in `dist/NOVA/` and the zip beside it, `dist/NOVA-<version>-win6
 
 ## What the build carries
 
-[packaging/nova.spec](../packaging/nova.spec) is the PyInstaller build: a folder of about 240 MB, 110 MB zipped, which a clean build makes in about 4 minutes. It takes:
+[packaging/nova.spec](../packaging/nova.spec) is the PyInstaller build: a folder of about 410 MB, 155 MB zipped, which a clean build makes in about 4 minutes. It takes:
 
 - `NOVA` and `novaGui` from the checkout, every submodule and every file under their assets folders, so new modules and assets need no edit to the build
 - the front end as its build, `novaGui/frontend/dist`, without its sources
