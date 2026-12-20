@@ -135,7 +135,7 @@ class Nozzle:
     The class carries one engine's configuration and delegates each stage of a run to the module
     that owns it. It holds state and sequences the work; the physics lives in `contour`,
     `chamber`, `regenChannels`, `channelSizing`, `regenThermal`, `nozzleVolutes`, `feedLines`,
-    `radiativeCooling` and `plume`.
+    `structuralMargins`, `radiativeCooling` and `plume`.
 
     ----------------------------------------------------------------------
                                 What it builds
@@ -545,6 +545,8 @@ class Nozzle:
         self.inletLineTurn                                 = 0.0      # [deg] of the one bend
         self.inletLineClocking                             = 0.0      # [deg] the way it bends, 0 further forward
         self.inletLineLength                               = 0.05     # [m] straight run to the fitting
+        self.inletLineForce                                = 0.0      # [N] the feed system puts on the fitting, any way it points
+        self.inletLineMoment                               = 0.0      # [N m] the same
         self.outletLineFitting                             = 'off'    # 'off' , 'stub' , 'grayloc' , 'flared' , 'flange'
         self.outletLineSize: str | None                    = None     # the fitting's size, None for the smallest that fits
         self.outletLineBore: float | None                  = None     # [m] None holds the scroll's velocity
@@ -552,7 +554,13 @@ class Nozzle:
         self.outletLineTurn                                = 0.0      # [deg] of the one bend
         self.outletLineClocking                            = 0.0      # [deg] the way it bends, 0 further forward
         self.outletLineLength                              = 0.05     # [m] straight run to the fitting
+        self.outletLineForce                               = 0.0      # [N] the feed system puts on the fitting, any way it points
+        self.outletLineMoment                              = 0.0      # [N m] the same
         self.lineBendRadius                                = 1.5      # [-] centerline radius of a bend over the bore
+        # Factors of safety of the structural margins (structuralMargins)
+        self.yieldFOS                                      = 1.10     # [-] on net section yield
+        self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
+        self.pressureFOS: float | None                     = None     # [-] on ultimate under pressure alone, None by the line's bore
 
         # Volute Outputs
         self.inletVolute: Any                         = None     # Volute object; set when volute is built
@@ -574,6 +582,7 @@ class Nozzle:
 
         self.inletLine: Any                           = None     # feedLines.FeedLine, the inlet volute's line
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
+        self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.outletVolute: Any                        = None     # Volute object; set when volute is built
         self.xOutletVolute                            = None     # [m]
         self.yOutletVolute                            = None     # [m]

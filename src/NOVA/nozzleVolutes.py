@@ -115,6 +115,7 @@ from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
 from .fluidProperties import fluidProps
+from .structuralMargins import SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, strengths, worst
 from .voluteSections import (constantVelocityThroatArea, portsPerScroll,
                              scrollPlacement, sectionArea)
 from .materials import wallMaterialCurves
@@ -659,6 +660,8 @@ class RegenVoluteState:
     inletLineTurn:                         Any = None
     inletLineClocking:                     Any = None
     inletLineLength:                       Any = None
+    inletLineForce:                        Any = None
+    inletLineMoment:                       Any = None
     outletLineFitting:                     Any = None
     outletLineSize:                        Any = None
     outletLineBore:                        Any = None
@@ -666,7 +669,12 @@ class RegenVoluteState:
     outletLineTurn:                        Any = None
     outletLineClocking:                    Any = None
     outletLineLength:                      Any = None
+    outletLineForce:                       Any = None
+    outletLineMoment:                      Any = None
     lineBendRadius:                        Any = None
+    yieldFOS:                              Any = None
+    ultimateFOS:                           Any = None
+    pressureFOS:                           Any = None
     printMachiningStock:                   Any = None
     channelSurfaceRoughness:               Any = None
 
@@ -727,6 +735,7 @@ class RegenVoluteState:
     # The line from each throat to its fitting, a `feedLines.FeedLine`
     inletLine:                             Any = None
     outletLine:                            Any = None
+    structuralMargins:                     Any = None
 
     # -- Produced by the build -- #
 
@@ -747,7 +756,7 @@ regenVoluteOutputs = (
     'zOutletVolute', 'zOutletVoluteShell', 'zOutletVoluteSupportLower',
     'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall',
     'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletCollarOutline',
-    'inletShroudOutline', 'outletShroudOutline', 'inletLine', 'outletLine')
+    'inletShroudOutline', 'outletShroudOutline', 'inletLine', 'outletLine', 'structuralMargins')
 
 def solveRegenVolutes(state):
 
@@ -1357,7 +1366,10 @@ def solveRegenVolutes(state):
 
         The throat is the ring's first section, its largest. Its center and the way its sections grow
         come from the scroll's own anchor, and how far its outside reaches from the shell as drawn, a
-        roof included. The coolant is at the scroll's state, and the wall at the volute's allowable.
+        roof included. The coolant is at the scroll's state. The wall and the joint are sized to the
+        least stress the volute's factor and the factors of safety allow, and the margins they end up
+        with, under the pressure and whatever the feed system puts on the fitting, join the run's
+        (`structuralMargins.lineMargins`).
 
         '''
 
@@ -1385,22 +1397,40 @@ def solveRegenVolutes(state):
             tilt = float(state.printTilt or 0.0)
             lean = 0.0 if tilt not in (0.0, 180.0) else \
                 (1.0 if tilt == 0.0 else -1.0)*float(state.printOverhangAngle or 45.0)
+        factors = SafetyFactors(float(state.yieldFOS), float(state.ultimateFOS), state.pressureFOS)
+        yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
         line = buildFeedLine(
             side, fitting = getattr(state, f'{side}LineFitting'), size = getattr(state, f'{side}LineSize'),
             bore = getattr(state, f'{side}LineBore'), lean = float(lean), turn = float(getattr(state, f'{side}LineTurn')),
             clocking = float(getattr(state, f'{side}LineClocking')), length = float(getattr(state, f'{side}LineLength')),
             bendRatio = float(state.lineBendRadius), throatCenter = center, throatNormal = grown, throatRadius = radius,
             throatArea = float(getattr(state, f'{side}VoluteThroatArea')),
-            scrollReach = float(np.linalg.norm(shell - center, axis = 1).max()),
+            scrollSection = shell, scrollWall = float(np.max(volute.wallThickness[0])),
             scrollVelocity = float(getattr(state, f'{side}VoluteVelocity')), runs = 2, massFlow = float(state.coolantMassFlow),
             density = density, viscosity = viscosity, soundSpeed = soundSpeed, pressure = float(pressure),
-            allowable = voluteYieldStrength(state.material, max(float(temperature), ambientProofTemperature))/state.voluteFOS,
+            allowable = lambda bore: pressureAllowable(bore, yieldStrength, ultimate, factors, float(state.voluteFOS)),
             minWall = float(state.minVoluteWallThickness or 0.0), roughness = float(state.channelSurfaceRoughness or 0.0),
-            stock = float(state.printMachiningStock or 0.0), profile = (state.xNozzleShell, state.rNozzleShell))
+            stock = float(state.printMachiningStock or 0.0), profile = (state.xNozzleShell, state.rNozzleShell),
+            gasWall = (state.xNozzleWall, state.rNozzleWall))
         setattr(state, f'{side}Line', line)
         loss = line.loss
         print(f'  {side} line: {line.bore*1e3:.1f} mm bore, {line.wallThickness*1e3:.2f} mm wall, {line.length*1e3:.0f} mm to '
               f'its {line.ending}, {loss["velocity"]:.1f} m/s, {loss["drop"]/1e3:.0f} kPa lost, {line.pressure/1e6:.3f} MPa at the fitting')
+
+        margins = lineMargins(line, yieldStrength, ultimate, factors, force = float(getattr(state, f'{side}LineForce')),
+                              moment = float(getattr(state, f'{side}LineMoment')))
+        state.structuralMargins = [*(state.structuralMargins or []), *margins]
+        line.momentCapacity, line.weakestSection = lineMomentCapacity(line, yieldStrength, ultimate, factors)
+        least = worst(margins)
+        print(f'  {side} line: joint {line.jointWall*1e3:.2f} mm thick, least margin {least.value:+.2f} ({least.check}, {least.mode}), '
+              f'takes {line.momentCapacity:.0f} N m at its fitting')
+        if ultimate is None:
+            warnings.warn(f'No ultimate strength of {state.material} is on record, so the {side} line has margins on yield only.',
+                          stacklevel = 2)
+        for margin in margins:
+            if margin.value < 0.0:
+                warnings.warn(f'{margin.label}: the margin of safety is {margin.value:.2f}. The stress is {margin.stress/1e6:.0f} MPa '
+                              f'against {margin.strength/1e6:.0f} MPa at a factor of {margin.factor:g}.', stacklevel = 2)
 
     def skirted(side: str) -> None:
 
@@ -1466,6 +1496,7 @@ def solveRegenVolutes(state):
         roofed('Outlet')
 
     # A line joins the scroll as it stands before any skirt runs down from it
+    state.structuralMargins = None
     for flag, side in ((state.makeInletVolute, 'inlet'), (state.makeOutletVolute, 'outlet')):
         if flag == 'on':
             lineFrom(side)

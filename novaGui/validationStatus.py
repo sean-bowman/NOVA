@@ -51,7 +51,8 @@ constructionStatus = 'construction'
 gasSideModels = {'uniform': 'gasSideUniform', 'measured': 'gasSideMeasured', 'ievlev': 'gasSideIevlev'}
 
 # The models behind each section of the result table and each headline number. 'gasSide', 'circuit'
-# and 'chamberFilm' stand for the model the run used, or nothing where the run has none.
+# and 'chamberFilm' stand for the model the run used, or nothing where the run has none, and 'margins'
+# for the model behind each structural margin the run worked out.
 sectionModelIds = {
     'Sizing': ['throatSizing', 'contour'],
     'Combustion Chamber': ['chamberGeometry'],
@@ -64,7 +65,8 @@ sectionModelIds = {
     'Gas generator and turbine': ['gasGenerator'],
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
-    'Feed and drain lines': ['feedLines'],
+    'Feed and drain lines': ['feedLines', 'lineMargins'],
+    'Structural margins': ['margins'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],
     'Datums': ['fusedPart', 'datums'],
@@ -130,6 +132,9 @@ def modelsFor(ids: list, nozzle) -> list:
     '''
 
     resolved = []
+    if 'margins' in ids:
+        ids = [modelId for modelId in ids if modelId != 'margins'] + \
+            [margin.model for margin in getattr(nozzle, 'structuralMargins', None) or ()]
     for modelId in ids:
         if modelId == 'gasSide':
             modelId = gasSideModels.get(str(getattr(nozzle, 'gasSideAxialModel', None) or 'uniform'), 'gasSideUniform')

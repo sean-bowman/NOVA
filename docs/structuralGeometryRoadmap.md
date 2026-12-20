@@ -100,7 +100,8 @@ A line runs from each scroll's throat to the fitting the rest of the feed system
 
 - **Joint.** A ring scroll's flow splits at its throat, so a line that holds the scroll's velocity has twice the throat's area, a bore sqrt(2) times as wide. It is too wide to end inside the scroll, so its end is a ball of its own radius resting on the ring's inner line, which reaches no nearer the jacket than the scroll does. A narrower line ends inside the bore. One within 7 percent of the scroll's bore would graze it along both sides, so it narrows to the edge of that band where it joins.
 - **Route.** The line leaves in the throat's meridional plane at `LineLean` from the radial, turns once through `LineTurn` toward `LineClocking` on a centerline of `lineBendRadius` bores, and runs straight for `LineLength`. With no lean given it leaves at the overhang limit toward the build direction, so nothing inside it needs a support. A line that would run into the nozzle, its own scroll or the other line is refused.
-- **Wall.** Hoop stress at the volute's allowable, with the factor `Volute.hoopStressCalculator` gives a bend, at the pressure of the line's fitting.
+- **Wall.** The mean stress across it, with the factor the inner side of a bend adds, at the pressure of the line's fitting. It is sized to the least stress `voluteFOS` and the factors of safety allow (S8).
+- **The joint's wall.** The line opens a hole in the scroll as wide as itself, and the metal near the opening carries what the pressure puts on it. The line's wall is therefore thicker where it joins, sized by the area-pressure balance to the same stress (S8). It stays thick through the crotch and as far past the scroll as that balance counts it, then tapers back. The scroll's own wall is left as it is.
 - **Fittings.** A Grayloc hub, a 37 degree flared end, an ASME B16.5 welding neck flange of class 900 or 1500, or a plain stub. Their dimensions are data, 106 sizes in [lineFittings.json](../src/NOVA/assets/lineFittings.json) with the source of each ([references_feedLines_2026-12-19.md](references_feedLines_2026-12-19.md)). With no size given NOVA takes the smallest whose bore takes the line and whose published rating, which MS33656 does not give, is at least its pressure. A rating is for the steel its source names, not for the part's alloy. The surfaces that seal carry `printMachiningStock`; a thread and a hub's seal seat are cut after the build.
 - **Pressure.** The line loses a stub-in tee's head where it joins, a bend's and its own friction. The pressure at an inlet's fitting is the scroll's plus the loss, and at an outlet's the scroll's less it. The loss is unvalidated: no measurement of a line printed into a ring scroll was found.
 
@@ -108,17 +109,16 @@ In the fused part the lines' walls and fittings join the metal, their bores the 
 
 On the shipped engine with a Grayloc hub on each line:
 
-| Line | Hub | Bore | Wall | Length | Velocity | Loss | Pressure at the hub |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Inlet | 2 XS 2GR20 | 49.3 mm | 2.79 mm | 188 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
-| Outlet | 3 STD 3GR27 | 77.9 mm | 4.24 mm | 256 mm | 70.3 m/s | 40 kPa | 11.54 MPa |
+| Line | Hub | Bore | Wall | Wall at the joint | Length | Velocity | Loss | Pressure at the hub |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Inlet | 2 XS 2GR20 | 49.3 mm | 3.01 mm | 4.79 mm | 188 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
+| Outlet | 3 STD 3GR27 | 77.9 mm | 4.56 mm | 7.54 mm | 259 mm | 70.3 m/s | 40 kPa | 11.54 MPa |
 
-The circuit itself loses 422 kPa. The part passes every check at 88.39 kg, 6.8 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 119 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two balls.
+The circuit itself loses 422 kPa. The part passes every check at 89.14 kg, 7.6 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 123 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two balls.
 
 ![The shipped nozzle with its feed and drain lines, and the three fittings](../featureShowcase/feedLines.png)
 
 What is left:
-- **The margin.** Hoop stress sizes the wall. The joint opens a hole in the scroll wider than the scroll itself and is not reinforced, and the loads the feed system puts on the line are not considered. Both are S8's.
 - **Supports under a fitting.** A hub's shoulder stands up to a meter above the part below it. A cone of metal under it, machined away with the stock, would print without the support.
 - **Cutwater scrolls.** Neither a line nor the fused part takes one: both are drawn for a ring.
 
@@ -196,7 +196,7 @@ Every body gets a margin of safety from a closed-form check. The factors of safe
 - **Hot wall.** The ligament between channels carries two loads. The coolant-to-gas pressure difference loads it as a beam across the channel width, and the through-wall temperature difference strains it thermally. Both read the yield strength and elongation curves `channelSizing` already interpolates. Cyclic life comes from Porowski's ligament model, which treats ratcheting, fatigue and tensile instability [1, 2], held against Quentmeyer's thermally cycled cylinders [3].
 - **Closeout shell.** Hoop and axial membrane stress under coolant pressure.
 - **Volutes.** The hoop check exists, with the toroidal crotch factor.
-- **Lines.** Hoop stress with the bend factor, plus the bending stress at each bend from the line's own routing.
+- **Lines.** Done with S2; see [what is checked](#margins-in-place) below.
 - **Flanges.** ASME BPVC Section VIII Division 1, Mandatory Appendix 2.
 - **Extension and rings.** Buckling of truncated cones (NASA SP-8019) and of cylinders (NASA SP-8007).
 - **Blends.** Peterson's stress concentration factor at the fillet radius, applied to the stress in the body the fillet joins.
@@ -205,11 +205,26 @@ Each closed form is validated against a worked example from its own source befor
 
 The hot-wall life is the check with test data behind it, and also the one most likely to be wrong. Porowski's comparison covers OFHC copper and NARloy-Z only. Cyclic data for an additively manufactured alloy is the gap.
 
-Each body's check lands with that body. The shared machinery (the factor inputs, the table rows and the badges) lands with the first.
+Each body's check lands with that body.
+
+#### Margins in place
+
+The lines brought the shared machinery ([structuralMargins.py](../src/NOVA/structuralMargins.py)). Any body's check adds `Margin` records to the run, each with its stress, strength, factor and the model it stands on. The result table lists them, the section's badge is the weakest of their models, and the run warns of every negative one.
+
+- **Factors.** `yieldFOS` 1.10 and `ultimateFOS` 1.40 are NASA-STD-5012C's for a metallic structure. `pressureFOS` is the factor on ultimate under pressure alone. Left null it follows the standard by the line's bore: 1.5 over 2 in, and the 2.5 and 4.0 of a pressurized system below that and below 1.5 in.
+- **Strengths.** The materials store's, at the warmer of the coolant and room temperature. They are typical values and not design allowables. An alloy whose ultimate strength has no traceable source gets margins on yield alone, and the run says so.
+- **A line under pressure.** The wall by the mean stress across it, and the joint by the area-pressure balance.
+- **A line under load.** `inletLineForce`, `inletLineMoment` and their outlet twins are what the feed system puts on each fitting, taken to point the worst way. The wall, each bend and the joint are checked with the pressure and the load together, by KTA 3201.2's primary stress indices. The result table also gives the moment each fitting can take before a margin reaches zero, which is the limit to design the feed system's supports to.
+
+The route itself puts no bending in a line. Cut a pressurized line anywhere, and the pressure on the piece beyond the cut sums to one force along the line through the middle of the section, whatever the route. A turn costs the factor at the bend's inner side and nothing more.
+
+The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). The shipped engine's joints collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found.
+
+What the line checks leave out: fatigue, the stress concentration at the crotch, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
 
 ### S9. Finite-element cross-check
 
-The closed forms treat each body alone. The fused part from S1 can be meshed with Gmsh and solved with CalculiX, both open source, under one load case:
+The closed forms treat each body alone. The fused part from S1 can be meshed with Gmsh and solved with CalculiX, both open source and both on conda-forge for Windows, as the line joint's limit analysis already runs them ([validation/lineJoint](../validation/lineJoint/README.md)), under one load case:
 - coolant pressure in the passages;
 - gas pressure on the hot wall;
 - the temperature field from the jacket solve.

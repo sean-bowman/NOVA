@@ -30,8 +30,16 @@ A line that leaves radially is a horizontal hole in a part that prints on its en
 the process prints unsupported will not print. Leaned to the overhang limit toward the build
 direction it prints with nothing inside it, which is what `lean` takes where it is not given.
 
-**The wall** holds the pressure in hoop at the volute's allowable stress, with the factor a bend adds
-at its inner side (`Volute.toroidalCrotchFactor`), and is never thinner than the volute's floor.
+**The wall** holds the pressure at the least stress the volute's factor and the factors of safety allow,
+with what a bend adds at its inner side (`structuralMargins.wallFor`), and is never thinner than the
+volute's floor.
+
+**The joint's wall.** The line opens a hole in the scroll as wide as itself, and what the pressure puts on
+that opening the metal near it has to carry. So the line's wall is thicker where it joins, sized by the
+area-pressure balance to the same stress (`structuralMargins.junctionWall`). It keeps that thickness
+through the crotch and as far past the scroll as the balance counts it, sqrt((d + s) s), and tapers back
+over `jointTaper` times the difference. Behind the ball, toward the jacket, it is the line's own. The
+scroll's wall is left as it is.
 
 **The fittings.** Their dimensions are data, `assets/lineFittings.json`, with the source of each:
 - `grayloc`, a clamp connector's butt weld hub, from Grayloc's catalog;
@@ -72,11 +80,10 @@ two agree to within the scatter of such coefficients, and Hooper's is the higher
 not tell a dividing flow from a combining one. A cold flow of the printed joint would close the gap.
 
 **The geometry is held to closed forms** in tests/testFeedLines.py: the route's length and end, the
-ball's reach, each fitting's volume of revolution, and both kernels on a line joined to a ring.
+ball's reach, the wall between the two surfaces, each fitting's volume of revolution, and both kernels on
+a line joined to a ring.
 
-**What is not checked** is the strength of the joint, which opens a hole in the scroll wider than the
-scroll itself and is not reinforced, and the loads the rest of the feed system puts on the line. Both
-are S8's in docs/structuralGeometryRoadmap.md.
+**The strength** of the wall and the joint, and how far it can be trusted, is `structuralMargins`'.
 
 Lengths are meters and the frame is NOVA's own, the axis on x with the exit toward +x, unless a name
 says otherwise.
@@ -100,8 +107,8 @@ import numpy as np
 from . import units
 from .errors import InvalidInputError, VoluteGenerationError, createErrorContext
 from .regenThermal import swameeJainFriction
+from .structuralMargins import junctionWall, wallFor
 from .turnaround import returnBendLossCoefficient
-from .Volute import hoopStressCalculator
 
 __all__ = ['FITTINGNAMES', 'FeedLine', 'LINEFITTINGS', 'buildFeedLine', 'chooseFitting', 'fittingOutline', 'fittingSizes',
            'fittingSurface', 'jointLossCoefficient', 'lineBore', 'lineLoss', 'linesClear', 'route', 'tube']
@@ -119,6 +126,7 @@ grazingBand = 0.07              # [-] either side of the scroll's bore, the line
 velocityLimit = 0.3             # [-] Mach number past which the loss, taken at one density, stops holding
 sectionPoints = 49              # [-] points round a drawn section, the last on the first
 innerShare = 0.25               # [-] of the bore, the hole down a fitting's body, inside the bore that is cut through it
+jointTaper = 3.0                # [-] length over depth of the taper from a thickened joint back to the line's wall
 
 #----------------------------------------------------------------------#
 # -- Fittings -- #
@@ -430,7 +438,7 @@ def route(ball, radial, forward, lean: float, turn: float, clocking: float, rise
                  bend, float(bendRadius), float(run))
 
 def tube(path: Route, radius: float, stop: float, jointRadius: float | None = None, start: float | None = None,
-         count: int = sectionPoints) -> tuple:
+         count: int = sectionPoints, hold: float = 0.0, depth: float | None = None) -> tuple:
 
     '''
 
@@ -445,13 +453,18 @@ def tube(path: Route, radius: float, stop: float, jointRadius: float | None = No
     stop : float
         Distance along the centerline where it ends, in a flat section [m].
     jointRadius : float | None
-        Of the ball and the line at it, where the line narrows to join; it widens to `radius` over
-        the rise. None keeps one radius.
+        Of the ball and the line at it, where the joint is narrower or thicker than the line; it
+        changes to `radius` between `hold` and the end of the rise. None keeps one radius.
     start : float | None
         How far behind the ball's center the surface starts, in a flat section [m]; None takes the
         ball's far side at `ballOpening`.
     count : int
         Points round the section, the last on the first.
+    hold : float
+        Distance along the centerline the joint's radius is kept to [m].
+    depth : float | None
+        How far the ball reaches behind its center [m], where it is not round; None takes the
+        joint's radius.
 
     Returns:
     --------
@@ -461,13 +474,14 @@ def tube(path: Route, radius: float, stop: float, jointRadius: float | None = No
     '''
 
     ball = radius if jointRadius is None else jointRadius
-    start = ball * math.cos(ballOpening) if start is None else start
-    opening = math.acos(min(start / ball, 1.0))
+    depth = ball if depth is None else depth
+    start = depth * math.cos(ballOpening) if start is None else start
+    opening = math.acos(min(start / depth, 1.0))
 
     # Stations along the ball by angle, then along the line no farther apart than the sections before
     # them call for: a spline through stations whose spacing jumps rings where it jumps
     angles = np.linspace(opening, 0.5 * np.pi, 13)
-    stations = list(-ball * np.cos(angles))
+    stations = list(-depth * np.cos(angles))
     stations[-1] = 0.0
     arc = path.turn * path.bendRadius
     marks = [mark for mark in ((path.rise, path.rise + arc) if arc > 0.0 else ()) if mark < stop - 1e-9] + [stop]
@@ -476,6 +490,9 @@ def tube(path: Route, radius: float, stop: float, jointRadius: float | None = No
         while stations[-1] < mark - 1e-9:
             step = 1.45 * (stations[-1] - stations[-2])
             most = math.radians(6.0) * path.bendRadius if bending else 0.5 * radius
+            if hold > 0.0 and stations[-1] < path.rise:
+                # A held joint changes radius over a short stretch, which takes stations of its own
+                most = min(most, (path.rise - hold) / 6.0)
             left = mark - stations[-1]
             step = min(step, most)
             stations.append(stations[-1] + left / max(1, math.ceil(left / step - 1e-9)) if left / step < 4.0
@@ -483,9 +500,9 @@ def tube(path: Route, radius: float, stop: float, jointRadius: float | None = No
         stations[-1] = mark
     s = np.array(stations)
 
-    profile = np.where(s < 0.0, np.sqrt(np.maximum(ball**2 - np.minimum(s, 0.0)**2, 0.0)), ball)
+    profile = np.where(s < 0.0, ball * np.sqrt(np.maximum(1.0 - (np.minimum(s, 0.0) / depth)**2, 0.0)), ball)
     if ball != radius:
-        share = np.clip(s / path.rise, 0.0, 1.0)
+        share = np.clip((s - hold) / (path.rise - hold), 0.0, 1.0)
         profile = np.where(s > 0.0, ball + (radius - ball) * share**2 * (3.0 - 2.0 * share), profile)
 
     points, tangents = path.at(s)
@@ -598,6 +615,14 @@ class FeedLine:
         Its size, from `chooseFitting`; None for a stub.
     bore, wallThickness : float
         Of the line [m].
+    jointWall : float
+        Of the line where it joins the scroll [m], never thinner than the line's own.
+    scrollBore, scrollWall : float
+        Of the scroll at the joint, the bore measured the way the line leaves [m].
+    jointOffset : float
+        From the scroll's axis to the ball's center, along the line [m].
+    thickenedTo : float
+        Distance along the centerline from the ball's center to where the line's own wall starts [m].
     path : Route
         Its centerline.
     length : float
@@ -606,6 +631,8 @@ class FeedLine:
         Center of the finished face [m] and the way it looks, a unit vector.
     scrollPressure, pressure : float
         Static, in the scroll and at the fitting [Pa].
+    wallPressure : float
+        The pressure the wall and the joint are sized to, the scroll's and an inlet's loss on top of it [Pa].
     loss : dict
         From `lineLoss`.
     passage, shell : tuple
@@ -617,6 +644,8 @@ class FeedLine:
         Where the body's outline has its distance 0 [m].
     clearance : float
         Least gap between the line past the scroll, with its fitting, and the nozzle [m].
+    momentCapacity, weakestSection : float, str
+        From `structuralMargins.lineMomentCapacity` [N m], None until the run works the margins out.
 
     '''
 
@@ -625,18 +654,26 @@ class FeedLine:
     fitting:        dict | None
     bore:           float
     wallThickness:  float
+    jointWall:      float
+    scrollBore:     float
+    scrollWall:     float
+    jointOffset:    float
+    thickenedTo:    float
     path:           Route
     length:         float
     face:           np.ndarray
     direction:      np.ndarray
     scrollPressure: float
     pressure:       float
+    wallPressure:   float
     loss:           dict
     passage:        tuple
     shell:          tuple
     body:           dict | None
     bodyOrigin:     np.ndarray
     clearance:      float = field(default = math.inf)
+    momentCapacity: float | None = None
+    weakestSection: str | None = None
 
     @property
     def size(self) -> str | None:
@@ -689,6 +726,7 @@ class FeedLine:
 
         return {
             'fitting': self.kind, 'size': self.size, 'bore_mm': 1e3 * self.bore, 'wall_mm': 1e3 * self.wallThickness,
+            'jointWall_mm': 1e3 * self.jointWall,
             'length_mm': 1e3 * self.length, 'velocity_mps': self.loss['velocity'], 'reynolds': self.loss['reynolds'],
             'drop_Pa': self.loss['drop'], 'scrollPressure_Pa': self.scrollPressure, 'pressure_Pa': self.pressure,
             'rating_Pa': None if self.fitting is None or math.isinf(self.fitting['rating_Pa']) else self.fitting['rating_Pa'],
@@ -706,9 +744,10 @@ def _gapToProfile(points: np.ndarray, axial: np.ndarray, radial: np.ndarray) -> 
 
 def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | None, lean: float, turn: float,
                   clocking: float, length: float, bendRatio: float, throatCenter, throatNormal, throatRadius: float,
-                  throatArea: float, scrollReach: float, scrollVelocity: float, runs: int,
+                  throatArea: float, scrollSection, scrollWall: float, scrollVelocity: float, runs: int,
                   massFlow: float, density: float, viscosity: float, soundSpeed: float | None, pressure: float,
-                  allowable: float, minWall: float, roughness: float, stock: float, profile: tuple) -> FeedLine:
+                  allowable, minWall: float, roughness: float, stock: float, profile: tuple,
+                  gasWall: tuple | None = None) -> FeedLine:
 
     '''
 
@@ -726,8 +765,10 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
         from the ring's inner line.
     throatRadius, throatArea : float
         Of that section [m], [m^2].
-    scrollReach : float
-        From the section's center to the farthest of its outside, a roof's apex included [m].
+    scrollSection : array_like
+        Points round the outside of that section, a roof's apex included, shape (n, 3) [m].
+    scrollWall : float
+        Of the scroll there [m].
     scrollVelocity : float
         [m/s].
     runs : int
@@ -736,12 +777,14 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
         The coolant's in the scroll, [kg/s], [kg/m^3], [Pa s], [m/s].
     pressure : float
         In the scroll [Pa].
-    allowable : float
-        Hoop stress the wall is sized to [Pa].
+    allowable : callable | float
+        The stress the wall and the joint are sized to, or what gives it for a bore [m] [Pa].
     minWall, roughness, stock : float
         [m].
     profile : tuple
         (axial, radial) of the nozzle's outside [m].
+    gasWall : tuple | None
+        (axial, radial) of the gas side of its wall [m], which no metal of the line may reach.
 
     Raises:
     -------
@@ -759,8 +802,16 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
 
     def wall(diameter: float) -> float:
 
-        bend = bendRatio * diameter if turn else None
-        return max(float(hoopStressCalculator(pressure + extra, diameter, hoopStress = allowable, bendRadius = bend)), minWall)
+        try:
+            return max(wallFor(pressure + extra, diameter, stressFor(diameter), bendRatio * diameter if turn else None), minWall)
+        except ValueError as error:
+            raise InvalidInputError(
+                message = f'The {side} line cannot be made to hold its pressure: {error}. A gentler bend or a narrower bore would.',
+                parameterName = f'{side}LineBore', value = diameter, validRange = 'a bore the alloy can hold') from error
+
+    def stressFor(diameter: float) -> float:
+
+        return float(allowable(diameter)) if callable(allowable) else float(allowable)
 
     # An inlet's fitting sees the line's loss on top of the scroll's pressure, which the wall and the
     # rating are held to. The loss hardly depends on them, so it is taken first and once
@@ -776,11 +827,28 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
     # -- The joint -- #
     ratio = radius / throatRadius
     joint = throatRadius * (1.0 - grazingBand) if abs(ratio - 1.0) < grazingBand else radius
-    center = np.asarray(throatCenter, dtype = float)
+    middle, leave = np.asarray(throatCenter, dtype = float), math.cos(math.radians(lean)) * radial + math.sin(math.radians(lean)) * forward
+    center = middle
     if joint > throatRadius:
         center = center + (joint - throatRadius * (1.0 - ballLift)) * np.asarray(throatNormal, dtype = float)
-    # The bend starts once the wall is clear of the scroll's outside
-    rise = scrollReach + 0.25 * radius
+    # How far the scroll's outside stands from its center, in any direction and the way the line leaves.
+    # A drawn section's points can miss its farthest, which its own radius does not
+    section = np.asarray(scrollSection, dtype = float) - middle
+    scrollReach = float(np.linalg.norm(section, axis = 1).max())
+    scrollTop = max(float((section @ leave).max()), throatRadius + scrollWall)
+    scrollBore, offset = 2.0 * (scrollTop - scrollWall), float((center - middle) @ leave)
+    # The crotch holds the pressure on the opening with the metal near it, so the line's wall is
+    # thicker there, as far along as that metal counts, and tapers back to its own
+    try:
+        jointWall = junctionWall(pressure + extra, diameter, thickness, scrollBore, scrollWall, stressFor(diameter))
+    except ValueError as error:
+        raise InvalidInputError(
+            message = f'The joint of the {side} line cannot be made to hold its pressure: {error}. A narrower bore would.',
+            parameterName = f'{side}LineBore', value = diameter, validRange = 'a bore the alloy can hold') from error
+    thickened = jointWall > thickness * (1.0 + 1e-6)
+    hold = max(scrollTop - offset, 0.0) + math.sqrt((diameter + jointWall) * jointWall) if thickened else 0.0
+    # The bend starts once the wall is clear of the scroll's outside and back to its own thickness
+    rise = max(scrollReach + 0.25 * radius, hold + jointTaper * (jointWall - thickness) if thickened else 0.0)
     back = joint * math.cos(ballOpening)
 
     # -- The fitting, and where everything ends -- #
@@ -789,8 +857,10 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
     end = path.length
     finished = end + (body['length'] if body else 0.0)
     printed = end + (body['printedLength'] if body else stock)
-    passage = tube(path, radius, printed, joint)
-    shell = tube(path, outer, end + body['solidTo'] if body else printed, joint + thickness, back + thickness)
+    passage = tube(path, radius, printed, joint, hold = hold)
+    # Behind the ball the wall is the line's own, so a thicker joint reaches no farther toward the jacket there
+    shell = tube(path, outer, end + body['solidTo'] if body else printed, joint + jointWall, back + thickness,
+                 hold = hold, depth = joint + thickness)
     origin = path.at(end)[0][0]
 
     loss = lineLoss(massFlow, density, viscosity, diameter, finished, roughness, turn, bendRatio, scrollVelocity)
@@ -805,12 +875,22 @@ def buildFeedLine(side: str, *, fitting: str, size: str | None, bore: float | No
         warnings.warn(f'The coolant runs at Mach {loss["velocity"]/soundSpeed:.2f} in the {side} line, past the '
                       f'{velocityLimit:g} its loss, taken at one density, holds to. Give it a wider bore.', stacklevel = 2)
 
-    line = FeedLine(side = side, kind = fitting, fitting = chosen, bore = diameter, wallThickness = thickness, path = path,
+    line = FeedLine(side = side, kind = fitting, fitting = chosen, bore = diameter, wallThickness = thickness,
+                    jointWall = jointWall, scrollBore = scrollBore, scrollWall = scrollWall, jointOffset = offset,
+                    thickenedTo = rise if thickened else max(scrollTop - offset, 0.0), path = path,
                     length = finished, face = path.at(finished)[0][0], direction = path.arrive, scrollPressure = pressure,
-                    pressure = atFitting, loss = loss, passage = passage, shell = shell, body = body, bodyOrigin = origin)
+                    pressure = atFitting, wallPressure = pressure + extra, loss = loss, passage = passage, shell = shell,
+                    body = body, bodyOrigin = origin)
 
     # -- Clearances -- #
     grid = np.stack(shell, axis = -1)
+    inside = math.inf if gasWall is None else _gapToProfile(grid.reshape(-1, 3), *gasWall)
+    if inside < 0.0:
+        raise VoluteGenerationError(
+            message = (f'The {side} line\'s joint, {1e3*jointWall:.1f} mm thick, reaches {abs(inside)*1e3:.1f} mm inside the '
+                       f'gas-side wall. A narrower {side}LineBore joins the scroll farther from it.'),
+            context = createErrorContext(gap = inside, bore = diameter, jointWall = jointWall),
+            voluteType = side, failureMode = 'lineInsideGasWall')
     along = np.linalg.norm(np.diff(grid.mean(axis = 0), axis = 0), axis = 1)
     beyond = np.concatenate([[0.0], np.cumsum(along)]) > back + thickness + rise
     outside = [grid[:, beyond].reshape(-1, 3)]
