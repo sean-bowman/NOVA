@@ -278,19 +278,6 @@ def testTemperatureIsAffineNotScaled():
     assert units.toSI(0.0, 'temperature', 'degF') == pytest.approx(255.372222, abs = 1e-5)
     assert units.toSI(491.67, 'temperature', 'degR') == pytest.approx(273.15, abs = 1e-6)
 
-def testGraylocFieldsAreStoredInInches():
-
-    '''
-
-    The one place the SI-internally rule is deliberately broken: the volute solver takes Grayloc
-    seal diameters in inches, so inches is the storage unit for that dimension.
-
-    '''
-
-    assert units.siUnit('lengthInch') == 'in'
-    assert units.dimensionForUnit('in') == 'lengthInch'
-    assert units.toSI(25.4, 'lengthInch', 'mm') == pytest.approx(1.0, rel = 1e-12)
-
 def testEverySchemaUnitResolvesToADimension():
 
     '''Each short unit string the config schema writes names a dimension that exists.'''

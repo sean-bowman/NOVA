@@ -134,7 +134,7 @@ class Nozzle:
 
     The class carries one engine's configuration and delegates each stage of a run to the module
     that owns it. It holds state and sequences the work; the physics lives in `contour`,
-    `chamber`, `regenChannels`, `channelSizing`, `regenThermal`, `nozzleVolutes`,
+    `chamber`, `regenChannels`, `channelSizing`, `regenThermal`, `nozzleVolutes`, `feedLines`,
     `radiativeCooling` and `plume`.
 
     ----------------------------------------------------------------------
@@ -526,7 +526,6 @@ class Nozzle:
         self.inletVolutePrintability                  = None     # 'off' , 'thick' , 'thin
         self.inletVoluteSupportThickness              = 0.75e-3  # [m] support wall width, one or one per section
         self.inletVoluteTilt                          = None     # [deg]
-        self.inletGraylocDiameter: float | None       = None     # [in]
         self.inletVoluteAxialOffset                   = None     # [m]
 
         self.outletVoluteCrossSection                 = None     # 'circle' , 'squarc'
@@ -534,10 +533,26 @@ class Nozzle:
         self.outletVolutePrintability                 = None     # 'off' , 'thick' , 'thin
         self.outletVoluteSupportThickness             = 0.75e-3  # [m] support wall width, one or one per section
         self.outletVoluteTilt                         = None     # [deg]
-        self.outletGraylocDiameter: float | None      = None     # [in]
         self.outletVoluteAxialOffset                  = None     # [m]
         self.outletVoluteFlareRoverD                  = None     # [-]
         self.outletVoluteFlareLength                     = None     # [m]
+
+        # The line from each volute's throat to its fitting (feedLines)
+        self.inletLineFitting                              = 'off'    # 'off' , 'stub' , 'grayloc' , 'flared' , 'flange'
+        self.inletLineSize: str | None                     = None     # the fitting's size, None for the smallest that fits
+        self.inletLineBore: float | None                   = None     # [m] None holds the scroll's velocity
+        self.inletLineLean: float | None                   = None     # [deg] from radial toward the forward end, None to print
+        self.inletLineTurn                                 = 0.0      # [deg] of the one bend
+        self.inletLineClocking                             = 0.0      # [deg] the way it bends, 0 further forward
+        self.inletLineLength                               = 0.05     # [m] straight run to the fitting
+        self.outletLineFitting                             = 'off'    # 'off' , 'stub' , 'grayloc' , 'flared' , 'flange'
+        self.outletLineSize: str | None                    = None     # the fitting's size, None for the smallest that fits
+        self.outletLineBore: float | None                  = None     # [m] None holds the scroll's velocity
+        self.outletLineLean: float | None                  = None     # [deg] from radial toward the forward end, None to print
+        self.outletLineTurn                                = 0.0      # [deg] of the one bend
+        self.outletLineClocking                            = 0.0      # [deg] the way it bends, 0 further forward
+        self.outletLineLength                              = 0.05     # [m] straight run to the fitting
+        self.lineBendRadius                                = 1.5      # [-] centerline radius of a bend over the bore
 
         # Volute Outputs
         self.inletVolute: Any                         = None     # Volute object; set when volute is built
@@ -557,6 +572,8 @@ class Nozzle:
         self.yInletVoluteSupportLower                 = None     # [m]
         self.zInletVoluteSupportLower                 = None     # [m]
 
+        self.inletLine: Any                           = None     # feedLines.FeedLine, the inlet volute's line
+        self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.outletVolute: Any                        = None     # Volute object; set when volute is built
         self.xOutletVolute                            = None     # [m]
         self.yOutletVolute                            = None     # [m]
@@ -714,7 +731,7 @@ class Nozzle:
         self.printOverhangAngle                       = 45.0     # [deg] shallowest down-facing angle that prints unsupported
         self.printUnsupportedHole                     = 6.35e-3  # [m] largest horizontal round hole that prints unsupported
         self.printSmallestHole                        = 0.762e-3 # [m] smallest hole the process holds open
-        self.printMachiningStock                      = 0.0      # [m] metal on each flat end face and datum, machined off
+        self.printMachiningStock                      = 0.0      # [m] metal on each flat end face, datum and fitting, machined off
         self.inletVoluteSkirt                         = 'off'    # 'on' , 'off', the shell carried down to the jacket to print
         self.outletVoluteSkirt                        = 'off'    # 'on' , 'off'
         # The surfaces the fused part is machined and inspected from (datumFeatures)

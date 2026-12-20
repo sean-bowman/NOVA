@@ -160,12 +160,8 @@ CV_PER_KV = 1.0 / KV_PER_CV
 
 # What a field of each dimension is stored as, and what it may be displayed in. The SI slot is the
 # unit the solvers expect; it is listed first in a dropdown.
-#
-# 'lengthInch' is the one place NOVA's SI-internally rule is deliberately broken. Grayloc seal
-# diameters reach the volute solver in inches, so inches is the storage unit for those two fields.
 DIMENSIONS = {
     'length':      {'si': 'm',    'units': ('m', 'mm', 'cm', 'in', 'ft')},
-    'lengthInch':  {'si': 'in',   'units': ('in', 'mm', 'cm')},
     'pressure':    {'si': 'Pa',   'units': ('Pa', 'kPa', 'MPa', 'bar', 'psi', 'atm', 'torr')},
     'force':       {'si': 'N',    'units': ('N', 'kN', 'MN', 'lbf')},
     'temperature': {'si': 'K',    'units': ('K', 'degC', 'degR', 'degF')},
@@ -176,7 +172,6 @@ DIMENSIONS = {
 # The schema writes a field's unit as a short string; this is what each one means.
 UNIT_TO_DIMENSION = {
     'm':    'length',
-    'in':   'lengthInch',
     'Pa':   'pressure',
     'N':    'force',
     'K':    'temperature',

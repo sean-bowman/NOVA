@@ -180,6 +180,14 @@ def crossFieldProblems(config: dict) -> list:
             problems.append("'Fused part' needs OpenCASCADE and manifold3d, NOVA's cad extra: "
                             'pip install nova-nozzle[cad].')
 
+    # A line and the fused part are both drawn for a scroll that closes into a ring
+    volutes = [side for side in ('inlet', 'outlet') if config.get(f'make{side.capitalize()}Volute') in (True, 'on')]
+    if volutes and config.get('voluteScrollType') == 'cutwater' and config.get('makeCoolingChannels') in (True, 'on'):
+        if config.get('fusedPart') in (True, 'on'):
+            problems.append("'Fused part' takes ring scrolls only: set 'Scroll type' to Ring.")
+        if any(config.get(f'{side}LineFitting') not in (None, 'off') for side in volutes):
+            problems.append("A feed or drain line takes a ring scroll only: set 'Scroll type' to Ring.")
+
     return problems
 
 def _chosenLabel(selector: configSchema.Selector, config: dict) -> str:

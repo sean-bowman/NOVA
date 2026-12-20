@@ -68,11 +68,13 @@ def testRegenerativeCoolingShowsTheJacketsDesignInputsAndFoldsTheRest():
     assert all(configSchema.foldOf(item) == configSchema.advancedFold
                for item in cooling.fields if _name(item) not in main)
 
-def testEachVoluteHasAFoldOfItsOwn():
+def testEachVoluteAndEachLineHasAFoldOfItsOwn():
     volutes = _group('Volutes')
     for item in volutes.fields:
         fold = configSchema.foldOf(item)
-        if item.key.startswith(('inlet', 'makeInlet')):
+        if item.key.startswith(('inletLine', 'outletLine')):
+            assert fold == ('Inlet line' if item.key.startswith('inlet') else 'Outlet line'), item.key
+        elif item.key.startswith(('inlet', 'makeInlet')):
             assert fold == 'Inlet volute', item.key
         elif item.key.startswith(('outlet', 'makeOutlet')):
             assert fold == 'Outlet volute', item.key

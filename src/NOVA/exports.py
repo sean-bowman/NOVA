@@ -130,6 +130,16 @@ def exportData(nozzle, filename: str = 'default'):
                 writeStl(filename[:-4] + f'{side}VolutePrintSupports{part}.stl',
                          *voluteArrays(nozzle, f'{side}VoluteSupport{part}'))
 
+    # Each volute's line: its bore, the outside of its wall and the fitting it ends in
+    for side in ('Inlet', 'Outlet'):
+        line = getattr(nozzle, f'{side.lower()}Line', None)
+        if line is None:
+            continue
+        print(f'Exporting {side} Line to .stl')
+        for body, surface in (('Line', line.passage), ('LineShell', line.shell), ('LineFitting', line.surface)):
+            if surface is not None:
+                writeStl(filename[:-4] + f'{side}{body}.stl', *surface)
+
     # The shroud round each flare's climb into its volute, revolved
     for side in ('Inlet', 'Outlet'):
         outline = getattr(nozzle, f'{side.lower()}ShroudOutline', None)
@@ -259,7 +269,8 @@ def exportStep(nozzle, stem: str) -> list:
     climb into its volute and the collar round an inlet manifold's ports. Every swept body is a solid bounded by a B-spline surface interpolating
     the grid its STL is drawn from, in the same frame. A channel is a tube capped flat at both ends,
     as are a return bend and an inlet manifold's port. Each volute passage and each print support
-    close on themselves. Each volute shell holds its passage as a void, so it is the volute's metal. Nothing
+    close on themselves. Each volute shell holds its passage as a void, so it is the volute's metal. A
+    volute's line is its bore and the outside of its wall, a tube each, and its fitting. Nothing
     is joined: each body is its own file (`docs/structuralGeometryRoadmap.md`, S1).
 
     A body the run did not build is skipped, as its STL is. A body whose points cannot be fitted is
@@ -367,6 +378,17 @@ def exportStep(nozzle, stem: str) -> list:
         for part in ('Wall', 'Upper', 'Lower'):
             swept(f'{side}VolutePrintSupports{part}',
                   *voluteArrays(nozzle, f'{side}VoluteSupport{part}'), 1, 1)
+
+    # -- Lines, the bore and the outside of the wall a tube each and the fitting a ring whose section
+    # is its outline -- #
+    for side in ('Inlet', 'Outlet'):
+        line = getattr(nozzle, f'{side.lower()}Line', None)
+        if line is None:
+            continue
+        swept(f'{side}Line', *line.passage, 0, _sectionDegree('circle'))
+        swept(f'{side}LineShell', *line.shell, 0, _sectionDegree('circle'))
+        if line.surface is not None:
+            swept(f'{side}LineFitting', *line.surface, 0, 1)
 
     if written:
         print(f'Writing {len(written)} bodies to .step')

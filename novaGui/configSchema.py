@@ -323,6 +323,21 @@ def _inletFlareOn(config: dict) -> bool:
 def _outletVoluteOn(config: dict) -> bool:
     return config.get('makeOutletVolute') in (True, 'on')
 
+def _inletLineOn(config: dict) -> bool:
+    return _inletVoluteOn(config) and config.get('inletLineFitting') not in (None, 'off')
+
+def _outletLineOn(config: dict) -> bool:
+    return _outletVoluteOn(config) and config.get('outletLineFitting') not in (None, 'off')
+
+def _inletSizedLineOn(config: dict) -> bool:
+    return _inletLineOn(config) and config.get('inletLineFitting') != 'stub'
+
+def _outletSizedLineOn(config: dict) -> bool:
+    return _outletLineOn(config) and config.get('outletLineFitting') != 'stub'
+
+def _anyLine(config: dict) -> bool:
+    return _inletLineOn(config) or _outletLineOn(config)
+
 def _inletSupportOn(config: dict) -> bool:
     return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
 
@@ -422,6 +437,23 @@ extensionMaterialChoices = [
     ('ATJ graphite', 'ATJ Graphite'),
     ('None (no margin report)', None),
 ]
+
+def _lineSizeChoices() -> list:
+
+    '''
+
+    Every size a line's fitting comes in, under the name of its kind, read from the solver's own
+    table beside the shipped configuration.
+
+    '''
+
+    with open(os.path.join(os.path.dirname(shippedConfigPath), 'lineFittings.json'), encoding = 'utf-8') as handle:
+        table = json.load(handle)
+    return [('Smallest that fits', None)] + [
+        (f'{title} {row["size"]}', row['size'])
+        for kind, title in (('grayloc', 'Grayloc'), ('flared', 'Flared'), ('flange', 'Flange')) for row in table[kind]['sizes']]
+
+lineSizeChoices = _lineSizeChoices()
 
 groups = [
 
@@ -1028,6 +1060,8 @@ groups = [
                      'channel port and the port count, so a large channel asks for a large '
                      'scroll; past this the build refuses rather than drawing one that will not '
                      'fit.'),
+        Field('lineBendRadius', 'Line bend radius', 'float', default = 1.5, showWhen = _anyLine,
+              help = 'Centerline radius of a feed or drain line\'s bend, in bores, 1 to 3.'),
         Field('makeInletVolute', 'Generate inlet volute', 'bool', default = False, fold = 'Inlet volute',
               help = 'Build the inlet manifold volute that feeds the channels. On a '
                      'one-and-a-half-pass jacket it is a ring scroll of circular section on the '
@@ -1072,9 +1106,6 @@ groups = [
         Field('inletVoluteTilt', 'Inlet volute tilt', 'float',
               default = None, unit = 'deg', showWhen = _inletVoluteOn, fold = 'Inlet volute',
               help = 'Tilt of the inlet volute cross section.'),
-        Field('inletGraylocDiameter', 'Inlet Grayloc seal ID', 'float',
-              default = None, unit = 'in', showWhen = _inletVoluteOn, fold = 'Inlet volute',
-              help = 'Inner diameter of the inlet Grayloc seal ring.'),
         Field('inletVoluteAxialOffset', 'Inlet volute axial offset', 'float',
               default = None, unit = 'm', showWhen = _inletFlareOn, fold = 'Inlet volute',
               help = 'Distance upstream of the aft end of the regen section at which the inlet flare leaves the wall.'),
@@ -1084,6 +1115,39 @@ groups = [
         Field('inletVoluteFlareLength', 'Inlet flare length', 'float',
               default = None, unit = 'm', showWhen = _inletFlareOn, fold = 'Inlet volute',
               help = 'Flare extension length for the inlet channel entry.'),
+        Field('inletLineFitting', 'Inlet line', 'choice', fold = 'Inlet line',
+              choices = [('Off', 'off'), ('Plain stub', 'stub'), ('Grayloc hub', 'grayloc'),
+                         ('37 degree flared end (MS33656)', 'flared'), ('Flange (ASME B16.5)', 'flange')],
+              default = 'off', showWhen = _inletVoluteOn,
+              help = 'Draw the feed to the inlet volute: a line from the scroll\'s throat, and the fitting it '
+                     'ends in. Ring scrolls only. The line\'s loss sets the pressure at the fitting, above '
+                     'the scroll\'s. Each fitting\'s dimensions come from its own catalog or standard.'),
+        Field('inletLineSize', 'Inlet fitting size', 'choice', fold = 'Inlet line', choices = lineSizeChoices,
+              default = None, showWhen = _inletSizedLineOn,
+              help = 'The fitting\'s size as its source names it: a Grayloc hub by pipe size, schedule and hub, '
+                     'a flared end by its dash size, a flange by pipe size and class. Left to NOVA it is the '
+                     'smallest whose bore takes the line and whose rating, in its source\'s steel, is at least '
+                     'the line\'s pressure.'),
+        Field('inletLineBore', 'Inlet line bore', 'float', fold = 'Inlet line', default = None, unit = 'm',
+              showWhen = _inletLineOn,
+              help = 'Blank holds the scroll\'s velocity, a bore of sqrt(2) times the throat\'s. A hub and a flared '
+                     'end have bores of their own, so the line takes the next one up.'),
+        Field('inletLineLean', 'Inlet line lean', 'float', fold = 'Inlet line', default = None, unit = 'deg',
+              showWhen = _inletLineOn,
+              help = 'The way the line leaves the scroll, from straight out (0) toward the forward end (90). '
+                     'Blank leans it to the overhang limit toward the build direction, where it prints with '
+                     'nothing inside it.'),
+        Field('inletLineTurn', 'Inlet line turn', 'float', fold = 'Inlet line', default = 0.0, unit = 'deg',
+              showWhen = _inletLineOn,
+              help = 'Angle of the line\'s one bend, 0 for a straight line. A line leaned 45 degrees and turned '
+                     '45 more runs parallel to the nozzle\'s axis.'),
+        Field('inletLineClocking', 'Inlet line turn clocking', 'float', fold = 'Inlet line', default = 0.0, unit = 'deg',
+              showWhen = _inletLineOn,
+              help = 'Which way the bend turns, about the way the line left: 0 further toward the forward end, '
+                     '90 round the nozzle, 180 back toward the aft end.'),
+        Field('inletLineLength', 'Inlet line length', 'float', fold = 'Inlet line', default = 0.05, unit = 'm',
+              showWhen = _inletLineOn,
+              help = 'Straight run from the bend, or from where the line clears the scroll, to the fitting.'),
         Field('makeOutletVolute', 'Generate outlet volute', 'bool', default = False, fold = 'Outlet volute',
               help = 'Build the outlet manifold volute that collects the channels.'),
         Field('outletVoluteCrossSection', 'Outlet cross section', 'choice', fold = 'Outlet volute',
@@ -1119,9 +1183,6 @@ groups = [
         Field('outletVoluteTilt', 'Outlet volute tilt', 'float',
               default = None, unit = 'deg', showWhen = _outletVoluteOn, fold = 'Outlet volute',
               help = 'Tilt of the outlet volute cross section.'),
-        Field('outletGraylocDiameter', 'Outlet Grayloc seal ID', 'float',
-              default = None, unit = 'in', showWhen = _outletVoluteOn, fold = 'Outlet volute',
-              help = 'Inner diameter of the outlet Grayloc seal ring.'),
         Field('outletVoluteAxialOffset', 'Outlet volute axial offset', 'float',
               default = None, unit = 'm', showWhen = _outletVoluteOn, fold = 'Outlet volute',
               help = 'Distance downstream of the injector face at which the outlet flare leaves the wall.'),
@@ -1131,6 +1192,39 @@ groups = [
         Field('outletVoluteFlareLength', 'Outlet flare length', 'float',
               default = None, unit = 'm', showWhen = _outletVoluteOn, fold = 'Outlet volute',
               help = 'Flare extension length for the outlet channel exit.'),
+        Field('outletLineFitting', 'Outlet line', 'choice', fold = 'Outlet line',
+              choices = [('Off', 'off'), ('Plain stub', 'stub'), ('Grayloc hub', 'grayloc'),
+                         ('37 degree flared end (MS33656)', 'flared'), ('Flange (ASME B16.5)', 'flange')],
+              default = 'off', showWhen = _outletVoluteOn,
+              help = 'Draw the drain from the outlet volute: a line from the scroll\'s throat, and the fitting it '
+                     'ends in. Ring scrolls only. The line\'s loss sets the pressure at the fitting, below '
+                     'the scroll\'s. Each fitting\'s dimensions come from its own catalog or standard.'),
+        Field('outletLineSize', 'Outlet fitting size', 'choice', fold = 'Outlet line', choices = lineSizeChoices,
+              default = None, showWhen = _outletSizedLineOn,
+              help = 'The fitting\'s size as its source names it: a Grayloc hub by pipe size, schedule and hub, '
+                     'a flared end by its dash size, a flange by pipe size and class. Left to NOVA it is the '
+                     'smallest whose bore takes the line and whose rating, in its source\'s steel, is at least '
+                     'the line\'s pressure.'),
+        Field('outletLineBore', 'Outlet line bore', 'float', fold = 'Outlet line', default = None, unit = 'm',
+              showWhen = _outletLineOn,
+              help = 'Blank holds the scroll\'s velocity, a bore of sqrt(2) times the throat\'s. A hub and a flared '
+                     'end have bores of their own, so the line takes the next one up.'),
+        Field('outletLineLean', 'Outlet line lean', 'float', fold = 'Outlet line', default = None, unit = 'deg',
+              showWhen = _outletLineOn,
+              help = 'The way the line leaves the scroll, from straight out (0) toward the forward end (90). '
+                     'Blank leans it to the overhang limit toward the build direction, where it prints with '
+                     'nothing inside it.'),
+        Field('outletLineTurn', 'Outlet line turn', 'float', fold = 'Outlet line', default = 0.0, unit = 'deg',
+              showWhen = _outletLineOn,
+              help = 'Angle of the line\'s one bend, 0 for a straight line. A line leaned 45 degrees and turned '
+                     '45 more runs parallel to the nozzle\'s axis.'),
+        Field('outletLineClocking', 'Outlet line turn clocking', 'float', fold = 'Outlet line', default = 0.0, unit = 'deg',
+              showWhen = _outletLineOn,
+              help = 'Which way the bend turns, about the way the line left: 0 further toward the forward end, '
+                     '90 round the nozzle, 180 back toward the aft end.'),
+        Field('outletLineLength', 'Outlet line length', 'float', fold = 'Outlet line', default = 0.05, unit = 'm',
+              showWhen = _outletLineOn,
+              help = 'Straight run from the bend, or from where the line clears the scroll, to the fitting.'),
     ], collapsed = True, note = 'Requires cooling channels to be enabled.', expandWhen = _anyVolute),
 
     Group('Program Options', [
@@ -1142,7 +1236,7 @@ groups = [
               help = 'Write contour text files, STL and STEP geometry and the pickled nozzle. Every GUI run '
                      'writes them, and Export chooses which are kept.'),
         Field('fusedPart', 'Fused part', 'bool', default = False, showWhen = _coolingOn,
-              help = 'Join the jacket, the shrouds and the volute shells into one solid with the coolant '
+              help = 'Join the jacket, the shrouds, the volute shells and their lines into one solid with the coolant '
                      'passages cut through it, written as STEP for CAD and STL for print preparation. '
                      'OpenCASCADE builds it on the exact surfaces and manifold3d checks it: one network of '
                      'passages, no leak through a wall, the same topology and size in both. It adds two to '
@@ -1174,8 +1268,9 @@ groups = [
                      'passage narrower than that may close as it prints.'),
         Field('printMachiningStock', 'Machining stock', 'float', default = 0.0, unit = 'm',
               showWhen = _fusedPartOn, fold = 'Print check',
-              help = 'Metal added to each flat end face of the jacket, the face on the plate among them, and to '
-                     'the datum band and flat, to be machined off after the build. Each end face is squared to the '
+              help = 'Metal added to each flat end face of the jacket, the face on the plate among them, to '
+                     'the datum band and flat, and to the sealing surfaces of a line\'s fitting, to be machined off '
+                     'after the build. Each end face is squared to the '
                      'axis first. No standard sets the allowance, so none is added unless set.'),
         Field('printDatums', 'Datum features', 'bool', default = False, showWhen = _fusedPartOn, fold = 'Datums',
               help = 'Give the fused part the surfaces it is machined and inspected from: A, the jacket\'s end face '

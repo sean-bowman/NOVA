@@ -34,8 +34,8 @@ the mill so that the printed part itself says where its ports are.
 
 **The datum frame.** Its origin is where the axis meets the finished plane A. X runs along the axis
 into the part, Z along the flat's outward normal, and Y completes a right-handed set. The report
-places the gas-side throat, the part's far end and each volute's throat in it, the positions an
-inspection reads against.
+places the gas-side throat, the part's far end, each volute's throat and the face of each line's
+fitting in it, the positions an inspection reads against.
 
 **The check.** Each datum's area is measured on the fused mesh and held to the closed form of the
 surface alone (`measured`). A channel, a volute or a skirt that cut into a datum, or covered it,
@@ -301,7 +301,7 @@ def datumFrame(plane: float, outward: float, clocking: float) -> tuple:
     return np.array([plane, 0.0, 0.0]), np.vstack([x, np.cross(z, x), z]) + 0.0     # no negative zeros
 
 def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, blocked: list, throats: list,
-           places: list, stock: float, overhangAngle: float, root: float) -> dict:
+           places: list, stock: float, overhangAngle: float, root: float, faces: list = ()) -> dict:
 
     '''
 
@@ -329,6 +329,9 @@ def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, b
         The shallowest angle to the plate that prints unsupported [deg].
     root : float
         How deep in the shell the band starts [mm].
+    faces : list
+        (name, center, direction) of each face the rest of the feed system meets, its center [mm] and
+        the way it looks.
 
     Returns:
     --------
@@ -402,7 +405,10 @@ def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, b
             'frame': {'origin_mm': [float(value) for value in origin], 'axes': axes.tolist()},
             'places': ([{'name': name, 'x_mm': float(axes[0] @ (np.array([axial, 0.0, 0.0]) - origin))}
                         for name, axial in places]
-                       + [{'name': f'{name} throat', **inFrame(center)} for name, center in throats]),
+                       + [{'name': f'{name} throat', **inFrame(center)} for name, center in throats]
+                       + [{'name': name, **inFrame(center),
+                           'direction': [float(value) for value in np.round(axes @ direction, 12) + 0.0]}
+                          for name, center, direction in faces]),
         }}
 
 def measured(mesh, report: dict) -> dict:

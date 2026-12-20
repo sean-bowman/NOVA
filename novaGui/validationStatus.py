@@ -64,6 +64,7 @@ sectionModelIds = {
     'Gas generator and turbine': ['gasGenerator'],
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
+    'Feed and drain lines': ['feedLines'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],
     'Datums': ['fusedPart', 'datums'],
