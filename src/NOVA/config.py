@@ -113,6 +113,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Inlet volute (makeInletVolute, inletVoluteCrossSection, inletVoluteAlignment, etc.)
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
+        - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
 
     Program Options:
         - One plotting switch (plotsEnabled)
@@ -432,6 +433,8 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.inletLineTurn                  = valueOr('inletLineTurn', 0.0)
         nozzle.inletLineClocking              = valueOr('inletLineClocking', 0.0)
         nozzle.inletLineLength                = valueOr('inletLineLength', 0.05)
+        nozzle.inletLineForce                 = valueOr('inletLineForce', 0.0)
+        nozzle.inletLineMoment                = valueOr('inletLineMoment', 0.0)
         nozzle.outletLineFitting              = nameOr('outletLineFitting', 'off')
         nozzle.outletLineSize                 = sizeOr('outletLineSize')
         nozzle.outletLineBore                 = valueOr('outletLineBore', None)
@@ -439,7 +442,14 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.outletLineTurn                 = valueOr('outletLineTurn', 0.0)
         nozzle.outletLineClocking             = valueOr('outletLineClocking', 0.0)
         nozzle.outletLineLength               = valueOr('outletLineLength', 0.05)
+        nozzle.outletLineForce                = valueOr('outletLineForce', 0.0)
+        nozzle.outletLineMoment               = valueOr('outletLineMoment', 0.0)
         nozzle.lineBendRadius                 = valueOr('lineBendRadius', 1.5)
+        # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
+        # on pressure is the standard's for the line's bore
+        nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
+        nozzle.ultimateFOS                    = valueOr('ultimateFOS', 1.40)
+        nozzle.pressureFOS                    = valueOr('pressureFOS', None)
 
         # -- Program Options -- #
         #
@@ -743,6 +753,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             value = nozzle.voluteScrollType,
             validRange = ', '.join(SCROLLTYPES))
 
+    for key in ('yieldFOS', 'ultimateFOS', 'pressureFOS'):
+        factor = getattr(nozzle, key)
+        if factor is not None and not factor >= 1.0:
+            raise InvalidInputError(
+                message = f'{key} is a factor of safety: the load a body is checked at, over the load it carries.',
+                parameterName = key, value = factor, validRange = '>= 1 [-]' + (', or null' if key == 'pressureFOS' else ''))
+
     # A line leaves a volute's throat for one of the fittings NOVA holds dimensions of
     for side in ('inlet', 'outlet'):
         kind = getattr(nozzle, f'{side}LineFitting')
@@ -770,7 +787,9 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 ('LineBore', bore, bore is None or bore > 0.0, '> 0 [m], or null'),
                 ('LineLean', lean, lean is None or -90.0 <= lean <= 90.0, '-90 to 90 [deg], or null'),
                 ('LineTurn', getattr(nozzle, f'{side}LineTurn'), 0.0 <= getattr(nozzle, f'{side}LineTurn') <= 180.0, '0 to 180 [deg]'),
-                ('LineLength', getattr(nozzle, f'{side}LineLength'), getattr(nozzle, f'{side}LineLength') > 0.0, '> 0 [m]')):
+                ('LineLength', getattr(nozzle, f'{side}LineLength'), getattr(nozzle, f'{side}LineLength') > 0.0, '> 0 [m]'),
+                ('LineForce', getattr(nozzle, f'{side}LineForce'), getattr(nozzle, f'{side}LineForce') >= 0.0, '>= 0 [N]'),
+                ('LineMoment', getattr(nozzle, f'{side}LineMoment'), getattr(nozzle, f'{side}LineMoment') >= 0.0, '>= 0 [N m]')):
             if not inside:
                 raise InvalidInputError(message = f'{side}{key} is out of range.', parameterName = f'{side}{key}', value = value,
                                         validRange = allowed)

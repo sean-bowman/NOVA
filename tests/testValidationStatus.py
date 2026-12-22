@@ -73,7 +73,7 @@ def testEverySectionAndHeadlineNumberHasItsModels(summary):
     assert titles == set(validationStatus.sectionModelIds)
     keys = set(re.findall(r"add\('(\w+)'", source)) | {'dropDown', 'dropUp'}
     assert keys == set(validationStatus.headlineModelIds)
-    standIns = {'gasSide', 'circuit', 'chamberFilm'}
+    standIns = {'gasSide', 'circuit', 'chamberFilm', 'margins'}
     named = {modelId for ids in list(validationStatus.sectionModelIds.values()) + list(validationStatus.headlineModelIds.values())
              for modelId in ids} - standIns
     assert named <= set(summary['models'])

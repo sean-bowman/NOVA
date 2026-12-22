@@ -1,0 +1,171 @@
+{
+  "cylinder": {
+    "kind": "cylinder",
+    "scrollRadius": 3.0,
+    "scrollWall": 1.0,
+    "lineRadius": 9.5,
+    "lineWall": 1.0,
+    "lineEnd": 12.0,
+    "scrollEnd": 12.0,
+    "pressure": 0.14,
+    "nearSize": 0.7,
+    "farSize": 0.7
+  },
+  "teeA": {
+    "kind": "tee",
+    "scrollRadius": 5.7,
+    "scrollWall": 0.6,
+    "lineRadius": 9.5,
+    "lineWall": 1.0,
+    "pressure": 0.078,
+    "nearSize": 0.45,
+    "farSize": 1.2
+  },
+  "teeB": {
+    "kind": "tee",
+    "scrollRadius": 3.5,
+    "scrollWall": 1.0,
+    "lineRadius": 4.5,
+    "lineWall": 1.0,
+    "pressure": 0.205,
+    "nearSize": 0.5,
+    "farSize": 1.2
+  },
+  "teeC": {
+    "kind": "tee",
+    "scrollRadius": 3.5,
+    "scrollWall": 1.0,
+    "lineRadius": 9.5,
+    "lineWall": 1.0,
+    "pressure": 0.115,
+    "nearSize": 0.45,
+    "farSize": 1.2
+  },
+  "inletPlain": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 24.625,
+    "lineWall": 2.336,
+    "offset": 9.627,
+    "pressure": 0.095,
+    "nearSize": 0.58,
+    "farSize": 1.914
+  },
+  "inletJoint": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 24.625,
+    "lineWall": 2.336,
+    "offset": 9.627,
+    "jointWall": 4.792,
+    "pressure": 0.115,
+    "nearSize": 0.58,
+    "farSize": 1.914
+  },
+  "inletJointCoarse": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 24.625,
+    "lineWall": 2.336,
+    "offset": 9.627,
+    "jointWall": 4.792,
+    "pressure": 0.115,
+    "nearSize": 0.928,
+    "farSize": 2.9
+  },
+  "inletAlongScroll": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 24.625,
+    "lineWall": 2.336,
+    "offset": 9.627,
+    "jointWall": 4.792,
+    "load": "momentAlongScroll",
+    "pressure": 0.0604,
+    "moment": 7000.0,
+    "nearSize": 0.928,
+    "farSize": 2.9
+  },
+  "inletAcrossScroll": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 24.625,
+    "lineWall": 2.336,
+    "offset": 9.627,
+    "jointWall": 4.792,
+    "load": "momentAcrossScroll",
+    "pressure": 0.0604,
+    "moment": 7000.0,
+    "nearSize": 0.928,
+    "farSize": 2.9
+  },
+  "outletPlain": {
+    "scrollRadius": 27.118,
+    "scrollWall": 2.687,
+    "lineRadius": 38.964,
+    "lineWall": 3.544,
+    "offset": 9.529,
+    "pressure": 0.095,
+    "nearSize": 1.0,
+    "farSize": 3.3
+  },
+  "outletJoint": {
+    "scrollRadius": 27.118,
+    "scrollWall": 2.687,
+    "lineRadius": 38.964,
+    "lineWall": 3.544,
+    "offset": 9.529,
+    "jointWall": 7.535,
+    "pressure": 0.115,
+    "nearSize": 1.0,
+    "farSize": 3.3
+  },
+  "outletJointCoarse": {
+    "scrollRadius": 27.118,
+    "scrollWall": 2.687,
+    "lineRadius": 38.964,
+    "lineWall": 3.544,
+    "offset": 9.529,
+    "jointWall": 7.535,
+    "pressure": 0.115,
+    "nearSize": 1.6,
+    "farSize": 5.0
+  },
+  "outletAlongScroll": {
+    "scrollRadius": 27.118,
+    "scrollWall": 2.687,
+    "lineRadius": 38.964,
+    "lineWall": 3.544,
+    "offset": 9.529,
+    "jointWall": 7.535,
+    "load": "momentAlongScroll",
+    "pressure": 0.058,
+    "moment": 32000.0,
+    "nearSize": 1.6,
+    "farSize": 5.0
+  },
+  "outletAcrossScroll": {
+    "scrollRadius": 27.118,
+    "scrollWall": 2.687,
+    "lineRadius": 38.964,
+    "lineWall": 3.544,
+    "offset": 9.529,
+    "jointWall": 7.535,
+    "load": "momentAcrossScroll",
+    "pressure": 0.058,
+    "moment": 32000.0,
+    "nearSize": 1.6,
+    "farSize": 5.0
+  },
+  "narrowJoint": {
+    "scrollRadius": 15.577,
+    "scrollWall": 1.512,
+    "lineRadius": 9.346,
+    "lineWall": 1.341,
+    "jointWall": 4.426,
+    "offset": 0.0,
+    "pressure": 0.135,
+    "nearSize": 0.5,
+    "farSize": 2.0
+  }
+}

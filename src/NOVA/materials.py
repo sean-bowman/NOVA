@@ -5,7 +5,7 @@
 
 Structural and thermal property data for the alloys used in NOVA nozzle hardware.
 
-Two layers:
+What it holds:
 
   materialProperties(material, temperature)
       Scalar room-temperature structural and thermal values with a linear cryogenic strength
@@ -22,6 +22,10 @@ Two layers:
   wallConductivityCurve(material)
       The conductivity curve as an object that also returns its integral mean between two
       temperatures, the value that carries a wall's heat exactly between its two faces.
+
+  ultimateStrength(material, temperatureK)
+      Ultimate tensile strength of a wall alloy, for the structural margins. None for an alloy
+      with no value traceable to a source.
 
 Validation of the conductivity curves against their cited sources is in
 tests/testMaterials.py; the error at each reference temperature is quantified there. The mean is
@@ -506,6 +510,70 @@ _WALLCURVEDATA = {
                                     'held flat above 20 degC.', (-253.1, 20)),
             'elongation':          ('Annealed room-temperature value, held flat.', (20, 20)),
         },
+    },
+}
+
+# Ultimate tensile strength, kept apart from the curves above because its data sit on temperatures of
+# their own. An alloy with no value traceable to a source is absent, and `ultimateStrength` returns
+# None for it. Below and above the range it was measured over a strength is held at the nearest value.
+_ULTIMATESTRENGTH = {
+
+    # A manufacturer's table in degF and ksi: -320, 70, 392, 752, 1112, 1472 and 76.6, 52.3, 37.0,
+    # 28.3, 16.3, 8.9. Its yield column, 25.8 ksi at 70 degF, is the printed alloy's, where the
+    # yield curve above is the wrought alloy's, 29 ksi.
+    'GRCop-42': {
+        'temperatureC': [-195.6, 21.1, 200.0, 400.0, 600.0, 800.0],
+        'strength':     [528.1e6, 360.6e6, 255.1e6, 195.1e6, 112.4e6, 61.4e6],
+        'source':       ('Manufacturer table for the printed alloy. Its room-temperature value, 52.3 ksi, stands beside the '
+                         '52.0 and 51.5 ksi NASA measured on L-PBF and HIP bars and the 51.3 ksi of extruded ones '
+                         '(Gradl et al., AIAA-2019-4228, Table 3). The table\'s own publication was not located.'),
+    },
+    'CuCrZr': {
+        'temperatureC': [20.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0],
+        'strength':     [404.9e6, 370.8e6, 328.2e6, 285.6e6, 242.9e6, 200.3e6, 157.7e6, 115.0e6],
+        'source':       ('Average of solution annealed and aged bar, 413.45 - 0.42631 T(degC) MPa with a standard deviation of '
+                         '25 MPa over 20 to 700 degC: Zhang et al., the EUROfusion material property handbook of CuCrZr, eq. 5. '
+                         'The same fit gives an average yield of 289 MPa at 20 degC, under the 350 MPa the curve above holds flat.'),
+    },
+    'OFHC Copper': {
+        'temperatureC': [20.0],
+        'strength':     [220.6e6],
+        'source':       ('Copper Development Association, C10100 and C10200 in the annealed OS050 temper, 32 ksi typical beside '
+                         'a 10 ksi yield. Room temperature only.'),
+    },
+    'NARloy-Z': {
+        'temperatureC': [20.0, 593.0],
+        'strength':     [315.0e6, 120.0e6],
+        'source':       ('Conway, Stentz and Berling, NASA CR-134627 (1974), centrifugally cast bar, the two ends of the range '
+                         'its summary gives. The same bar yields at 200 MPa, twice the value the curve above holds.'),
+    },
+    'Al 6061-T6': {
+        'temperatureC': [20.0],
+        'strength':     [310.0e6],
+        'source':       'ASM Handbook room-temperature T6 value. The temper over-ages above about 200 degC.',
+    },
+    'Inconel 718': {
+        # The splice of the yield curve above: -423, -320 and -110 degF, then 70 to 1500 degF
+        'temperatureC': [-252.8, -195.6, -78.9, 21.1, 315.6, 537.8, 648.9, 704.4, 760.0, 815.6],
+        'strength':     [1635.4e6, 1578.9e6, 1371.4e6, 1365.2e6, 1265.2e6, 1192.8e6, 1103.2e6, 1006.6e6, 851.5e6, 723.9e6],
+        'source':       ('Special Metals INCONEL alloy 718 bulletin, Table 21 for -423 to -110 degF and Table 19 for 70 to '
+                         '1500 degF, the two product forms of the yield curve.'),
+    },
+    'Inconel 625': {
+        'temperatureC': [21.0],
+        'strength':     [827.4e6],
+        'source':       ('Special Metals INCONEL alloy 625 bulletin, the low end of the 120 to 150 ksi it gives annealed bar '
+                         'beside 60 to 95 ksi of yield. Room temperature only.'),
+    },
+    '316L': {
+        'temperatureC': [25.0],
+        'strength':     [485.0e6],
+        'source':       'ASTM A240 room-temperature minimum for 316L.',
+    },
+    'Ti-6Al-4V': {
+        'temperatureC': [20.0],
+        'strength':     [950.0e6],
+        'source':       'ASM Handbook annealed room-temperature value.',
     },
 }
 
@@ -1105,6 +1173,40 @@ def wallMaterialCurves(material) -> dict:
                                 ('thermalConductivity', 'yieldStrength', 'cte', 'elongation')},
         'provenance':          entry['provenance'],
     }
+
+def ultimateStrength(material, temperatureK: float) -> float | None:
+
+    '''
+
+    Ultimate tensile strength of a wall alloy at a temperature [Pa].
+
+    Held at the nearest measured value outside the range it was measured over, which is one
+    temperature for several alloys: `ultimateStrengthSource` says which.
+
+    Parameters:
+    -----------
+    material : str
+        Canonical name or alias.
+    temperatureK : float
+
+    Returns:
+    --------
+    float | None
+        None where no value traceable to a source is on record.
+
+    '''
+
+    entry = _ULTIMATESTRENGTH.get(resolveWallMaterialName(material))
+    if entry is None:
+        return None
+    return float(np.interp(temperatureK - units.DEGC_OFFSET, entry['temperatureC'], entry['strength']))
+
+def ultimateStrengthSource(material) -> tuple | None:
+
+    '''Where an alloy's ultimate strength came from, and the range it was measured over, (source, (lowC, highC)); None without one.'''
+
+    entry = _ULTIMATESTRENGTH.get(resolveWallMaterialName(material))
+    return None if entry is None else (entry['source'], (entry['temperatureC'][0], entry['temperatureC'][-1]))
 
 def sampleWallMaterial(material, temperatureK: float = 293.15) -> dict:
 

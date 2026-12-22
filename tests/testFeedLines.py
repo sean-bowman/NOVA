@@ -39,6 +39,7 @@ from NOVA.errors import InvalidInputError, VoluteGenerationError
 from NOVA.exports import exportFrame
 from NOVA.fusedPart import PartBodies, Revolved, Swept
 from NOVA.stepWriter import enclosedVolume
+from NOVA.structuralMargins import junctionStress
 from testPrintPreparation import shippedConfig
 
 needsKernels = pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
@@ -321,17 +322,19 @@ class TestTheLoss:
 # -- One line -- #
 #----------------------------------------------------------------------#
 
-throatRadius, scrollRadius = 0.0156, 0.12
+throatRadius, scrollRadius, scrollWall = 0.0156, 0.12, 1.5e-3
 
 def built(side: str = 'inlet', **changes) -> feedLines.FeedLine:
 
     '''A line off a ring scroll that stands on a 104.4 mm cylinder, hydrogen at 12 MPa.'''
 
-    area = np.pi * throatRadius**2
+    area, angle = np.pi * throatRadius**2, np.linspace(0.0, 2.0 * np.pi, 181)
+    center = changes.get('throatCenter', np.array([0.0, 0.0, scrollRadius]))
+    outside = center + (throatRadius + scrollWall) * np.column_stack([np.cos(angle), np.zeros(181), np.sin(angle)])
     inputs = dict(
         fitting = 'stub', size = None, bore = None, lean = 45.0, turn = 0.0, clocking = 0.0, length = 0.05, bendRatio = 1.5,
-        throatCenter = np.array([0.0, 0.0, scrollRadius]), throatNormal = radial, throatRadius = throatRadius, throatArea = area,
-        scrollReach = throatRadius + 1.5e-3, scrollVelocity = 0.5 * 3.4 / (74.4 * area), runs = 2,
+        throatCenter = center, throatNormal = radial, throatRadius = throatRadius, throatArea = area,
+        scrollSection = outside, scrollWall = scrollWall, scrollVelocity = 0.5 * 3.4 / (74.4 * area), runs = 2,
         massFlow = 3.4, density = 74.4, viscosity = 1.4e-5, soundSpeed = 1300.0, pressure = 12.0e6, allowable = 133.0e6,
         minWall = 1.0e-3, roughness = 1.5e-5, stock = 0.0, profile = (np.array([-0.4, 0.4]), np.array([0.1, 0.1])))
     return feedLines.buildFeedLine(side, **{**inputs, **changes})
@@ -363,11 +366,50 @@ class TestOneLine:
         line = built()
         # An inlet's wall sees the pressure at its fitting's end, the loss on top of the scroll's
         pressure = 12.0e6 + line.loss['drop']
-        assert line.wallThickness == pytest.approx(pressure * line.bore / (2.0 * 133.0e6), rel = 2e-3)
+        assert line.wallPressure == pytest.approx(pressure, rel = 1e-3)
+        # Its mean stress, p (d / 2s + 1/2), is the allowable
+        assert line.wallThickness == pytest.approx(line.wallPressure * line.bore / (2.0 * 133.0e6 - line.wallPressure), rel = 1e-9)
         bent = built(turn = 45.0)
-        # Round a bend of 1.5 bores the inner side carries (2R - a) / (2 (R - a)) = 1.25 times as much
-        assert bent.wallThickness / line.wallThickness == pytest.approx(1.25, rel = 2e-3)
+        # Round a bend of 1.5 bores the inner side carries 1.25 times as much, and a little more for the wall inside it
+        assert 1.25 < bent.wallThickness / line.wallThickness < 1.30
         assert built(pressure = 1.0e5).wallThickness == 1.0e-3
+
+    @pytest.mark.parametrize('bore', [None, 0.03, 0.02, 2.0 * throatRadius])
+    def testItsJointIsThickerPastTheCrotch(self, bore):
+
+        '''The line's wall, measured between its two surfaces: the joint's as far as that metal counts, then the line's own.'''
+
+        line = built(bore = bore)
+        assert line.jointWall > line.wallThickness
+        assert junctionStress(line.wallPressure, line.bore, line.jointWall, 2.0 * throatRadius, scrollWall) == pytest.approx(133.0e6)
+
+        def reach(surface: tuple) -> tuple:
+
+            # Distance along the line from the ball's center, and the radius there
+            grid = np.stack(surface, axis = -1)[:-1] - line.path.ball
+            along = (grid @ line.path.leave).mean(axis = 0)
+            return along, np.linalg.norm(grid - grid.mean(axis = 0), axis = -1).mean(axis = 0)
+
+        s = np.linspace(0.0, line.path.rise + 0.02, 200)
+        wall = np.interp(s, *reach(line.shell)) - np.interp(s, *reach(line.passage))
+        counted = throatRadius + scrollWall - line.jointOffset + math.sqrt((line.bore + line.jointWall) * line.jointWall)
+        assert wall[s < counted] == pytest.approx(line.jointWall, rel = 5e-3)
+        assert wall[s > line.thickenedTo + 2.0e-3] == pytest.approx(line.wallThickness, rel = 5e-3)
+        assert wall.min() > line.wallThickness * (1.0 - 5e-3)
+
+    def testAThickJointIsNoDeeperBehind(self):
+
+        line = built()
+        grid = np.stack(line.shell, axis = -1).reshape(-1, 3) - line.path.ball
+        deepest = 0.5 * line.bore * math.cos(feedLines.ballOpening) + line.wallThickness
+        assert (grid @ line.path.leave).min() == pytest.approx(-deepest, rel = 1e-6)
+
+    def testAJointThatReachesTheGasSideIsRefused(self):
+
+        axial = np.array([-0.4, 0.4])
+        built(gasWall = (axial, np.array([0.09, 0.09])))
+        with pytest.raises(VoluteGenerationError, match = 'inside the gas-side wall'):
+            built(gasWall = (axial, np.array([0.103, 0.103])))
 
     def testThePressureAtEachFitting(self):
 
@@ -471,9 +513,11 @@ class TestOnAFusedPart:
         # Along +X in the export frame, off the face at x = 60 mm
         path = feedLines.route((-0.06 + bury, 0.0, 0.05), radial, forward, 90.0, 0.0, 0.0, 0.04, 0.02, 0.03)
         line = feedLines.FeedLine(
-            'outlet', kind, chosen, bore, wall, path, path.length + body['length'], None, path.arrive, 0.0, 0.0, {},
-            feedLines.tube(path, 0.5 * bore, path.length + body['printedLength']),
-            feedLines.tube(path, outer, path.length + body['solidTo']), body, path.at(path.length)[0][0])
+            side = 'outlet', kind = kind, fitting = chosen, bore = bore, wallThickness = wall, jointWall = wall, scrollBore = bore,
+            scrollWall = wall, jointOffset = 0.0, thickenedTo = 0.0, path = path, length = path.length + body['length'], face = None,
+            direction = path.arrive, scrollPressure = 0.0, pressure = 0.0, wallPressure = 0.0, loss = {},
+            passage = feedLines.tube(path, 0.5 * bore, path.length + body['printedLength']),
+            shell = feedLines.tube(path, outer, path.length + body['solidTo']), body = body, bodyOrigin = path.at(path.length)[0][0])
         grid = lambda surface: np.stack(exportFrame(*surface), axis = -1)
         loop = 1e3 * np.vstack([body['outline'], body['outline'][:1]])
         corners = [(0.0, 30.0), (60.0, 30.0), (60.0, 70.0), (0.0, 70.0), (0.0, 30.0)]
@@ -554,7 +598,9 @@ class TestAnEngine:
         written = set(os.listdir(engine.dataFolder))
         for body in ('InletLine', 'InletLineShell', 'InletLineFitting', 'OutletLine', 'OutletLineShell', 'OutletLineFitting'):
             assert {f'guard{body}.stl', f'guard{body}.step'} <= written, body
-        rows = dict(analysis.resultRows(engine)[1])['Feed and drain lines']
-        assert rows[0][1] == f'Grayloc {engine.inletLine.size}' and rows[-8][1] == f'B16.5 flange {engine.outletLine.size}'
+        sections = dict(analysis.resultRows(engine)[1])
+        rows = dict(sections['Feed and drain lines'])
+        assert rows['Inlet line'] == f'Grayloc {engine.inletLine.size}' and rows['Outlet line'] == f'B16.5 flange {engine.outletLine.size}'
+        assert len(sections['Structural margins']) == 1 + len(engine.structuralMargins) == 9
         assert engine.inletLine.pressure > engine.coolantInitialPressure
         assert engine.outletLine.pressure < engine.coolantExitPressure

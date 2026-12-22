@@ -1062,6 +1062,15 @@ groups = [
                      'fit.'),
         Field('lineBendRadius', 'Line bend radius', 'float', default = 1.5, showWhen = _anyLine,
               help = 'Centerline radius of a feed or drain line\'s bend, in bores, 1 to 3.'),
+        Field('yieldFOS', 'Factor of safety, yield', 'float', default = 1.1, showWhen = _anyLine,
+              help = 'What a structural margin on yield is written with. 1.10 is NASA-STD-5012C\'s minimum for a '
+                     'metallic structure. The volute factor sizes the walls; this one judges them.'),
+        Field('ultimateFOS', 'Factor of safety, ultimate', 'float', default = 1.4, showWhen = _anyLine,
+              help = 'What a margin on ultimate strength is written with, under pressure and the feed system\'s '
+                     'loads together. 1.40 is NASA-STD-5012C\'s minimum.'),
+        Field('pressureFOS', 'Factor of safety, burst', 'float', default = None, showWhen = _anyLine,
+              help = 'What a margin on ultimate strength is written with under pressure alone. Blank takes the '
+                     'standard\'s by the line\'s bore: 1.5 over 2 in, 2.5 down to 1.5 in and 4.0 under it.'),
         Field('makeInletVolute', 'Generate inlet volute', 'bool', default = False, fold = 'Inlet volute',
               help = 'Build the inlet manifold volute that feeds the channels. On a '
                      'one-and-a-half-pass jacket it is a ring scroll of circular section on the '
@@ -1148,6 +1157,14 @@ groups = [
         Field('inletLineLength', 'Inlet line length', 'float', fold = 'Inlet line', default = 0.05, unit = 'm',
               showWhen = _inletLineOn,
               help = 'Straight run from the bend, or from where the line clears the scroll, to the fitting.'),
+        Field('inletLineForce', 'Inlet line force', 'float', fold = 'Inlet line', default = 0.0, unit = 'N',
+              showWhen = _inletLineOn,
+              help = 'What the rest of the feed system pushes or pulls the fitting with, taken to point the worst '
+                     'way. It counts in the structural margins and does not size the line.'),
+        Field('inletLineMoment', 'Inlet line moment', 'float', fold = 'Inlet line', default = 0.0, unit = 'N m',
+              showWhen = _inletLineOn,
+              help = 'What it bends the fitting with, taken the same way. The results give the moment the line '
+                     'can take.'),
         Field('makeOutletVolute', 'Generate outlet volute', 'bool', default = False, fold = 'Outlet volute',
               help = 'Build the outlet manifold volute that collects the channels.'),
         Field('outletVoluteCrossSection', 'Outlet cross section', 'choice', fold = 'Outlet volute',
@@ -1225,6 +1242,14 @@ groups = [
         Field('outletLineLength', 'Outlet line length', 'float', fold = 'Outlet line', default = 0.05, unit = 'm',
               showWhen = _outletLineOn,
               help = 'Straight run from the bend, or from where the line clears the scroll, to the fitting.'),
+        Field('outletLineForce', 'Outlet line force', 'float', fold = 'Outlet line', default = 0.0, unit = 'N',
+              showWhen = _outletLineOn,
+              help = 'What the rest of the feed system pushes or pulls the fitting with, taken to point the worst '
+                     'way. It counts in the structural margins and does not size the line.'),
+        Field('outletLineMoment', 'Outlet line moment', 'float', fold = 'Outlet line', default = 0.0, unit = 'N m',
+              showWhen = _outletLineOn,
+              help = 'What it bends the fitting with, taken the same way. The results give the moment the line '
+                     'can take.'),
     ], collapsed = True, note = 'Requires cooling channels to be enabled.', expandWhen = _anyVolute),
 
     Group('Program Options', [

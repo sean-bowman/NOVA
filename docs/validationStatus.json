@@ -127,6 +127,17 @@
                 {"path": "src/NOVA/feedLines.py", "quote": "A cold flow of the printed joint would close the gap."}
             ]
         },
+        "lineMargins": {
+            "name": "Feed and drain line margins",
+            "status": "crossCheck",
+            "reference": "Finite-element limit pressures of plain tees fitted by Lee, Ryu, Kim and Yoon (ECF17, 2008, eq. 1); NOVA's own limit analysis of its joints in Gmsh and CalculiX; Stikvoort's worked example of the area-pressure method (IJMSM 2(4), 2025)",
+            "result": "The area-pressure stress runs 1.12 to 1.26 times the one 30 published tee limits imply, and reproduces Stikvoort's example. The shipped engine's thickened joints collapse in NOVA's limit analysis at 1.53 times their design pressure on yield, against the 1.50 the balance sizes them to; at the line's own wall, 1.10. Beside a narrower line the scroll's wall gives way first, and its stress is taken. The index on a moment at the joint is 1.51 to 2.60 times under the limit moments. The wall's stress is a closed form held to the thick cylinder.",
+            "gap": "A pressurized coupon of the printed joint taken to burst, and one bent at its fitting.",
+            "sources": [
+                {"path": "src/NOVA/structuralMargins.py", "quote": "The joint is cross-checked, not validated."},
+                {"path": "validation/lineJoint/README.md", "quote": "Cross-checked, not validated."}
+            ]
+        },
         "gasSideUniform": {
             "name": "Gas-side heat transfer, Bartz",
             "status": "compared",

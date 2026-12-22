@@ -164,6 +164,7 @@ DIMENSIONS = {
     'length':      {'si': 'm',    'units': ('m', 'mm', 'cm', 'in', 'ft')},
     'pressure':    {'si': 'Pa',   'units': ('Pa', 'kPa', 'MPa', 'bar', 'psi', 'atm', 'torr')},
     'force':       {'si': 'N',    'units': ('N', 'kN', 'MN', 'lbf')},
+    'moment':      {'si': 'N m',  'units': ('N m', 'kN m', 'lbf ft', 'lbf in')},
     'temperature': {'si': 'K',    'units': ('K', 'degC', 'degR', 'degF')},
     'angle':       {'si': 'deg',  'units': ('deg', 'rad')},
     'massFlow':    {'si': 'kg/s', 'units': ('kg/s', 'g/s', 'lbm/s', 't/h')},
@@ -174,6 +175,7 @@ UNIT_TO_DIMENSION = {
     'm':    'length',
     'Pa':   'pressure',
     'N':    'force',
+    'N m':  'moment',
     'K':    'temperature',
     'deg':  'angle',
     'kg/s': 'massFlow',
@@ -182,6 +184,10 @@ UNIT_TO_DIMENSION = {
 # Display names as the registry spells them. Only the entries that differ need to appear.
 _registryName = {
     'lbf':   'force_pound',
+    'N m':   'N * m',
+    'kN m':  'kN * m',
+    'lbf ft': 'force_pound * foot',
+    'lbf in': 'force_pound * inch',
     'lbm/s': 'pound / s',
     't/h':   'metric_ton / hour',
     'psi':   'psi',

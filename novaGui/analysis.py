@@ -404,6 +404,7 @@ def resultRows(nozzle) -> tuple:
             row(feed, f'{line.side.capitalize()} line', line.ending)
             row(feed, '  bore', 1e3*line.bore, '{:.1f}', 'mm')
             row(feed, '  wall', 1e3*line.wallThickness, '{:.2f}', 'mm')
+            row(feed, '  wall at the joint', 1e3*line.jointWall, '{:.2f}', 'mm')
             row(feed, '  length', 1e3*line.length, '{:.0f}', 'mm')
             row(feed, '  velocity', line.loss['velocity'], '{:.1f}', 'm/s')
             row(feed, '  pressure lost', line.loss['drop'], '{:.0f}', 'Pa')
@@ -411,6 +412,16 @@ def resultRows(nozzle) -> tuple:
             rating = line.summary()['rating_Pa']
             if rating is not None:
                 row(feed, '  fitting rating, in its own steel', rating, '{:.0f}', 'Pa')
+            row(feed, '  moment the fitting can take', line.momentCapacity, '{:.0f}', 'N m')
+
+    # What each body holds against what it carries, every check with its factor of safety
+    margins = getattr(nozzle, 'structuralMargins', None)
+    if margins:
+        table = section('Structural margins')
+        table.append(('Columns', columnSeparator.join(('stress, MPa', 'strength, MPa', 'factor', 'margin of safety'))))
+        for margin in margins:
+            table.append((margin.label, columnSeparator.join((f'{1e-6*margin.stress:.1f}', f'{1e-6*margin.strength:.1f}',
+                                                              f'{margin.factor:.2f}', f'{margin.value:+.2f}'))))
 
     # The extension's own circuit, the gas generator, and the films over the extension
     extensionCircuit = getattr(nozzle, 'extensionCircuitSolution', None)
