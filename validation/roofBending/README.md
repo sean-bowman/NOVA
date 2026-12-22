@@ -8,6 +8,7 @@ Cross-checked, not validated. The thin-ring frame analysis NOVA sizes a roofed v
 - [Why a roof needs its own check](#why-a-roof-needs-its-own-check)
 - [What the model solves](#what-the-model-solves)
 - [Results](#results)
+- [A pointed arch](#a-pointed-arch)
 - [Limits](#limits)
 - [Files](#files)
 
@@ -84,6 +85,32 @@ Mid-flat the bending changes sign, so the stress there is small and the two diff
 
 NOVA sizes a roofed circular wall so that the frame's membrane stress plus two thirds of its bending stress, with the mean radial stress, is the volute's allowable. The 1.5 credit on bending is the rectangular section's shape factor, as ASME BPVC VIII-2 5.2.2.4 allows membrane and bending together against membrane alone. On the shipped engine the coolant's pressure over the allowable puts both roofed walls at half the bore's radius: 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's.
 
+## A pointed arch
+
+A pointed arch over the bore carries its pressure with more bending than the flat roof, by both methods, at every radius it can take, so NOVA keeps the flat roof (`pointedArch.py`).
+
+Each side of the arch is a circular arc tangent to the bore, of a radius k times the bore's, meeting the other on the roof's axis at an apex whose tangents stand at the overhang limit, so the crown faces the plate no flatter than the limit, as the flat roof's does. The arc meets the bore at an angle a from the build direction with sin a = k sin(limit) / (k - 1). That angle reaches the bore's widest point at k = 1 / (1 - sin(limit)), 3.41 at 45 degrees, and no arch of a smaller radius meets the bore and the limit both. As k grows the arch closes on the flat roof. Every arch encloses the flat roof and stands further from the bore, so the apex, where the bending is greatest, sits on a longer lever.
+
+The frame analysis, sized at an allowable of 10.3 times the pressure, about the shipped outlet volute's:
+
+| Crown | Wall over radius | Apex over radius | Bore's area over radius squared |
+| --- | --- | --- | --- |
+| Flat roof | 0.499 | 1.414 | 3.356 |
+| Arch, k = 50 | 0.505 | 1.429 | 3.370 |
+| Arch, k = 20 | 0.515 | 1.454 | 3.395 |
+| Arch, k = 8 | 0.544 | 1.534 | 3.480 |
+| Arch, k = 4 | 0.636 | 1.828 | 3.868 |
+| Arch, k = 3.41 | 0.786 | 2.412 | 4.893 |
+
+The flat roof's wall is the one `NOVA.structuralMargins.roofWallRatio` sizes at that allowable. The finite-element solution, the largest membrane and bending stress across the wall over the pressure, read all round the section from a fiftieth of the crown back from the apex; in every case it is greatest there:
+
+| Wall over radius | Flat roof, coarse and fine | Arch k = 8 | Arch k = 4 |
+| --- | --- | --- | --- |
+| 0.3 | 25.0, 22.5 | 30.1, 26.1 | 38.2, 37.2 |
+| 0.5 | 8.9, 9.5 | 11.4, 11.1 | 15.9, 14.0 |
+
+On the finer mesh the arch carries 16 percent more than the flat roof at k = 8 and 47 to 65 percent more at k = 4. The meshes move each case by up to 13 percent and leave the order as it is.
+
 ## Limits
 
 - **Plane strain.** The scroll's own curvature, the taper of its sections and the jacket and skirt it stands on are left out. The first two change the section by a few percent over its own size; the jacket and skirt stiffen it.
@@ -96,5 +123,7 @@ NOVA sizes a roofed circular wall so that the frame's membrane stress plus two t
 | --- | --- |
 | `roofSection.py` | The mesh, the solver, the readings and the cases |
 | `results/roofSection.json` | Every case's readings |
+| `pointedArch.py` | The pointed arch: its geometry, its frame analysis and its finite-element cases on `roofSection.py`'s solver |
+| `results/pointedArch.json` | The arch's sized walls and largest stresses |
 
-`python validation/roofBending/roofSection.py validation/roofBending/results/roofSection.json` reruns every case in about three minutes. It needs the `gmsh` and `scipy` modules.
+`python validation/roofBending/roofSection.py validation/roofBending/results/roofSection.json` reruns every case in about three minutes, and `python pointedArch.py results/pointedArch.json`, run from this folder, reruns the arch's in about five. They need the `gmsh` and `scipy` modules.
