@@ -148,7 +148,7 @@
   "outletVoluteTilt": 45.0,
   "outletVoluteAxialOffset": 0.01,
   "outletVoluteFlareRoverD": 1.5,
-  "outletVoluteFlareLength": 0.005,
+  "outletVoluteFlareLength": 0.02,
   "outletLineFitting": "off",
   "outletLineSize": null,
   "outletLineBore": null,

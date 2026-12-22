@@ -601,6 +601,7 @@ class TestAnEngine:
         sections = dict(analysis.resultRows(engine)[1])
         rows = dict(sections['Feed and drain lines'])
         assert rows['Inlet line'] == f'Grayloc {engine.inletLine.size}' and rows['Outlet line'] == f'B16.5 flange {engine.outletLine.size}'
-        assert len(sections['Structural margins']) == 1 + len(engine.structuralMargins) == 9
+        assert len(sections['Structural margins']) == 1 + len(engine.structuralMargins)
+        assert sum(margin.body.endswith('line') for margin in engine.structuralMargins) == 8
         assert engine.inletLine.pressure > engine.coolantInitialPressure
         assert engine.outletLine.pressure < engine.coolantExitPressure

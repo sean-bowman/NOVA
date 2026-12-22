@@ -52,12 +52,13 @@ thickness over the port or the volute's minimum wall is refused.
                             Validation status
 ----------------------------------------------------------------------
 
-**The wall thickness is a hoop stress calculation against manufacturer data.** It is as good as
-that data. The thickness follows from the pressure differential, the local radius and an
-allowable stress read from the alloy's yield curve at the coolant temperature. The curves are
-manufacturer figures interpolated on a cubic spline, and the spline extrapolates outside the
-data it was given without saying so. That is worth knowing: a lookup below the lowest datum
-returns a number that no measurement supports.
+**The wall is sized in closed form against typical strengths.** The hoop wall holds the membrane
+stress of a torus at its inner crotch (`Volute.toroidalCrotchFactor`) on the section's hydraulic
+diameter at the alloy's yield over `voluteFOS`, read from the materials store at the warmer of the
+coolant and room temperature and held at its end values outside the range measured. A roofed
+circular section's wall is thickened to the stress the roofed ring carries in membrane and bending
+(`structuralMargins.roofWallRatio`), which a plane-strain finite-element solution cross-checks in
+validation/roofBending. The margins the walls end up with are `structuralMargins.voluteMargins`'.
 
 **The area law is a published design rule, not a validated model.** The constant velocity law is
 standard practice for a scroll that sheds or gathers evenly around its wrap, and following it is a
@@ -75,11 +76,6 @@ against the circuit's pressure drop is printed at build time, as a scroll's is; 
 between the down channels is as unmeasured as any scroll's. Placement and wall clearance are checked: the
 tongue section is centred on the channel port, and a scroll reaching inside the gas-side wall is
 refused rather than drawn.
-
-**The wall carries no toroidal correction.** The hoop relation is the straight cylinder one
-evaluated on the section hydraulic diameter, and a scroll is a torus, whose membrane stress peaks
-at the inner crotch. On the shipped engine that is 6 to 7 per cent of thickness, measured in
-docs/reports/voluteAudit_2026-09-29.md.
 
 ----------------------------------------------------------------------
                         Geometry conventions
@@ -115,7 +111,8 @@ from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
 from .fluidProperties import fluidProps
-from .structuralMargins import SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, strengths, worst
+from .structuralMargins import (SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, roofWallRatio, skirtMargins,
+                                strengths, voluteMargins, worst)
 from .voluteSections import (constantVelocityThroatArea, portsPerScroll,
                              scrollPlacement, sectionArea)
 from .materials import wallMaterialCurves
@@ -137,7 +134,8 @@ def voluteYieldStrength(material, temperature: float) -> float:
 
     The volutes are printed with the jacket, so their wall is the jacket's alloy, and the strength
     comes from the same materials store the jacket's own properties do. For GRCop-42 that is the
-    0.2 percent yield curve of the NASA tensile report; an alloy the store holds only a
+    printed alloy's 0.2 percent yield, the lower of a manufacturer's table and NASA's wrought curve;
+    an alloy the store holds only a
     room-temperature value for is held flat, which the store's own `measured` map records.
 
     Parameters:
@@ -1064,6 +1062,7 @@ def solveRegenVolutes(state):
         inletVolute.wallHoopStress                 = hoopStressTarget
         inletVolute.minWallThickness               = state.minVoluteWallThickness or 0.0
         inletVolute.pressureDifferential           = state.coolantInitialPressure
+        inletVolute.roofOverhang                   = roofLimit('inlet', state.inletVoluteCrossSection)
         inletVolute.alignWallBy                    = 'inner'
         # options
         inletVolute.export                         = 'off'
@@ -1163,13 +1162,19 @@ def solveRegenVolutes(state):
               f'{state.inletVoluteVelocityHead/drop:.3f} times the circuit pressure drop')
 
         # The bore stands off the shell by half the wall its smallest section takes, so the scroll's
-        # wall, never thinner there, overlaps the shell by at least the other half
-        tongueWall = max(float(state.coolantInitialPressure)*tongueDiameter/(2.0*allowable),
-                         float(state.minVoluteWallThickness or 0.0))
+        # wall, never thinner there, overlaps the shell by at least the other half. A roofed wall grows
+        # with its section, and the bore stands high enough that the throat's wall reaches no deeper
+        # than the shell's outer half; the collar closes the ports across the lift either way.
+        pressure = float(state.coolantInitialPressure)
+        roofAngle = roofLimit('inlet', 'circle')
+        roofRatio = 0.0 if roofAngle is None else roofWallRatio(pressure, allowable, roofAngle)
+        tongueWall = max(pressure*tongueDiameter/(2.0*allowable), float(state.minVoluteWallThickness or 0.0),
+                         0.5*roofRatio*tongueDiameter)
+        throatWall = 0.5*roofRatio*bore
         layout = manifoldPortLayout(
             downState.xRegenNozzleTrimmed, downState.rRegenNozzleTrimmed, downState.channelRadius,
             np.asarray(upState.channelRadius)[first:], state.hotWallThickness, state.shellThickness,
-            lift = 0.5*tongueWall)
+            lift = max(0.5*tongueWall, throatWall - 0.5*float(state.shellThickness)))
 
         # The metal ahead of each down channel's forward end
         slot = 2*np.pi/(circuit.up.channelCount + circuit.down.channelCount)
@@ -1208,6 +1213,7 @@ def solveRegenVolutes(state):
         inletVolute.wallHoopStress                 = allowable
         inletVolute.minWallThickness               = state.minVoluteWallThickness or 0.0
         inletVolute.pressureDifferential           = state.coolantInitialPressure
+        inletVolute.roofOverhang                   = roofLimit('inlet', 'circle')
         inletVolute.alignWallBy                    = 'inner'
         inletVolute.export                         = 'off'
         try:
@@ -1270,6 +1276,7 @@ def solveRegenVolutes(state):
         outletVolute.wallHoopStress             = hoopStressTarget
         outletVolute.minWallThickness           = state.minVoluteWallThickness or 0.0
         outletVolute.pressureDifferential       = state.coolantExitPressure
+        outletVolute.roofOverhang               = roofLimit('outlet', state.outletVoluteCrossSection)
         outletVolute.alignWallBy                = 'inner'
         # options
         outletVolute.export                     = 'off'
@@ -1319,6 +1326,63 @@ def solveRegenVolutes(state):
     # -- DO THE THING -- #
     # ------------------ #
 
+    def roofLimit(side: str, crossSection: str) -> float | None:
+
+        '''
+
+        The overhang limit a volute's roof is drawn at [deg], where it has one and its section is a circle:
+        the wall is then sized to the stress the roofed ring carries (`structuralMargins.roofWallRatio`).
+
+        '''
+
+        if getattr(state, f'{side}VolutePrintability') != 'roof' or str(crossSection).lower() != 'circle':
+            return None
+        return float(state.printOverhangAngle or 45.0)
+
+    def safetyFactors() -> SafetyFactors:
+
+        return SafetyFactors(float(state.yieldFOS), float(state.ultimateFOS), state.pressureFOS)
+
+    def warnNegative(margins: list) -> None:
+
+        '''A warning for each margin under zero.'''
+
+        for margin in margins:
+            if margin.value < 0.0:
+                if margin.quantity == 'strain':
+                    load = f'The strain is {100*margin.stress:.2f} % against an elongation of {100*margin.strength:.1f} %'
+                else:
+                    load = f'The stress is {margin.stress/1e6:.0f} MPa against {margin.strength/1e6:.0f} MPa'
+                warnings.warn(f'{margin.label}: the margin of safety is {margin.value:.2f}. {load} at a factor of {margin.factor:g}.',
+                              stacklevel = 3)
+
+    def voluteChecks(side: str) -> None:
+
+        '''
+
+        A scroll's margins under its coolant's pressure (`structuralMargins.voluteMargins`): its wall at the
+        crotch, and its roof where it has one. A roof on a section that is not a circle is not checked.
+
+        '''
+
+        volute = getattr(state, f'{side}Volute')
+        manifold = side == 'inlet' and state.coolantCircuitSolution is not None
+        crossSection = 'circle' if manifold else getattr(state, f'{side}VoluteCrossSection')
+        temperature, pressure = ((state.coolantInitialTemperature, state.coolantInitialPressure) if side == 'inlet'
+                                 else (state.coolantExitTemperature, state.coolantExitPressure))
+        yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
+        roofAngle = roofLimit(side, crossSection)
+        if getattr(state, f'{side}VolutePrintability') == 'roof' and roofAngle is None:
+            warnings.warn(f'The {side} volute\'s roof is not checked: the check is drawn for a circular section, '
+                          f'not {crossSection!r}.', stacklevel = 2)
+        body = 'inlet manifold' if manifold else f'{side} volute'
+        margins = voluteMargins(body, volute, float(pressure), yieldStrength, ultimate, safetyFactors(), roofAngle)
+        state.structuralMargins = [*(state.structuralMargins or []), *margins]
+        least = worst(margins)
+        print(f'  {body}: wall {1e3*float(np.max(volute.wallThickness)):.2f} mm at its thickest, least margin {least.value:+.2f} '
+              f'({least.check}, {least.mode})')
+        warnNegative(margins)
+
     def shroudFor(side: str, station: int) -> None:
 
         '''The shroud round a flare's climb into a volute, at the end the volute sits at.'''
@@ -1348,9 +1412,9 @@ def solveRegenVolutes(state):
 
         A volute whose printability is 'roof', its bore and its shell pointed toward the build
         direction (`printPreparation.roofedSweep`). The roof is drawn after the scroll is sized:
-        the area law, the velocity and the hoop-stress wall are the section's own, and the roof adds
-        void above the crown that none of them counts. Its flat faces carry the pressure in
-        bending, which the hoop sizing does not cover (S8 of docs/structuralGeometryRoadmap.md).
+        the area law and the velocity are the section's own, and the roof adds void above the crown
+        that neither counts. Its flat faces carry the pressure in bending, so a circular section's
+        wall was sized to the roofed ring's stress (`structuralMargins.roofWallRatio`).
 
         '''
 
@@ -1397,7 +1461,7 @@ def solveRegenVolutes(state):
             tilt = float(state.printTilt or 0.0)
             lean = 0.0 if tilt not in (0.0, 180.0) else \
                 (1.0 if tilt == 0.0 else -1.0)*float(state.printOverhangAngle or 45.0)
-        factors = SafetyFactors(float(state.yieldFOS), float(state.ultimateFOS), state.pressureFOS)
+        factors = safetyFactors()
         yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
         line = buildFeedLine(
             side, fitting = getattr(state, f'{side}LineFitting'), size = getattr(state, f'{side}LineSize'),
@@ -1427,10 +1491,7 @@ def solveRegenVolutes(state):
         if ultimate is None:
             warnings.warn(f'No ultimate strength of {state.material} is on record, so the {side} line has margins on yield only.',
                           stacklevel = 2)
-        for margin in margins:
-            if margin.value < 0.0:
-                warnings.warn(f'{margin.label}: the margin of safety is {margin.value:.2f}. The stress is {margin.stress/1e6:.0f} MPa '
-                              f'against {margin.strength/1e6:.0f} MPa at a factor of {margin.factor:g}.', stacklevel = 2)
+        warnNegative(margins)
 
     def skirted(side: str) -> None:
 
@@ -1464,6 +1525,13 @@ def solveRegenVolutes(state):
                 raise
             warnings.warn(f'The {side.lower()} volute has no skirt: {error.__cause__}. Any support it needs can stand on '
                           'the plate.', stacklevel = 2)
+            return
+        # The skirt ties the scroll to the jacket, which carries the coolant at every temperature it reaches
+        scroll = state.coolantInitialTemperature if side == 'Inlet' else state.coolantExitTemperature
+        margins = skirtMargins(f'{side.lower()} skirt', state.material, float(scroll),
+                               (float(state.coolantInitialTemperature), float(state.coolantExitTemperature)))
+        state.structuralMargins = [*(state.structuralMargins or []), *margins]
+        warnNegative(margins)
 
     def reshape(side: str, body: str, shaped) -> None:
 
@@ -1497,6 +1565,9 @@ def solveRegenVolutes(state):
 
     # A line joins the scroll as it stands before any skirt runs down from it
     state.structuralMargins = None
+    for flag, side in ((state.makeInletVolute, 'inlet'), (state.makeOutletVolute, 'outlet')):
+        if flag == 'on':
+            voluteChecks(side)
     for flag, side in ((state.makeInletVolute, 'inlet'), (state.makeOutletVolute, 'outlet')):
         if flag == 'on':
             lineFrom(side)

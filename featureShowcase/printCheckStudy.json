@@ -2,7 +2,7 @@
   "NOVANozzle": {
     "tilt 0": {
       "prints": true,
-      "buildHeight_mm": 1184.3,
+      "buildHeight_mm": 1210.3,
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
@@ -13,12 +13,12 @@
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 1184.3,
-      "externalSupportArea_cm2": 16.2,
+      "buildHeight_mm": 1210.3,
+      "externalSupportArea_cm2": 39.0,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
-          "widest_mm": 42.48
+          "widest_mm": 42.49
         },
         "return bend": {
           "regions": 60,
@@ -31,16 +31,16 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.96,
-      "supportEnvelope_cm3": 280.9,
+      "supportEnvelope_cm3": 703.4,
       "supportOnPlate_cm2": 0.0,
-      "tallestSupport_mm": 252.5
+      "tallestSupport_mm": 405.6
     }
   },
   "novaSinglePass": {
     "tilt 0": {
       "prints": false,
-      "buildHeight_mm": 447.2,
-      "externalSupportArea_cm2": 533.8,
+      "buildHeight_mm": 447.8,
+      "externalSupportArea_cm2": 550.4,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -57,14 +57,14 @@
       },
       "drains": true,
       "smallestPassage_mm": 4.61,
-      "supportEnvelope_cm3": 9934.6,
-      "supportOnPlate_cm2": 363.8,
-      "tallestSupport_mm": 412.3
+      "supportEnvelope_cm3": 10185.0,
+      "supportOnPlate_cm2": 370.1,
+      "tallestSupport_mm": 412.7
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 447.2,
-      "externalSupportArea_cm2": 552.6,
+      "buildHeight_mm": 447.8,
+      "externalSupportArea_cm2": 569.1,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -81,15 +81,15 @@
       },
       "drains": true,
       "smallestPassage_mm": 4.61,
-      "supportEnvelope_cm3": 5621.1,
-      "supportOnPlate_cm2": 306.3,
-      "tallestSupport_mm": 379.6
+      "supportEnvelope_cm3": 5729.8,
+      "supportOnPlate_cm2": 313.1,
+      "tallestSupport_mm": 379.7
     }
   },
   "novaSinglePass, squircle volutes": {
     "tilt 0": {
       "prints": false,
-      "buildHeight_mm": 458.1,
+      "buildHeight_mm": 458.4,
       "externalSupportArea_cm2": 240.7,
       "passage": {
         "outlet volute bore": {
@@ -107,14 +107,14 @@
       },
       "drains": true,
       "smallestPassage_mm": 4.61,
-      "supportEnvelope_cm3": 2397.2,
+      "supportEnvelope_cm3": 2396.0,
       "supportOnPlate_cm2": 146.2,
       "tallestSupport_mm": 390.8
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 458.1,
-      "externalSupportArea_cm2": 582.0,
+      "buildHeight_mm": 458.4,
+      "externalSupportArea_cm2": 584.7,
       "passage": {
         "channel": {
           "regions": 120,
@@ -123,8 +123,8 @@
       },
       "drains": true,
       "smallestPassage_mm": 4.61,
-      "supportEnvelope_cm3": 4607.1,
-      "supportOnPlate_cm2": 258.6,
+      "supportEnvelope_cm3": 4637.5,
+      "supportOnPlate_cm2": 260.2,
       "tallestSupport_mm": 368.7
     }
   },
@@ -189,8 +189,8 @@
   "methaloxBooster": {
     "tilt 0": {
       "prints": false,
-      "buildHeight_mm": 542.6,
-      "externalSupportArea_cm2": 549.9,
+      "buildHeight_mm": 543.2,
+      "externalSupportArea_cm2": 549.1,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -203,14 +203,14 @@
       },
       "drains": true,
       "smallestPassage_mm": 2.93,
-      "supportEnvelope_cm3": 23830.0,
-      "supportOnPlate_cm2": 493.7,
-      "tallestSupport_mm": 501.7
+      "supportEnvelope_cm3": 23804.8,
+      "supportOnPlate_cm2": 493.8,
+      "tallestSupport_mm": 501.8
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 542.6,
-      "externalSupportArea_cm2": 640.5,
+      "buildHeight_mm": 543.2,
+      "externalSupportArea_cm2": 639.6,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -223,9 +223,9 @@
       },
       "drains": true,
       "smallestPassage_mm": 2.93,
-      "supportEnvelope_cm3": 899.2,
-      "supportOnPlate_cm2": 574.2,
-      "tallestSupport_mm": 35.9
+      "supportEnvelope_cm3": 902.9,
+      "supportOnPlate_cm2": 573.9,
+      "tallestSupport_mm": 36.6
     }
   },
   "ssmeNozzle": {

@@ -15,7 +15,7 @@ LEAP 71's computationally generated engines show the kind of end product: one pr
 - **Bodies.** The hot wall and shell are revolved profiles, as is the shroud that carries the jacket along each flare's climb into its volute. The channels, a multi-pass jacket's return bends and its inlet manifold's ports, the split channels, the volute passages, the volute shells and their print supports are cross sections swept along paths, each a structured (u, v) grid of points.
 - **Export.** `exports.py` writes each body as its own STL and its own STEP file, in millimeters and in one frame. The STEP files hold exact surfaces (`stepWriter.py`): the hot wall as a surface of revolution, the jacket between the hot wall and the shell as a solid of revolution, and every swept body as a solid bounded by a B-spline surface through its grid. A channel is a tube capped flat at both ends, as are a return bend and a port; the volute passages and the print supports close on themselves; each volute shell holds its passage as a void; the shroud is a solid of revolution sharing the jacket's end face. OpenCASCADE reads each body back valid, with areas and volumes matching closed forms and independent integrals to about 1e-9. With `fusedPart` on, the run joins the jacket, the shrouds, the volutes and the passages into one solid besides, written as STEP and STL (S1). The part is then checked for printing in a chosen build orientation (S7).
 - **Interfaces.** A volute can carry a line from its throat to a Grayloc hub, a flared-tube end, a bolted flange or a plain stub (S2). The chamber's forward end and the joint between the regenerative section and the extension carry no flange.
-- **Structure.** The volute wall is sized by hoop stress against the alloy's yield curve at the coolant temperature, with a toroidal crotch factor (`Volute.hoopStressCalculator`). The shell is the passage offset by that thickness along the passage's own normal (`geometryTools.offsetSweptSurface`), and mitered where the area law kinks at a ring's tongue and throat and at a squircle's corner, so it holds the sized thickness square to the surface at every grid point. An offset in each section's plane would leave it thinner by the cosine of the passage's lean: 0.971 of the 1.0 mm floor on the NOVA nozzle's outlet volute, where the passage leans 13.9 degrees. Between sections the cubic fit of the STEP surfaces rounds the area law's kink at the tongue, where one section step can halve the area, and the wall between the fitted surfaces comes in under the floor there: 0.976 to 0.997 mm on the six cooling showcase engines and two small runs. That gap halves each time the section count doubles. Each print support's wall takes a width per section (`inletVoluteSupportThickness`, `outletVoluteSupportThickness`) and reaches that far into the volute wall, so it must be thinner than the wall. The hot wall and shell thicknesses are inputs (`hotWallThickness`, `shellThickness`). `channelSizing` interpolates the wall alloy's yield strength and elongation for margin checks that are not written yet.
+- **Structure.** The volute wall is sized by hoop stress against the alloy's yield curve at the coolant temperature, with a toroidal crotch factor (`Volute.hoopStressCalculator`), and a roofed circular wall by the bending its roof carries (S8). The shell is the passage offset by that thickness along the passage's own normal (`geometryTools.offsetSweptSurface`), and mitered where the area law kinks at a ring's tongue and throat and at a squircle's corner, so it holds the sized thickness square to the surface at every grid point. An offset in each section's plane would leave it thinner by the cosine of the passage's lean: 0.971 of the 1.0 mm floor on the NOVA nozzle's outlet volute, where the passage leans 13.9 degrees. Between sections the cubic fit of the STEP surfaces rounds the area law's kink at the tongue, where one section step can halve the area, and the wall between the fitted surfaces comes in under the floor there: 0.976 to 0.997 mm on the six cooling showcase engines and two small runs. That gap halves each time the section count doubles. Each print support's wall takes a width per section (`inletVoluteSupportThickness`, `outletVoluteSupportThickness`) and reaches that far into the volute wall, so it must be thinner than the wall. The hot wall and shell thicknesses are inputs (`hotWallThickness`, `shellThickness`). Every body carries margins against NASA-STD-5012C's factors (S8); the hot wall's is not written yet.
 
 ## Geometry route
 
@@ -45,8 +45,10 @@ Both measured routes fused both engines into one valid solid. OpenCASCADE is the
 | [S8](#s8-structural-margins) | Structural margins | Large | Each body's own item |
 | [S9](#s9-finite-element-cross-check) | Finite-element cross-check | Large | S1, S8 |
 | [S10](#s10-embossed-mark) | Embossed mark (stretch) | Small | S1 |
+| [S11](#s11-pointed-arch-crown) | Pointed-arch crown | Medium | S7, S8 |
+| [S12](#s12-closeout-that-follows-its-load) | Closeout that follows its load | Medium | S1, S8 |
 
-A new item takes the next number, S11.
+A new item takes the next number, S13.
 
 S1 comes first, because every other item joins something to something. The bodies follow, S2, S4 and S5, each landing with its own margin from S8. S3 follows once two bodies meet. S7 and S9 work on the fused part. S6 and S10 can land whenever their dependencies have.
 
@@ -92,7 +94,7 @@ The trial found bodies NOVA did not build, without which the shipped engine's pa
 
 A multi-pass jacket's shell closes in the larger of its two families at each station. On the F-1-like example the last down channel is 3 mm larger in radius than the up channel beside it and stood 1 mm out through a shell that followed the up channels alone.
 
-The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the shipped and example engines. The shipped outlet volute's flare climbs at 45 degrees to print (S7), and its scroll sits at a radius of 98 mm, 5.1 mm clear of the wall.
+The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the example engines and on the shipped engine's inlet. The shipped outlet volute's flare climbs at 45 degrees to print (S7) and runs 20 mm to leave room for its roofed wall (S8), and its scroll sits at a radius of 108 mm, 4.8 mm clear of the wall.
 
 ### S2. Feed and drain lines
 
@@ -101,7 +103,7 @@ A line runs from each scroll's throat to the fitting the rest of the feed system
 - **Joint.** A ring scroll's flow splits at its throat, so a line that holds the scroll's velocity has twice the throat's area, a bore sqrt(2) times as wide. It is too wide to end inside the scroll, so its end is a ball of its own radius resting on the ring's inner line, which reaches no nearer the jacket than the scroll does. A narrower line ends inside the bore. One within 7 percent of the scroll's bore would graze it along both sides, so it narrows to the edge of that band where it joins.
 - **Route.** The line leaves in the throat's meridional plane at `LineLean` from the radial, turns once through `LineTurn` toward `LineClocking` on a centerline of `lineBendRadius` bores, and runs straight for `LineLength`. With no lean given it leaves at the overhang limit toward the build direction, so nothing inside it needs a support. A line that would run into the nozzle, its own scroll or the other line is refused.
 - **Wall.** The mean stress across it, with the factor the inner side of a bend adds, at the pressure of the line's fitting. It is sized to the least stress `voluteFOS` and the factors of safety allow (S8).
-- **The joint's wall.** The line opens a hole in the scroll as wide as itself, and the metal near the opening carries what the pressure puts on it. The line's wall is therefore thicker where it joins, sized by the area-pressure balance to the same stress (S8). It stays thick through the crotch and as far past the scroll as that balance counts it, then tapers back. The scroll's own wall is left as it is.
+- **The joint's wall.** The line opens a hole in the scroll as wide as itself, and the metal near the opening carries what the pressure puts on it. Where the scroll's own wall cannot carry it, the line's wall is thicker where it joins, sized by the area-pressure balance to the same stress (S8); beside a roofed scroll's wall the balance holds at the line's own. It stays thick through the crotch and as far past the scroll as that balance counts it, then tapers back. The scroll's own wall is left as it is.
 - **Fittings.** A Grayloc hub, a 37 degree flared end, an ASME B16.5 welding neck flange of class 900 or 1500, or a plain stub. Their dimensions are data, 106 sizes in [lineFittings.json](../src/NOVA/assets/lineFittings.json) with the source of each ([references_feedLines_2026-12-19.md](references_feedLines_2026-12-19.md)). With no size given NOVA takes the smallest whose bore takes the line and whose published rating, which MS33656 does not give, is at least its pressure. A rating is for the steel its source names, not for the part's alloy. The surfaces that seal carry `printMachiningStock`; a thread and a hub's seal seat are cut after the build.
 - **Pressure.** The line loses a stub-in tee's head where it joins, a bend's and its own friction. The pressure at an inlet's fitting is the scroll's plus the loss, and at an outlet's the scroll's less it. The loss is unvalidated: no measurement of a line printed into a ring scroll was found.
 
@@ -111,10 +113,10 @@ On the shipped engine with a Grayloc hub on each line:
 
 | Line | Hub | Bore | Wall | Wall at the joint | Length | Velocity | Loss | Pressure at the hub |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Inlet | 2 XS 2GR20 | 49.3 mm | 3.01 mm | 4.79 mm | 188 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
-| Outlet | 3 STD 3GR27 | 77.9 mm | 4.56 mm | 7.54 mm | 259 mm | 70.3 m/s | 40 kPa | 11.54 MPa |
+| Inlet | 2 XS 2GR20 | 49.3 mm | 3.42 mm | 3.42 mm | 197 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
+| Outlet | 3 STD 3GR27 | 77.9 mm | 5.18 mm | 5.18 mm | 272 mm | 70.3 m/s | 40 kPa | 11.54 MPa |
 
-The circuit itself loses 422 kPa. The part passes every check at 89.14 kg, 7.6 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 123 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two balls.
+The circuit itself loses 422 kPa. The part passes every check at 105.1 kg, 6.6 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 109 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
 
 ![The shipped nozzle with its feed and drain lines, and the three fittings](../featureShowcase/feedLines.png)
 
@@ -159,7 +161,7 @@ The report's `print` entry holds the results, `<name>PartOverhangs.stl` the face
 - **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens through is squared to the axis by a ring of revolution that shares it, and carried out by `printMachiningStock`. A bell's jacket ends on the normal from its last wall station, 9 degrees off radial on the shipped engine, so without the ring the face on the plate touched it along its inner edge only. No standard sets a machining allowance for powder bed fusion, so the stock is 0 unless set.
 - **Supports.** Under each outside region that needs one, a column drops from each facet down the build direction to the part below or to the plate, cast against the part's mesh. `<name>PartSupports.stl` is their envelope; the report gives its volume, its footprint on the plate and on the part, and the tallest column.
 
-**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 81.55 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need supports that stand on the part, up to 470 mm from the outlet volute to the bell, an envelope of 7.8 L; the skirts that replace them weigh 2.4 kg, 2.1 of it under the outlet volute.
+**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 98.5 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 562 cm^2 of supports that stand on the part, up to 507 mm from the outlet volute to the bell, an envelope of 13.4 L; the skirts that replace them weigh 6.2 kg.
 
 **Datums.** `printDatums` gives the part the surfaces it is machined and inspected from ([datumFeatures.py](../src/NOVA/datumFeatures.py)), a primary, a secondary and a tertiary datum in ASME Y14.5's scheme, each holding what the ones before leave free.
 - **Datum A** is the jacket's end face on the plate, squared and stocked as above. It sets the axial place and the two tilts of the axis.
@@ -187,21 +189,22 @@ On the shipped and example engines at the default limits (`featureShowcase/build
 - The squared end face takes the F-1-like example's 3528 cm^2 of outside overhang at its aft face to none.
 - The two engines without volutes print as drawn either way up.
 
-What is left for S8 is the strength of these shapes: a roof's flat faces in bending under the coolant's pressure, and the skirt as a joint between a scroll and a shell that run at different temperatures.
+S8 checks the strength of these shapes: a roof's flat faces in bending under the coolant's pressure, which sizes a roofed wall, and the skirt as a tie between a scroll and a jacket that run at different temperatures.
 
 ### S8. Structural margins
 
 Every body gets a margin of safety from a closed-form check. The factors of safety are inputs whose defaults follow NASA-STD-5012. The margins appear in the result table, each badged by its validation status like every other number there ([validationStatus.md](validationStatus.md)).
 
 - **Hot wall.** The ligament between channels carries two loads. The coolant-to-gas pressure difference loads it as a beam across the channel width, and the through-wall temperature difference strains it thermally. Both read the yield strength and elongation curves `channelSizing` already interpolates. Cyclic life comes from Porowski's ligament model, which treats ratcheting, fatigue and tensile instability [1, 2], held against Quentmeyer's thermally cycled cylinders [3].
-- **Closeout shell.** Hoop and axial membrane stress under coolant pressure.
-- **Volutes.** The hoop check exists, with the toroidal crotch factor.
-- **Lines.** Done with S2; see [what is checked](#margins-in-place) below.
+- **Jacket ring.** In place; see [what is checked](#margins-in-place) below. The closeout's local bending over a rectangular channel stays open.
+- **Volutes.** In place, roofs included.
+- **Lines.** In place with S2.
+- **Skirts.** In place.
 - **Flanges.** ASME BPVC Section VIII Division 1, Mandatory Appendix 2.
 - **Extension and rings.** Buckling of truncated cones (NASA SP-8019) and of cylinders (NASA SP-8007).
 - **Blends.** Peterson's stress concentration factor at the fillet radius, applied to the stress in the body the fillet joins.
 
-Each closed form is validated against a worked example from its own source before its margin is reported. The sources are Roark's Formulas for Stress and Strain, ASME PTB-4 (the Section VIII Division 1 example problem manual) and SP-8019's design recommendations, each with its own test under `validation/`.
+Each closed form is held to a reference before its margin is reported: a worked example from its own source where one exists (Roark's Formulas for Stress and Strain, ASME PTB-4, the Section VIII Division 1 example problem manual, and SP-8019's design recommendations), and a finite-element cross-check where none does, each with its own test under `validation/`.
 
 The hot-wall life is the check with test data behind it, and also the one most likely to be wrong. Porowski's comparison covers OFHC copper and NARloy-Z only. Cyclic data for an additively manufactured alloy is the gap.
 
@@ -209,18 +212,26 @@ Each body's check lands with that body.
 
 #### Margins in place
 
-The lines brought the shared machinery ([structuralMargins.py](../src/NOVA/structuralMargins.py)). Any body's check adds `Margin` records to the run, each with its stress, strength, factor and the model it stands on. The result table lists them, the section's badge is the weakest of their models, and the run warns of every negative one.
+[structuralMargins.py](../src/NOVA/structuralMargins.py) holds the checks. Each adds `Margin` records to the run, with its stress, strength, factor and the model it stands on. The result table lists them, the section's badge is the weakest of their models, and the run warns of every negative one.
 
-- **Factors.** `yieldFOS` 1.10 and `ultimateFOS` 1.40 are NASA-STD-5012C's for a metallic structure. `pressureFOS` is the factor on ultimate under pressure alone. Left null it follows the standard by the line's bore: 1.5 over 2 in, and the 2.5 and 4.0 of a pressurized system below that and below 1.5 in.
-- **Strengths.** The materials store's, at the warmer of the coolant and room temperature. They are typical values and not design allowables. An alloy whose ultimate strength has no traceable source gets margins on yield alone, and the run says so.
+- **Factors.** `yieldFOS` 1.10 and `ultimateFOS` 1.40 are NASA-STD-5012C's for a metallic structure. `pressureFOS` is the factor on ultimate under pressure alone. Left null it is 1.5 for a volute and the jacket, and for a line it follows the standard by bore: 1.5 over 2 in, and the 2.5 and 4.0 of a pressurized system below that and below 1.5 in. A load a displacement drives, a thermal mismatch, takes no factor on yield or ultimate; it is checked as a point strain, 2.08 on the strain against the elongation.
+- **Strengths.** The materials store's, at the warmer of the coolant and room temperature. They are typical values and not design allowables. GRCop-42's yield is the printed alloy's: a manufacturer's table, 177.6 MPa at 25 degC against NASA's 173 MPa on L-PBF and HIP bars, and NASA's wrought curve from 400 degC, where the table runs above it. An alloy whose ultimate strength has no traceable source gets margins on yield alone, and the run says so.
 - **A line under pressure.** The wall by the mean stress across it, and the joint by the area-pressure balance.
 - **A line under load.** `inletLineForce`, `inletLineMoment` and their outlet twins are what the feed system puts on each fitting, taken to point the worst way. The wall, each bend and the joint are checked with the pressure and the load together, by KTA 3201.2's primary stress indices. The result table also gives the moment each fitting can take before a margin reaches zero, which is the limit to design the feed system's supports to.
+- **A scroll.** Its wall by the same mean stress at the inner crotch of the torus it is, and its roof where it has one.
+- **A roof.** The teardrop is solved as a closed ring of its own shape by Castigliano's method, and its stress is the greatest membrane and bending stress round it on the wall's thickness, with the 1.5 credit on bending a rectangular section has (ASME BPVC VIII-2, 5.2.2.4). A roofed circular wall is sized to it.
+- **A skirt.** The strain its tie between the scroll and the jacket can be made to carry: no more than the whole free mismatch between the scroll's coolant and the coolant anywhere in the jacket, at the largest expansion coefficient the store holds.
+- **The jacket's ring.** The net section through a channel, the hot wall's and the shell's ligaments together. Round the ring they carry the gas's pressure times its radius and the coolant's pressure on the cut channel; along the axis, the gas's push on the walls downstream, with the thrust taken at the forward end. Each ligament's strength is at its own temperature, the hot wall at the gas-side wall's. The shell is an input, so the run reports the uniform shell that brings the least margin to zero and leaves the geometry as given.
 
 The route itself puts no bending in a line. Cut a pressurized line anywhere, and the pressure on the piece beyond the cut sums to one force along the line through the middle of the section, whatever the route. A turn costs the factor at the bend's inner side and nothing more.
 
-The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). The shipped engine's joints collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found.
+A roof costs far more than its hoop wall. Pressure bends a teardrop toward a circle, so at the hoop wall, about a tenth of the bore's radius, a roofed section carries about 190 times its pressure in membrane and bending, against 10 for the plain ring: a margin of about -0.94 on yield. Sized to the frame analysis, both of the shipped engine's roofed walls are half the bore's radius, 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's, each with +0.36 on yield as `voluteFOS` sets. A plane-strain finite-element solution of the roofed section, its solver held to Lame within 0.04 percent, finds the frame read at the apex 18 to 44 percent over its greatest stress across a flat, at walls of a tenth to half the radius ([validation/roofBending](../validation/roofBending/README.md)). The roofed walls ask the outlet flare for 20 mm (`outletVoluteFlareLength`) to keep the volute 4.8 mm clear of the wall. S11 would win the metal back with a crown that carries the pressure in membrane.
 
-What the line checks leave out: fatigue, the stress concentration at the crotch, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
+The jacket's ring is the shipped engine's one negative margin: -0.41 on yield on the chamber's barrel, 131 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 792 K and a 2 mm shell at a radius of 90 mm. A uniform shell of 3.95 mm brings it to zero. That shell would add about 25 kg, most of it over the nozzle, where the gas's pressure is a few percent of the chamber's; S12 gives the shell a thickness that follows the load instead.
+
+The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). Beside scrolls sized by hoop stress alone, the joints of the shipped engine's lines collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found. Beside the shipped engine's roofed scrolls the balance holds at the line's own wall, so neither joint is thickened.
+
+What the checks leave out: the hot wall, fatigue, a squircle section's flatter sides in bending, the closeout's local bending over a rectangular channel, the stress concentration at a crotch or at a roof's apex, the skirt's temperatures through a start, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
 
 ### S9. Finite-element cross-check
 
@@ -247,6 +258,18 @@ The mark is the nozzle's characteristic net: the bell's wall and six Mach lines 
 ![The NOVA mark: the reference nozzle's bell and six Mach lines traced through its characteristic net](images/characteristicLatticeMark.svg)
 
 Drawn from the reference nozzle, the mark's smallest size is 26 by 21 mm. At that size the Mach lines are 0.51 mm wide, the wall lines 0.71 mm, and the closest pair of lines in one family leaves 0.81 mm between them. The construction runs on any contour NOVA solves, so a part can carry this drawing or one traced through its own net.
+
+### S11. Pointed-arch crown
+
+A roof's two flats print, but they carry the coolant's pressure in bending, and a roofed wall sized to that bending is half the bore's radius where the hoop wall is a tenth (S8). The flats are what costs: a curved crown carries pressure mostly in membrane. A pointed arch keeps what the roof gives the printer and loses most of the bending. Each side of the crown is a circular arc tangent to the bore's circle, of a radius larger than the bore's, meeting the other at an apex whose tangents stand at the overhang limit. Everywhere along the arc the surface faces the plate no flatter than the limit, as the flats do.
+
+The arch's radius trades height for bending: the larger it is, the closer the crown comes to two flats; the nearer the bore's, the closer to the circle, until its apex tangents pass the limit. The frame analysis S8 sizes a roof with takes any closed ring of one wall, so it sizes the arch without change, and the plane-strain solution in `validation/roofBending` takes the new outline for its cross-check. The roof's construction in `printPreparation.roofSection` gains the arch, the skirt and the print check read the new outline, and the shipped engine's outlet flare comes back toward its 5 mm as the wall thins.
+
+### S12. Closeout that follows its load
+
+The shell over the channels is one thickness from the chamber to the exit, `shellThickness`, and its load is not: the gas's pressure on the chamber's barrel is 6.75 MPa on the shipped engine and a few percent of that over most of the nozzle. S8's ring check finds the 2 mm shell at -0.41 on yield over the barrel and asks for 3.95 mm, which uniform would add about 25 kg, most of it where nothing needs it.
+
+The shell takes a thickness at each station instead: given as a profile, or sized by the ring check to a margin, never under a floor the process prints. Everything built from the shell reads the local thickness: the jacket's outline and its STEP solid, the shroud's climb, each volute's placement and its skirt's foot, the end faces and their stock, and the datum band. The ring check then reports each station's margin against its own shell, and the fused part's checks hold the new outline as they hold the old.
 
 ---
 

@@ -81,6 +81,7 @@ import numpy as np
 from . import progress
 from .exports import py2cad
 from .geometryTools import DCM, intersection, offsetSweptSurface, parallelOffset
+from .structuralMargins import roofWallRatio
 from .voluteSections import (VOLUTEPRINTABILITY, anchorOffset,
                              characteristicLengthFromArea, checkFamily,
                              checkScrollType, resolveScrollAreas,
@@ -476,6 +477,7 @@ class Volute:
                  minWallThickness:              float = 0.0,
                  wallHoopStress:                float = None,
                  pressureDifferential:          float = None,
+                 roofOverhang:                  float = None,
                  alignWallBy:                   str   = 'inner',
                  progressbar:                   str   = 'on',
                  export:                        str   = 'off',
@@ -517,6 +519,7 @@ class Volute:
         self.minWallThickness     = minWallThickness     # [m] floor the sized wall is held at
         self.wallHoopStress       = wallHoopStress       # [Pa]
         self.pressureDifferential = pressureDifferential # [Pa]
+        self.roofOverhang         = roofOverhang         # [deg] limit of the roof a circular section is drawn with, None for no roof
         self.alignWallBy          = alignWallBy          # 'inner' , 'outer'
 
         # -- Program options -- #
@@ -528,6 +531,7 @@ class Volute:
 
         # -- Calculated properties -- #
         self.crossSectionalArea = []   # [m^2] area the law asked for at each section
+        self.sectionBendRadius  = None # [m] distance from the scroll axis to each section's centre
         self.hydraulicDiameter  = []   # [m]   from the area the law asked for
         self.drawnArea          = []   # [m^2] area the drawn polygon encloses
         self.flowArea           = []   # [m^2] drawn area less any support inside the duct
@@ -1082,10 +1086,17 @@ class Volute:
             # where the toroidal correction to the hoop stress comes from.
             bendRadius = self.voluteScrollRadius + np.array(
                 [self._anchorOffset(R)[0] for R in radiusDistribution])
+            self.sectionBendRadius = bendRadius
             self.wallThickness = np.abs(wallThicknessDistribution(
                 self.numCrossSections, self.wallThickness, self.wallHoopStress,
                 self.pressureDifferential, self.hydraulicDiameter, bendRadius,
                 self.minWallThickness))
+            # A roof's flats carry the pressure in bending, which the hoop wall does not cover, so a
+            # stress-sized wall under a roof is thickened to the stress the roofed ring carries. The
+            # stress depends on the wall over the radius alone, so one ratio serves every section.
+            if self.wallHoopStress is not None and self.roofOverhang is not None:
+                ratio = roofWallRatio(self.pressureDifferential, self.wallHoopStress, self.roofOverhang)
+                self.wallThickness = np.maximum(self.wallThickness, ratio*radiusDistribution)
 
         # move cross sections to correct radius
         if self.alignWallBy == 'inner':
@@ -1585,6 +1596,7 @@ class Volute:
             # A squircle is drawn with its corner on the scroll radius, so its centre, and the bend
             # radius the toroidal correction reads, sits one characteristic length outboard.
             bendRadius = self.voluteScrollRadius + charLenDistribution
+            self.sectionBendRadius = np.broadcast_to(bendRadius, (self.numCrossSections,)).astype(float)
             # The in-plane offset places a section aligned by its outer wall, through the corner
             # it moves to; the shell itself is drawn round the swept passage further down
             yShellCS, zShellCS, y1p, z1p, wallThickness= dynamicEggShell(yCS,zCS,

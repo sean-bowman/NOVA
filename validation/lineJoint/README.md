@@ -14,7 +14,7 @@ A finite-element limit analysis of the joint between a feed or drain line and th
 
 ## Summary
 
-The area-pressure balance holds on NOVA's joints, by about 2 percent where it sizes them. Thickened as NOVA draws them, the shipped engine's two joints collapse at 1.53 times their design pressure on yield, where the balance sizes them to 1.50. Left at the line's own wall they collapse at 1.10. Beside a line narrower than its scroll the joint collapses where the scroll alone does, so its stress is the scroll's wall's; NOVA takes the larger of the two. The code index NOVA charges a moment at the joint with is on the safe side by 1.51 to 2.60. The method reproduces the exact limit of a closed cylinder to 0.1 percent and three published tee limits to within 4 percent.
+The area-pressure balance holds on NOVA's joints, by about 2 percent where it sizes them. Thickened as NOVA draws them beside scrolls sized by hoop stress alone, the joints of the shipped engine's two lines collapse at 1.53 times their design pressure on yield, where the balance sizes them to 1.50. Left at the line's own wall they collapse at 1.10. Beside a line narrower than its scroll the joint collapses where the scroll alone does, so its stress is the scroll's wall's; NOVA takes the larger of the two. The code index NOVA charges a moment at the joint with is on the safe side by 1.51 to 2.60. The method reproduces the exact limit of a closed cylinder to 0.1 percent and three published tee limits to within 4 percent.
 
 ## Why the joint needs its own check
 
@@ -24,7 +24,7 @@ That balance had to be shown to hold on the shape NOVA draws, which has a ball e
 
 ## What the model solves
 
-The joint in its own frame: the scroll's bore along y, the line's along z, and the line's end as NOVA draws it, a ball of the line's own radius cut flat 35 degrees off its axis, stood off the scroll's inner line by 0.06 of the scroll's radius. Its wall is thicker from the ball to sqrt((d + s) s) past the scroll's outside and tapers back over three times the difference. The dimensions are those of the shipped engine's two lines with Grayloc hubs, read from a run of NOVA, and of a line 0.6 of the inlet scroll's bore sized at 4.0 on ultimate.
+The joint in its own frame: the scroll's bore along y, the line's along z, and the line's end as NOVA draws it, a ball of the line's own radius cut flat 35 degrees off its axis, stood off the scroll's inner line by 0.06 of the scroll's radius. Its wall is thicker from the ball to sqrt((d + s) s) past the scroll's outside and tapers back over three times the difference. The dimensions are those of the shipped engine's two lines with Grayloc hubs on scrolls whose walls are sized by hoop stress alone, all of it sized to 133 MPa (1.5 on a yield of 199.6 MPa), read from a run of NOVA, and of a line 0.6 of the inlet scroll's bore sized at 4.0 on ultimate. A roofed scroll's wall is several times thicker, and beside it the balance holds at the line's own wall, so these are the joints that ask most of it.
 
 | Item | Setting |
 | --- | --- |
@@ -79,7 +79,7 @@ The stress a limit implies is the design pressure over the limit, times the yiel
 
 - **Thickening is what makes the joint meet its factor.** At the line's own wall each joint is at collapse at 1.10 times its design pressure, under the 1.5 of `voluteFOS` that every other wall of the volute is sized to. At the thickness the balance asks for, 1.53.
 - **The balance's margin is thin where it sizes the joint.** On a plain tee it runs 12 to 26 percent over the stress a limit implies; here, 2 percent. A thicker line wall does least once the collapse moves into the thin scroll beside it, whose own limit is 0.1070 on the inlet and 0.1091 on the outlet.
-- **A narrow line's joint is the scroll.** The 18.7 mm line's joint collapses at 0.1069, the scroll's own 0.1070, at a pressure the balance alone would have put 25 percent higher. The joint's stress in NOVA is therefore the larger of the balance's and the scroll wall's hoop stress beside it. That makes a line under 1.5 in, held to a burst factor of 4.0, report a negative margin at its joint: its volute is sized to 1.5 on yield, which on GRCop-42 is 2.7 on ultimate.
+- **A narrow line's joint is the scroll.** The 18.7 mm line's joint collapses at 0.1069, the scroll's own 0.1070, at a pressure the balance alone would have put 25 percent higher. The joint's stress in NOVA is therefore the larger of the balance's and the scroll wall's hoop stress beside it. That makes a line under 1.5 in, held to a burst factor of 4.0, report a negative margin at its joint: its volute is sized to 1.5 on yield, which on GRCop-42 is 3.0 on ultimate.
 - **The mesh does not move it.** The coarser meshes, at under half the elements, are within 0.7 percent.
 
 ### NOVA's joints under a moment
