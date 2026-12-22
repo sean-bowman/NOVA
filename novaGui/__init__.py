@@ -44,14 +44,14 @@ import platform
 import subprocess
 import sys
 
-__version__ = '0.1.12'
+__version__ = '0.1.13'
 
 # The plume mark in each mode and the window icon
 assetFolder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
 
 # The checkout the package runs from, and the files of it the GUI reads
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-checkoutFiles = ('docs/validationStatus.json', 'src/NOVA/assets/NOVANozzle.json')
+checkoutFiles = ('docs/validationStatus.json', 'src/NOVA/assets/NOVANozzle.json', 'src/NOVA/assets/lineFittings.json')
 
 def missingCheckoutFiles() -> list:
 

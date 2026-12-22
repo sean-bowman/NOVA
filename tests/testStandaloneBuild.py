@@ -42,7 +42,28 @@ def testTheCheckoutFilesNameWhatTheGuiReads():
     '''The paths the GUI's modules open are the ones novaGui.checkoutFiles lists.'''
 
     assert set(novaGui.checkoutFiles) == {_relative(validationStatus.summaryPath),
-                                          _relative(configSchema.shippedConfigPath)}
+                                          _relative(configSchema.shippedConfigPath),
+                                          _relative(configSchema.lineFittingsPath)}
+
+def testEverySolverAssetTheGuiOpensByNameIsACheckoutFile():
+
+    '''
+
+    A GUI module that opens one of the solver's assets at its checkout path names the file in a
+    string. The standalone build carries only the checkout files `novaGui.checkoutFiles` lists at
+    those paths, so a name missing from it leaves the frozen GUI unable to start.
+
+    '''
+
+    assets = os.path.join(root, 'src', 'NOVA', 'assets')
+    names = [name for name in os.listdir(assets) if os.path.isfile(os.path.join(assets, name))]
+    guiFolder = os.path.join(root, 'novaGui')
+    for module in sorted(name for name in os.listdir(guiFolder) if name.endswith('.py')):
+        with open(os.path.join(guiFolder, module), encoding = 'utf-8') as handle:
+            source = handle.read()
+        for name in names:
+            if f"'{name}'" in source:
+                assert f'src/NOVA/assets/{name}' in novaGui.checkoutFiles, f'{module} opens {name}'
 
 def testTheBundleCarriesEveryCheckoutFileTheGuiReadsAtItsCheckoutPath():
 

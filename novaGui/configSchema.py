@@ -62,6 +62,9 @@ from dataclasses import dataclass, field
 shippedConfigPath = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                  'src', 'NOVA', 'assets', 'NOVANozzle.json')
 
+# The solver's table of line fittings, beside the shipped configuration (NOVA.feedLines)
+lineFittingsPath = os.path.join(os.path.dirname(shippedConfigPath), 'lineFittings.json')
+
 @dataclass
 class Field:
 
@@ -447,7 +450,7 @@ def _lineSizeChoices() -> list:
 
     '''
 
-    with open(os.path.join(os.path.dirname(shippedConfigPath), 'lineFittings.json'), encoding = 'utf-8') as handle:
+    with open(lineFittingsPath, encoding = 'utf-8') as handle:
         table = json.load(handle)
     return [('Smallest that fits', None)] + [
         (f'{title} {row["size"]}', row['size'])
