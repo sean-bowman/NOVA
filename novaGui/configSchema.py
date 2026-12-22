@@ -310,6 +310,12 @@ def _rectangularOrHelicalChannels(config: dict) -> bool:
 def _manualChannelSizing(config: dict) -> bool:
     return _coolingOn(config) and config.get('channelSizingMode') == 'manual'
 
+def _shellProfile(config: dict) -> bool:
+    return _coolingOn(config) and config.get('shellSizing') == 'profile'
+
+def _shellSized(config: dict) -> bool:
+    return _coolingOn(config) and config.get('shellSizing') == 'sized'
+
 def _anyVolute(config: dict) -> bool:
     return (config.get('makeInletVolute') in (True, 'on')
             or config.get('makeOutletVolute') in (True, 'on'))
@@ -340,6 +346,9 @@ def _outletSizedLineOn(config: dict) -> bool:
 
 def _anyLine(config: dict) -> bool:
     return _inletLineOn(config) or _outletLineOn(config)
+
+def _factorsRead(config: dict) -> bool:
+    return _anyLine(config) or _shellSized(config)
 
 def _inletSupportOn(config: dict) -> bool:
     return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
@@ -676,7 +685,31 @@ groups = [
               help = 'Rib between neighboring channels. A rectangular channel\'s rib is exactly this at the wall; '
                      'a helical channel\'s rib varies and never falls below it.'),
         Field('shellThickness', 'Shell thickness', 'float', default = None, unit = 'm',
-              showWhen = _coolingOn, help = 'Outer structural shell thickness.'),
+              showWhen = _coolingOn,
+              help = 'The closeout over the channels. A uniform shell is this thick everywhere; a sized '
+                     'shell is never thinner, so it is the thinnest the process prints.'),
+        Field('shellSizing', 'Shell sizing', 'choice',
+              choices = [('Uniform', 'uniform'), ('Profile along the jacket', 'profile'),
+                         ('Sized to the ring check', 'sized')],
+              default = 'uniform', showWhen = _coolingOn,
+              help = 'The gas pushes on the chamber at full pressure and on most of the nozzle at a few '
+                     'percent of it. A sized shell is the thinnest at each station whose ring check '
+                     'meets the shell margin, so it is thick over the chamber and thin where the load '
+                     'falls. A profile sets the thickness by hand.'),
+        Field('shellProfileKey', 'Shell profile key', 'choice',
+              choices = [('Area ratio through the throat', 'areaRatio'),
+                         ('Fraction along the jacket', 'jacketFraction')],
+              default = 'areaRatio', showWhen = _shellProfile,
+              help = 'Coordinate the shell profile\'s points are given in, as for a manual channel '
+                     'profile: area ratio is negative upstream of the throat; the fraction runs from 0 '
+                     'at the injector face to 1 at the jacket\'s aft end.'),
+        Field('shellProfile', 'Shell profile', 'text', default = None, showWhen = _shellProfile,
+              help = 'A list of [key, thickness] pairs, such as [[-3, 0.004], [-1.5, 0.002]], '
+                     'interpolated between the points and held flat outside them. One number is a '
+                     'uniform shell.'),
+        Field('shellMargin', 'Shell margin', 'float', default = 0.0, showWhen = _shellSized, advanced = True,
+              help = 'The least margin of safety the ring check meets at every station of a sized shell. '
+                     'Zero meets NASA-STD-5012C with the factors of safety in the Volutes group.'),
         Field('maxWallTemperature', 'Max hot wall temperature', 'float', default = None, unit = 'K', showWhen = _coolingOn,
               help = 'Hot wall temperature the jacket is held to, one value for the whole jacket. '
                      'Required whenever the jacket is built: the sizing search converges each station '
@@ -1066,15 +1099,16 @@ groups = [
                      'fit.'),
         Field('lineBendRadius', 'Line bend radius', 'float', default = 1.5, showWhen = _anyLine,
               help = 'Centerline radius of a feed or drain line\'s bend, in bores, 1 to 3.'),
-        Field('yieldFOS', 'Factor of safety, yield', 'float', default = 1.1, showWhen = _anyLine,
+        Field('yieldFOS', 'Factor of safety, yield', 'float', default = 1.1, showWhen = _factorsRead,
               help = 'What a structural margin on yield is written with. 1.10 is NASA-STD-5012C\'s minimum for a '
                      'metallic structure. The volute factor sizes the walls; this one judges them.'),
-        Field('ultimateFOS', 'Factor of safety, ultimate', 'float', default = 1.4, showWhen = _anyLine,
+        Field('ultimateFOS', 'Factor of safety, ultimate', 'float', default = 1.4, showWhen = _factorsRead,
               help = 'What a margin on ultimate strength is written with, under pressure and the feed system\'s '
                      'loads together. 1.40 is NASA-STD-5012C\'s minimum.'),
-        Field('pressureFOS', 'Factor of safety, burst', 'float', default = None, showWhen = _anyLine,
+        Field('pressureFOS', 'Factor of safety, burst', 'float', default = None, showWhen = _factorsRead,
               help = 'What a margin on ultimate strength is written with under pressure alone. Blank takes the '
-                     'standard\'s by the line\'s bore: 1.5 over 2 in, 2.5 down to 1.5 in and 4.0 under it.'),
+                     'standard\'s by the line\'s bore: 1.5 over 2 in, 2.5 down to 1.5 in and 4.0 under it, and '
+                     '1.5 for a volute and the jacket.'),
         Field('makeInletVolute', 'Generate inlet volute', 'bool', default = False, fold = 'Inlet volute',
               help = 'Build the inlet manifold volute that feeds the channels. On a '
                      'one-and-a-half-pass jacket it is a ring scroll of circular section on the '

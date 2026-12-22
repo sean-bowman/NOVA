@@ -186,7 +186,7 @@ def manifoldPortLayout(xWall, rWall, downRadius, upRadius, hotWallThickness: flo
     downRadius, upRadius : array_like
         Down and up channel radius on those stations [m].
     hotWallThickness, shellThickness : float
-        [m].
+        [m], the shell's over the port.
     lift : float
         How far the bore's lowest point stands off the shell's outer surface [m].
 
@@ -398,7 +398,7 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
     wallPoint, shellPoint : array_like
         The jacket's end face at this end: its hot wall and shell points as (axial, radial) [m].
     hotWallThickness, shellThickness : float
-        [m].
+        [m], the shell's at this end of the jacket.
     xGasWall, rGasWall : array_like | None
         The gas-side wall the inner line keeps outside of [m].
     sectionDegree : int
@@ -628,6 +628,7 @@ class RegenVoluteState:
     coolantCircuitSolution:                Any = None
     hotWallThickness:                      Any = None
     shellThickness:                        Any = None
+    shellThicknessTrimmed:                 Any = None
     xRegenNozzleInterfaced:                Any = None
     rRegenNozzleInterfaced:                Any = None
     xRegenNozzleTrimmed:                   Any = None
@@ -755,6 +756,20 @@ regenVoluteOutputs = (
     'zOutletVoluteSupportUpper', 'zOutletVoluteSupportWall',
     'xInletPort', 'yInletPort', 'zInletPort', 'inletManifoldEndWall', 'inletCollarOutline',
     'inletShroudOutline', 'outletShroudOutline', 'inletLine', 'outletLine', 'structuralMargins')
+
+def shellAt(state, axial: float) -> float:
+
+    '''
+
+    The shell over the jacketed wall at an axial place [m]: the build's thickness at each station
+    (`shellThicknessTrimmed`), linear between them, or `shellThickness` where the build set none.
+
+    '''
+
+    profile, stations = state.shellThicknessTrimmed, state.xRegenNozzleTrimmed
+    if profile is None or stations is None or len(profile) != len(stations):
+        return float(state.shellThickness)
+    return float(np.interp(axial, np.asarray(stations, dtype = float), np.asarray(profile, dtype = float)))
 
 def solveRegenVolutes(state):
 
@@ -1171,10 +1186,11 @@ def solveRegenVolutes(state):
         tongueWall = max(pressure*tongueDiameter/(2.0*allowable), float(state.minVoluteWallThickness or 0.0),
                          0.5*roofRatio*tongueDiameter)
         throatWall = 0.5*roofRatio*bore
+        portShell = shellAt(state, float(np.asarray(downState.xRegenNozzleTrimmed)[0]))
         layout = manifoldPortLayout(
             downState.xRegenNozzleTrimmed, downState.rRegenNozzleTrimmed, downState.channelRadius,
-            np.asarray(upState.channelRadius)[first:], state.hotWallThickness, state.shellThickness,
-            lift = max(0.5*tongueWall, throatWall - 0.5*float(state.shellThickness)))
+            np.asarray(upState.channelRadius)[first:], state.hotWallThickness, portShell,
+            lift = max(0.5*tongueWall, throatWall - 0.5*portShell))
 
         # The metal ahead of each down channel's forward end
         slot = 2*np.pi/(circuit.up.channelCount + circuit.down.channelCount)
@@ -1402,7 +1418,7 @@ def solveRegenVolutes(state):
             'forward' if station == 0 else 'aft',
             (state.xRegenNozzleTrimmed[end], state.rRegenNozzleTrimmed[end]),
             (state.xNozzleShell[end], state.rNozzleShell[end]), state.hotWallThickness,
-            state.shellThickness, state.xNozzleWall, state.rNozzleWall,
+            shellAt(state, float(state.xRegenNozzleTrimmed[end])), state.xNozzleWall, state.rNozzleWall,
             sectionDegree = 3 if state.channelType == 'circle' else 1, firstStation = firstStation)
         setattr(state, f'{side}ShroudOutline', outline)
 

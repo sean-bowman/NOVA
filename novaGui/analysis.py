@@ -375,7 +375,11 @@ def resultRows(nozzle) -> tuple:
         if getattr(nozzle, 'channelSplitAreaRatio', None):
             row(cooling, 'Channels split to', 2 * int(getattr(nozzle, 'nChannel', 0) or 0), '{:.0f}')
             row(cooling, 'Split area ratio', getattr(nozzle, 'channelSplitAreaRatio', None), '{:.3g}')
-        row(cooling, 'Shell the jacket needs', _mm(getattr(nozzle, 'jacketShellNeeded', None)), '{:.2f}', 'mm')
+        shell = getattr(nozzle, 'shellThicknessTrimmed', None)
+        if shell is not None and len(shell):
+            row(cooling, 'Thinnest shell', _mm(min(shell)), '{:.2f}', 'mm')
+            row(cooling, 'Thickest shell', _mm(max(shell)), '{:.2f}', 'mm')
+        row(cooling, 'Uniform shell the jacket needs', _mm(getattr(nozzle, 'jacketShellNeeded', None)), '{:.2f}', 'mm')
 
         # Each pass of a multi-pass jacket, and the ring between them
         circuit = getattr(nozzle, 'coolantCircuitSolution', None)

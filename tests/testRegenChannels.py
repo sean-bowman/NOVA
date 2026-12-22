@@ -50,6 +50,7 @@ def workingInputs():
         minChannelRadius          = 0.75e-3,
         hotWallThickness          = 1.0e-3,
         infillThickness           = 1.0e-3,
+        shellThickness            = 2.0e-3,
         channelType               = 'circle',
         maxWallTemperature        = 800.0,
         coolant                   = 'Hydrogen',
@@ -147,7 +148,7 @@ class TestValidator:
 
         validateRegenChannelInputs(workingInputs())
 
-    @pytest.mark.parametrize('field', ['nChannel', 'minChannelRadius', 'hotWallThickness',
+    @pytest.mark.parametrize('field', ['nChannel', 'minChannelRadius', 'hotWallThickness', 'shellThickness',
                                        'coolant', 'coolantMassFlow', 'coolantInitialPressure',
                                        'coolantInitialTemperature', 'numCrossSections'])
     def testAnUnsetFieldIsRejected(self, field):
@@ -319,6 +320,31 @@ class TestValidator:
         state.manualChannelProfileKey = 'stationIndex'
 
         validateRegenChannelInputs(state)
+
+    def testAnUnsetShellSizingIsAUniformShell(self):
+
+        state = workingInputs()
+        state.shellSizing = None
+        validateRegenChannelInputs(state)
+        state.shellSizing = 'graded'
+        with pytest.raises(Exception, match = 'shellSizing'):
+            validateRegenChannelInputs(state)
+
+    def testAShellProfileIsAskedForOnlyInTheProfileMode(self):
+
+        state = workingInputs()
+        state.shellSizing = 'profile'
+        with pytest.raises(Exception, match = 'shellProfile'):
+            validateRegenChannelInputs(state)
+        state.shellSizing = 'sized'
+        validateRegenChannelInputs(state)
+
+    def testASizedShellsMarginIsNotBelowZero(self):
+
+        state = workingInputs()
+        state.shellSizing, state.shellMargin = 'sized', -0.1
+        with pytest.raises(Exception, match = 'shellMargin'):
+            validateRegenChannelInputs(state)
 
 class TestModuleIndependence:
 

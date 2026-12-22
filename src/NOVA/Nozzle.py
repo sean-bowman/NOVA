@@ -213,7 +213,11 @@ class Nozzle:
         Channels around the circumference [-].
     hotWallThickness, shellThickness, infillThickness : float
         Wall between coolant and exhaust, outer shell, and material left between neighboring
-        channels [m].
+        channels [m]. A sized shell is never thinner than shellThickness.
+    shellSizing, shellProfile, shellProfileKey, shellMargin
+        How the shell runs along the jacket: 'uniform' at shellThickness, a 'profile' of
+        [key, thickness] pairs in the key named, or 'sized' to the ring check's margin at every
+        station (jacketShell).
     maxWallTemperature : float
         Hot wall temperature the sizing loop solves each station to [K].
 
@@ -431,7 +435,13 @@ class Nozzle:
 
         # Geometric Inputs
         self.hotWallThickness: float | None           = None     # [m]
-        self.shellThickness: float | None             = None     # [m]
+        self.shellThickness: float | None             = None     # [m] uniform, or the thinnest a sized shell may be
+        self.shellSizing: str                         = 'uniform'  # 'uniform', 'profile' or 'sized' (jacketShell)
+        self.shellProfile                             = None     # [key, thickness [m]] pairs, or one thickness
+        self.shellProfileKey: str                     = 'areaRatio'  # the key shellProfile is written in
+        self.shellMargin: float                       = 0.0      # [-] the least margin a sized shell meets at every station
+        self.shellThicknessTrimmed                    = None     # [m] at each station of the jacketed wall, as built
+        self.channelDepthTrimmed                      = None     # [m] the depth the shell closes over at those stations
         self.numCSPointsChannel: int | None           = None     # [int]
         self.numCrossSections: int | None             = None     # [int]f
         self.infillThickness                          = None     # [m]
