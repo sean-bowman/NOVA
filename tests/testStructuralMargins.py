@@ -628,11 +628,21 @@ class TestOnTheEngine:
         ratio = structuralMargins.roofWallRatio(float(volutes.coolantExitPressure), roofs[0].strength / float(volutes.voluteFOS), 45.0)
         assert float(outlet.wallThickness[0]) == pytest.approx(ratio * 0.5 * float(outlet.hydraulicDiameter[0]), rel = 1e-6)
 
-    def testTheJacketReportsTheShellItNeeds(self, volutes):
+    def testTheShippedShellIsSizedToItsLoad(self, volutes):
 
         jacket = [margin for margin in volutes.structuralMargins if margin.body == 'jacket']
-        assert min(margin.value for margin in jacket) < 0.0
+        assert min(margin.value for margin in jacket) == pytest.approx(0.0, abs = 1e-9)
+        shell = np.asarray(volutes.shellThicknessTrimmed, dtype = float)
+        assert shell.min() == float(volutes.shellThickness)
+        assert shell.max() == pytest.approx(volutes.jacketShellNeeded, rel = 1e-9)
         assert volutes.jacketShellNeeded > float(volutes.shellThickness)
+
+    def testTheJacketsOutlineStandsOnTheShellAtEachStation(self, volutes):
+
+        depth = np.hypot(np.asarray(volutes.xNozzleShell) - volutes.xRegenNozzleTrimmed,
+                         np.asarray(volutes.rNozzleShell) - volutes.rRegenNozzleTrimmed)
+        assert depth == pytest.approx(volutes.hotWallThickness + np.asarray(volutes.channelDepthTrimmed)
+                                      + np.asarray(volutes.shellThicknessTrimmed), rel = 1e-9)
 
     def testBothLinesHold(self, volutes):
 

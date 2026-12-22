@@ -58,6 +58,7 @@ import numpy as np
 from .errors import InvalidInputError
 from .fusedPart import kernelsInstalled
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
+from .jacketShell import SHELLSIZINGMODES, readShellProfile
 from .channelSections import SECTIONFAMILIES
 from .voluteSections import SCROLLTYPES, VOLUTEPRINTABILITY, VOLUTESECTIONS
 from .ceaInterface import CEA
@@ -105,6 +106,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
 
     Regenerative Cooling Jacket:
         - Wall dimensions (hotWallThickness, shellThickness)
+        - The shell along the jacket (shellSizing, shellProfile, shellProfileKey, shellMargin)
         - Channel geometry (channelType, nChannel, numCSPointsChannel, numCrossSections)
         - Thermal constraints (maxWallTemperature, minCoolantExitTemperature)
         - Coolant properties (coolant, coolantChoice, coolantInitialTemperature, etc.)
@@ -231,6 +233,14 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.numCSPointsChannel             = inputsPath['numCSPointsChannel']
         nozzle.hotWallThickness               = inputsPath['hotWallThickness']
         nozzle.shellThickness                 = inputsPath['shellThickness']
+        # How the shell runs along the jacket (jacketShell). Absent is 'uniform', shellThickness at every
+        # station, which is what every configuration written before the other modes asked for
+        nozzle.shellSizing                    = nameOr('shellSizing', 'uniform')
+        nozzle.shellProfile                   = inputsPath.get('shellProfile')
+        if isinstance(nozzle.shellProfile, float) and np.isnan(nozzle.shellProfile):
+            nozzle.shellProfile               = None
+        nozzle.shellProfileKey                = nameOr('shellProfileKey', 'areaRatio')
+        nozzle.shellMargin                    = valueOr('shellMargin', 0.0)
         nozzle.infillThickness                = inputsPath['infillThickness']
         nozzle.material                       = inputsPath['material']
         nozzle.nChannel                       = inputsPath['nChannel']
@@ -652,6 +662,23 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 parameterName = 'manualChannelProfile',
                 value = None,
                 validRange = 'A number, a list of [key, half-extent] pairs, or a file path')
+
+    # The shell is set after the channels are sized, so a run whose shell cannot be set says so first
+    if nozzle.makeCoolingChannels == 'on':
+        if nozzle.shellSizing not in SHELLSIZINGMODES:
+            raise InvalidInputError(
+                message = f"shellSizing must be one of {', '.join(SHELLSIZINGMODES)}.",
+                parameterName = 'shellSizing', value = nozzle.shellSizing, validRange = ', '.join(SHELLSIZINGMODES))
+        if nozzle.shellSizing == 'profile':
+            if nozzle.shellProfileKey not in PROFILEKEYS:
+                raise InvalidInputError(
+                    message = f"shellProfileKey must be one of {', '.join(PROFILEKEYS)}.",
+                    parameterName = 'shellProfileKey', value = nozzle.shellProfileKey, validRange = ', '.join(PROFILEKEYS))
+            readShellProfile(nozzle.shellProfile)
+        if nozzle.shellSizing == 'sized' and not nozzle.shellMargin >= 0.0:
+            raise InvalidInputError(
+                message = 'shellMargin is the least margin a sized shell meets at every station, zero or more.',
+                parameterName = 'shellMargin', value = nozzle.shellMargin, validRange = '>= 0 [-]')
 
     # The fused part is the last thing a run does, so a run that cannot make one says so first
     if nozzle.fusedPart == 'on' and nozzle.export == 'on' and nozzle.makeCoolingChannels == 'on' \

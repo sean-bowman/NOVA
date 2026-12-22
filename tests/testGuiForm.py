@@ -62,7 +62,8 @@ def testRegenerativeCoolingShowsTheJacketsDesignInputsAndFoldsTheRest():
     # each is required when its choice is made, and shows only then
     assert main == ['makeCoolingChannels', 'Regen truncation', 'material', 'channelType', 'channelHelixAngle',
                     'channelSizingMode', 'manualChannelProfileKey', 'manualChannelProfile', 'nChannel',
-                    'hotWallThickness', 'infillThickness', 'shellThickness', 'maxWallTemperature',
+                    'hotWallThickness', 'infillThickness', 'shellThickness', 'shellSizing', 'shellProfileKey',
+                    'shellProfile', 'maxWallTemperature',
                     'coolantClass', 'coolant', 'coolantInitialTemperature', 'coolantInitialPressure',
                     'coolantMassFlow']
     assert all(configSchema.foldOf(item) == configSchema.advancedFold

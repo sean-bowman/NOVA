@@ -397,6 +397,18 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
                       printing = printing, trims = trims, datums = datums['report'] if datums else None)
 
+def thinnestShell(nozzle) -> float:
+
+    '''
+
+    The thinnest the shell is anywhere along the jacket [m], so a body rooted half that deep in it stays
+    inside it wherever it stands.
+
+    '''
+
+    built = getattr(nozzle, 'shellThicknessTrimmed', None)
+    return float(nozzle.shellThickness) if built is None or len(built) == 0 else float(np.min(built))
+
 def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, printing: PrintSettings) -> dict:
 
     '''
@@ -474,7 +486,7 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
         position = None if position is None else -1e3 * float(position), width = 1e3 * float(nozzle.datumBandWidth),
         height = 1e3 * float(nozzle.datumBandHeight), clocking = None if clocking is None else float(clocking))
     return datumFeatures.layout(settings, endFace(joined, outward), outward, shell, blocked, throats, places,
-                                printing.machiningStock, printing.overhangAngle, 0.5e3 * float(nozzle.shellThickness), faces)
+                                printing.machiningStock, printing.overhangAngle, 0.5e3 * thinnestShell(nozzle), faces)
 
 def spliceOutlines(outline: list, others: list) -> list:
 

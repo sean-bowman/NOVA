@@ -76,6 +76,7 @@ from .channelGeometry import (ChannelGeometryInputs,
 from .channelSizing import ChannelSizingState, channelSizingOutputs, channelSplitBlend, solveChannelRadii
 from .channelSplit import daughterCenterlines, splitSeparation
 from .coolantCircuit import COOLANTCIRCUITS, passStations, solveCoolantCircuit
+from .jacketShell import SHELLSIZINGMODES, shellAlongJacket
 from .turnaround import returnBendSweep, truncateAt, wallCut
 from .errors import InvalidInputError
 from . import progress
@@ -147,6 +148,17 @@ class RegenChannelState:
     outletVoluteFlareRoverD:                   Any = None
     outletVoluteTilt:                          Any = None
     shellThickness:                            Any = None
+    # How the shell's thickness runs along the jacket (jacketShell); a sized shell reads the ring
+    # check's factors and the gas's push on an extension past the jacket
+    shellSizing:                               Any = None
+    shellProfile:                              Any = None
+    shellProfileKey:                           Any = None
+    shellMargin:                               Any = None
+    yieldFOS:                                  Any = None
+    ultimateFOS:                               Any = None
+    pressureFOS:                               Any = None
+    rExtension:                                Any = None
+    extensionNearWallPressure:                 Any = None
     xRegenNozzle:                              Any = None
 
     chamberPressure:                           Any = None
@@ -249,6 +261,8 @@ class RegenChannelState:
 
     # -- Produced by the build -- #
     channelDepth:                              Any = None
+    channelDepthTrimmed:                       Any = None
+    shellThicknessTrimmed:                     Any = None
     channelSizingSolution:                     Any = None
     rChannelCenterline3D:                      Any = None
     rNozzleShell:                              Any = None
@@ -265,8 +279,8 @@ class RegenChannelState:
 # outputs are appended rather than restated, because the build copies them onto its state by name
 # and a static read of this module cannot see that it does.
 _buildOutputs = (
-    'channelDepth', 'channelRadius', 'channelRibThickness', 'channelSplitBlend', 'channelWidth',
-    'coolantCircuitSolution',
+    'channelDepth', 'channelDepthTrimmed', 'channelRadius', 'channelRibThickness', 'channelSplitBlend', 'channelWidth',
+    'coolantCircuitSolution', 'shellThicknessTrimmed',
     'channelSizingSolution', 'gammaRegenSectionTrimmed',
     'gasConstantRegenSectionTrimmed', 'molecularWeightRegenSectionTrimmed',
     'numInletInterfaceCS', 'numOutletInterfaceCS', 'rChannelCenterline2D', 'rChannelCenterline3D',
@@ -367,6 +381,17 @@ regenChannelRules = (
                 minimum = 0.5e-3, exclusiveMinimum = False),
     numericRule('infillThickness', 'Rib thickness between channels', units = 'm',
                 minimum = 0.5e-3, exclusiveMinimum = False),
+    numericRule('shellThickness', 'Shell thickness', units = 'm', minimum = 0,
+                note = 'The shell at every station, or the thinnest a sized shell may be'),
+    choiceRule('shellSizing', 'Shell sizing', choices = SHELLSIZINGMODES, required = False,
+               note = 'Absent is a uniform shell'),
+    choiceRule('shellProfileKey', 'Shell profile key', choices = PROFILEKEYS, required = False,
+               when = lambda source: read(source, 'shellSizing') == 'profile'),
+    presentRule('shellProfile', 'Shell profile', when = lambda source: read(source, 'shellSizing') == 'profile',
+                note = 'A thickness [m] or a list of [key, thickness] pairs'),
+    numericRule('shellMargin', 'Shell margin', minimum = 0, exclusiveMinimum = False, required = False,
+                when = lambda source: read(source, 'shellSizing') == 'sized',
+                note = 'The least margin each station of a sized shell is sized to. Absent is zero'),
     numericRule('maxWallTemperature', 'Maximum hot wall temperature', units = 'K', minimum = 0,
                 note = 'One temperature for the whole jacket. The sizing search converges '
                        'against it and a manual profile is reported against it'),
@@ -963,7 +988,13 @@ def solveRegenChannels(state, thermal):
 
         def filletRadiusAt(flareRoverD, station):
 
-            '''The turn is scaled on the jacket's full radial depth at the station it leaves.'''
+            '''
+
+            The turn is scaled on the jacket's full radial depth at the station it leaves, with the shell
+            at `shellThickness`: the turn sets the stations the jacket is solved on, and a sized shell is
+            known only once it is solved.
+
+            '''
 
             maxChannelRadius = getMaxChannelRadius(state.rRegenNozzleTrimmed, station)
 
@@ -1207,7 +1238,9 @@ def solveRegenChannels(state, thermal):
             down = state.coolantCircuitSolution.down
             enclosedRadius[down.stations] = np.maximum(enclosedRadius[down.stations],
                                                        np.asarray(down.state.channelRadius, dtype = float))
-        shellOffset = state.hotWallThickness + 2.*enclosedRadius + state.shellThickness
+        state.channelDepthTrimmed = 2.*enclosedRadius
+        state.shellThicknessTrimmed = shellAlongJacket(state)
+        shellOffset = state.hotWallThickness + state.channelDepthTrimmed + state.shellThicknessTrimmed
         xNozzleShell, rNozzleShell          = parallelOffset(state.xRegenNozzleTrimmed,state.rRegenNozzleTrimmed,shellOffset)
         zNozzleShellMesh, yNozzleShellMesh, xNozzleShellMesh            \
             = [np.zeros((state.numCrossSections, state.numCrossSections)) for _ in range(3)]
