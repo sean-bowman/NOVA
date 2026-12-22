@@ -13,7 +13,10 @@ standard and a negative margin does not.
 on net section yield, 1.40 on net section ultimate, and 1.50 on ultimate under pressure alone. Note 4
 of the table sends a line of 2 in or less to the requirements for pressurized systems instead, whose
 burst factors are AFSPCMAN 91-710 volume 3, Table 12.3: 4.0 under 1.5 in and 2.5 over it.
-`pressureFactor` applies that rule where no factor is given.
+`pressureFactor` applies that rule where no factor is given; a volute and the jacket are not lines and
+take 1.50. A load a displacement drives, a thermal mismatch, takes no factor on yield or ultimate in the
+standard (section 5.1) and is checked as a point strain instead, 2.08 on the strain against the alloy's
+elongation.
 
 **The strengths** are the materials store's, at the warmer of the coolant and room temperature, where
 a part is proof tested. They are typical values and not design allowables, so a margin here is a
@@ -38,6 +41,21 @@ so rather than guess one.
   8.4-1, with its primary stress indices for a straight pipe, a bend (eqs. 8.4-34 and 8.4-35) and a
   tee (eq. 8.4-49). The force is taken square to the arm from the fitting to the section and the
   moment the same way, whichever way they point.
+
+**A scroll's checks** are its wall, by the same mean stress at the inner crotch of the torus it is, and
+where it has a roof, the roof. A roof's flats carry the pressure in bending: the teardrop is solved as a
+closed ring of its own shape by Castigliano's method (`roofFrame`), and its greatest membrane and bending
+stress on the wall's own thickness, with the 1.5 credit on bending a rectangular section has, is the
+roof's stress. A roofed circular wall is sized to it.
+
+**A skirt's check** is the strain its tie between the scroll and the jacket can be made to carry, no
+more than the whole free mismatch between their temperatures.
+
+**The jacket's check** is its ring on the net section through a channel, the hot wall's and the shell's
+ligaments together under the gas's pressure and the coolant's in the cut channel, and along the axis
+under the gas's push on the walls downstream (`jacketStresses`). Each ligament's strength is taken at its
+own temperature. The shell is an input, so the run reports the uniform shell that brings the least
+margin to zero (`jacketShellNeeded`) and leaves the geometry as given.
 
 **Pressure does not bend a line.** Cut a pressurized line anywhere: the pressure on the piece beyond
 the cut, its end closed or joined to more pipe, sums to one force through the middle of the section
@@ -64,8 +82,23 @@ Two finite-element results stand in for one:
 line is wider than the scroll it joins. `validation/lineJoint` carries the joint's limit moments beside
 the index's.
 
-**What is not checked** is a roof's flat faces in bending, the stiffening a skirt or the jacket gives a
-joint, fatigue, and the stress concentration at the crotch, which a net section check leaves out.
+**The roof's frame analysis is cross-checked, not validated.** A plane-strain finite-element solution
+of the roofed section, written for the purpose and held to Lame's thick cylinder within 0.02 percent,
+stands in for a test (`validation/roofBending`). Along a flat, away from where its bending changes sign,
+the frame follows it within 5 percent at a wall a tenth of the radius and by up to 30 percent at half the
+radius, where a thin ring stops being one. Read at the apex, as the roof's stress is, the frame is 18 to 44 percent over the solution's
+greatest stress across a flat in every case, so the sizing errs to the safe side by that much.
+
+**The jacket's ring check is unvalidated.** Its hoop and axial forces are statics, and its tests hold them
+to the plain cylinder and to a cone at one pressure; that the section's limit is both ligaments yielded is
+the net section rule the standard asks for. No test of a printed jacket taken to burst was found.
+
+**The skirt's check is a bound, unvalidated.** Its test holds the bound over two rings tied together at
+any ratio of their stiffness.
+
+**What is not checked** is a squircle section's flat sides in bending, the stiffening a skirt or the
+jacket gives a joint, the closeout's local bending over a rectangular channel, the hot wall, fatigue, and
+the stress concentration at a crotch or at a roof's apex, which a net section check leaves out.
 
 All units SI. Author: Sean Bowman
 
@@ -74,18 +107,24 @@ All units SI. Author: Sean Bowman
 # Standard library imports
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 # Local imports
 from .materials import ultimateStrength, wallMaterialCurves
 
-__all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'equivalentWall', 'junctionStress', 'junctionWall', 'lineLoadStress',
-           'lineMargins', 'lineMomentCapacity', 'pressureAllowable', 'pressureFactor', 'sectionModulus', 'strengths', 'wallFor',
-           'wallStress', 'worst']
+__all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'checkJacket', 'equivalentWall', 'jacketMargins', 'jacketShellNeeded', 'jacketStresses',
+           'junctionStress', 'junctionWall', 'lineLoadStress', 'lineMargins', 'lineMomentCapacity', 'pressureAllowable',
+           'pressureFactor', 'roofFrame', 'roofStress', 'roofStressRatio', 'roofWallRatio', 'sectionModulus', 'skirtMargins',
+           'strengths', 'voluteMargins', 'wallFor', 'wallStress', 'worst']
 
 INCH = 0.0254               # [m]
 smallLine = 2.0 * INCH      # [m] bore up to which Table 1's note 4 asks for a pressurized system's factors
 smallerLine = 1.5 * INCH    # [m] where Table 12.3 changes from 4.0 to 2.5
 thickest = 2.0              # [-] of a bore's radius, the widest a joint's wall is taken before it is called impossible
+thickestRoof = 3.0          # [-] of a bore's radius, the widest a roofed wall is taken before it is called impossible
+thickestShell = 0.05        # [m] the thickest shell the jacket's check looks for
+bendingCredit = 1.5         # [-] on bending in a rectangular section, ASME BPVC VIII-2 5.2.2.4
+strainFactor = 2.08         # [-] on point strain at the maximum design condition, NASA-STD-5012C Table 1
 
 #----------------------------------------------------------------------#
 # -- Factors, strengths and margins -- #
@@ -125,11 +164,14 @@ class Margin:
     mode : str
         'yield' or 'ultimate'.
     stress, strength : float
-        At the design condition, and of the alloy there [Pa].
+        At the design condition, and of the alloy there [Pa], or a strain and the alloy's elongation
+        [-] where `quantity` is 'strain'.
     factor : float
         Of safety [-].
     model : str
         The entry in docs/validationStatus.json the stress stands on.
+    quantity : str
+        'stress', or 'strain' for a load a displacement drives, which the standard checks by strain.
 
     '''
 
@@ -140,6 +182,7 @@ class Margin:
     strength: float
     factor:   float
     model:    str
+    quantity: str = 'stress'
 
     @property
     def value(self) -> float:
@@ -161,20 +204,21 @@ def worst(margins: list) -> Margin | None:
 
     return min(margins, key = lambda entry: entry.value, default = None)
 
-def pressureFactor(bore: float, factors: SafetyFactors = SafetyFactors()) -> float:
+def pressureFactor(bore: float | None, factors: SafetyFactors = SafetyFactors()) -> float:
 
     '''
 
-    The factor on ultimate a line takes under pressure alone [-].
+    The factor on ultimate a body takes under pressure alone [-].
 
-    1.50 by Table 1 of NASA-STD-5012C for a line over 2 in. Its note 4 holds a smaller one to a
-    pressurized system's, 2.5 down to 1.5 in and 4.0 under it.
+    1.50 by Table 1 of NASA-STD-5012C for an engine's pressure-loaded components, and for a line over
+    2 in. Its note 4 holds a smaller line to a pressurized system's, 2.5 down to 1.5 in and 4.0 under
+    it. A body that is not a line, a volute or the jacket, has no bore here.
 
     '''
 
     if factors.onPressure is not None:
         return factors.onPressure
-    if bore > smallLine:
+    if bore is None or bore > smallLine:
         return 1.5
     return 2.5 if bore >= smallerLine else 4.0
 
@@ -463,3 +507,421 @@ def lineMomentCapacity(line, yieldStrength: float, ultimate: float | None, facto
         perMoment = lineLoadStress(name, pressure, line.bore, wall, 0.0, 1.0, arm, radius, joint) - still
         found.append((max((allowed - still) / perMoment, 0.0), name))
     return min(found)
+
+#----------------------------------------------------------------------#
+# -- A roofed section -- #
+#----------------------------------------------------------------------#
+
+@lru_cache(maxsize = 512)
+def roofFrame(wallOverRadius: float, overhangAngle: float, count: int = 1500) -> tuple:
+
+    '''
+
+    Membrane force and bending moment round a roofed circular section under internal pressure, by
+    thin-ring theory (Castigliano's method on a closed ring of any shape, Roark's Formulas for Stress
+    and Strain, chapter 9).
+
+    The section is the teardrop `printPreparation.roofSection` draws on a circle: the two lines tangent
+    to it at the overhang limit either side of the build direction, meeting at an apex. Its wall is
+    uniform, so the shell is the same teardrop on the circle a wall larger and the centerline the one
+    half a wall larger. Half the ring is solved, from the apex down one flat and round the arc to the
+    bottom. Both ends lie on the roof's axis of symmetry, where the shear is zero and the section neither
+    turns nor moves across the axis. Those two conditions, no net rotation and no net displacement across
+    the axis between the ends, fix the force and the moment at the apex; statics gives the rest. The
+    pressure acts on the bore.
+
+    Parameters:
+    -----------
+    wallOverRadius : float
+        The wall over the bore's radius [-].
+    overhangAngle : float
+        The limit, the angle of a flat's outward normal from the build direction [deg]. Zero is a plain
+        circle.
+    count : int
+        Points on the flat and on the arc.
+
+    Returns:
+    --------
+    tuple
+        Arrays along the centerline from the apex: the membrane force over p R and the bending moment
+        over p R^2, R the bore's radius [-].
+
+    '''
+
+    import numpy as np
+
+    limit = math.radians(overhangAngle)
+
+    def half(radius: float) -> np.ndarray:
+
+        apex = np.array([0.0, radius / math.cos(limit)])
+        touch = radius * np.array([math.sin(limit), math.cos(limit)])
+        # A plain circle has no flat; its apex is the arc's first point
+        flat = apex + np.linspace(0.0, 1.0, count if limit > 0.0 else 1)[:, None] * (touch - apex)
+        angles = np.linspace(limit, math.pi, count)[1:]
+        return np.vstack([flat, radius * np.column_stack([np.sin(angles), np.cos(angles)])])
+
+    bore, middle = half(1.0), half(1.0 + 0.5 * wallOverRadius)
+
+    # The pressure on each step of the bore, outward, and its running sum from the apex with its
+    # running moment about the origin
+    step = np.diff(bore, axis = 0)
+    force = np.column_stack([-step[:, 1], step[:, 0]])
+    centre = 0.5 * (bore[:-1] + bore[1:])
+    total = np.vstack([[0.0, 0.0], np.cumsum(force, axis = 0)])
+    turning = np.concatenate([[0.0], np.cumsum(centre[:, 0] * force[:, 1] - centre[:, 1] * force[:, 0])])
+
+    # The moment at each centerline point of the pressure from the apex to it, and of a unit force at
+    # the apex square to the axis
+    pressureMoment = turning - (middle[:, 0] * total[:, 1] - middle[:, 1] * total[:, 0])
+    arm = middle[:, 1] - middle[0, 1]
+    length = np.linalg.norm(np.diff(middle, axis = 0), axis = 1)
+    weight = np.concatenate([[0.5 * length[0]], 0.5 * (length[:-1] + length[1:]), [0.5 * length[-1]]])
+    system = np.array([[weight.sum(), (arm * weight).sum()], [(arm * weight).sum(), (arm * arm * weight).sum()]])
+    apexMoment, apexForce = np.linalg.solve(system, -np.array([(pressureMoment * weight).sum(),
+                                                                (pressureMoment * arm * weight).sum()]))
+    moment = apexMoment + apexForce * arm + pressureMoment
+    tangent = np.gradient(middle, axis = 0)
+    tangent /= np.linalg.norm(tangent, axis = 1)[:, None]
+    membrane = np.abs(((total + np.array([apexForce, 0.0])) * tangent).sum(axis = 1))
+    return membrane, moment
+
+def roofStressRatio(wallOverRadius: float, overhangAngle: float) -> float:
+
+    '''
+
+    The greatest stress round a roofed section over the pressure in it, apart from the radial part [-].
+
+    Membrane and bending on the wall's own thickness everywhere (`roofFrame`), the bending taken at
+    `bendingCredit` of its elastic value. The credit is the rectangular section's shape factor, the
+    1.5 ASME BPVC Section VIII Division 2 (5.2.2.4) allows membrane and bending together against
+    membrane alone. The corner at the apex is thicker than the wall, so reading it on the wall's
+    thickness errs to the safe side; `validation/roofBending` measures by how much.
+
+    '''
+
+    membrane, moment = roofFrame(round(float(wallOverRadius), 12), round(float(overhangAngle), 9))
+    return float((membrane / wallOverRadius + 6.0 * abs(moment) / wallOverRadius**2 / bendingCredit).max())
+
+def roofStress(pressure: float, radius: float, wall: float, overhangAngle: float) -> float:
+
+    '''The stress a roofed circular section's wall carries under pressure, with the mean radial part [Pa].'''
+
+    return pressure * (roofStressRatio(wall / radius, overhangAngle) + 0.5)
+
+def roofWallRatio(pressure: float, allowable: float, overhangAngle: float) -> float:
+
+    '''
+
+    The wall over the bore's radius at which a roofed section holds a pressure at a stress [-].
+
+    The stress falls as the wall grows, so the ratio is found by bisection.
+
+    Raises:
+    -------
+    ValueError
+        Where no wall up to `thickestRoof` radii holds it.
+
+    '''
+
+    target = allowable / pressure - 0.5
+    low, high = 1e-3, thickestRoof
+    if roofStressRatio(high, overhangAngle) > target:
+        raise ValueError(f'no roofed wall up to {thickestRoof:g} radii holds {1e-6*pressure:.1f} MPa '
+                         f'at {1e-6*allowable:.1f} MPa of stress')
+    for _ in range(50):
+        middle = 0.5 * (low + high)
+        if roofStressRatio(middle, overhangAngle) > target:
+            low = middle
+        else:
+            high = middle
+    return high
+
+#----------------------------------------------------------------------#
+# -- A volute -- #
+#----------------------------------------------------------------------#
+
+def voluteMargins(body: str, volute, pressure: float, yieldStrength: float, ultimate: float | None,
+                  factors: SafetyFactors = SafetyFactors(), roofAngle: float | None = None) -> list:
+
+    '''
+
+    The margins of one scroll under its coolant's pressure, at its weakest section.
+
+    Parameters:
+    -----------
+    body : str
+        'inlet volute', 'outlet volute' or 'inlet manifold'.
+    volute : Volute.Volute
+        Built, with a hydraulic diameter, a wall and a bend radius at each section.
+    pressure : float
+        Across its wall [Pa].
+    yieldStrength, ultimate : float
+        Of its alloy at its sizing temperature [Pa].
+    factors : SafetyFactors
+    roofAngle : float | None
+        The roof's overhang limit [deg] where the scroll is a circle with a roof.
+
+    Returns:
+    --------
+    list
+        Of `Margin`: the wall, and the roof where there is one.
+
+    '''
+
+    import numpy as np
+
+    bore = np.atleast_1d(np.asarray(volute.hydraulicDiameter, dtype = float))
+    wall = np.broadcast_to(np.asarray(volute.wallThickness, dtype = float), bore.shape)
+    bend = getattr(volute, 'sectionBendRadius', None)
+    bend = np.full(bore.shape, np.nan) if bend is None else np.broadcast_to(np.asarray(bend, dtype = float), bore.shape)
+    alone = pressureFactor(None, factors)
+
+    def both(check: str, stress: float, model: str) -> list:
+
+        found = [Margin(body, check, 'yield', stress, yieldStrength, factors.onYield, model)]
+        if ultimate is not None:
+            found.append(Margin(body, check, 'ultimate', stress, ultimate, max(alone, factors.onUltimate), model))
+        return found
+
+    hoop = max(wallStress(pressure, d, s, None if np.isnan(r) else r) for d, s, r in zip(bore, wall, bend))
+    margins = both('wall under pressure', hoop, 'voluteMargins')
+    if roofAngle is not None:
+        roof = max(roofStress(pressure, 0.5 * d, s, roofAngle) for d, s in zip(bore, wall))
+        margins += both('roof under pressure', roof, 'voluteMargins')
+    return margins
+
+#----------------------------------------------------------------------#
+# -- A skirt -- #
+#----------------------------------------------------------------------#
+
+def skirtMargins(body: str, material, scrollTemperature: float, coolantTemperatures) -> list:
+
+    '''
+
+    The margin of a skirt's joint between its scroll and the jacket against their thermal mismatch.
+
+    The skirt is solid metal from the scroll's shell down into the jacket, so it ties two rings that
+    run at different temperatures. A load a displacement drives takes no factor on yield or ultimate in
+    NASA-STD-5012C (section 5.1); it is checked as a point strain on ultimate, 2.08 on the strain at the
+    maximum design condition against the alloy's elongation (Table 1). The strain the joint can be made
+    to carry is no more than the whole free mismatch between the two temperatures, taken here at the
+    largest expansion coefficient the store holds for the alloy and across the full range of the
+    coolant's temperatures in the jacket. The elongation is the least the store holds over that range.
+
+    Parameters:
+    -----------
+    body : str
+        'inlet skirt' or 'outlet skirt'.
+    material : str
+    scrollTemperature : float
+        The coolant's in the scroll [K].
+    coolantTemperatures : iterable
+        The coolant's anywhere in the jacket [K].
+
+    Returns:
+    --------
+    list
+        One `Margin`, on strain.
+
+    '''
+
+    import numpy as np
+
+    curves = wallMaterialCurves(material if isinstance(material, str) else 'GRCop-42')
+    temperatures = np.asarray(list(coolantTemperatures) + [scrollTemperature], dtype = float)
+    spread = float(np.max(np.abs(temperatures - scrollTemperature)))
+    expansion = float(np.max(np.atleast_1d(curves['cte'])))
+    grid = np.asarray(curves['temperatureK'], dtype = float)
+    span = np.clip([temperatures.min(), temperatures.max()], grid[0], grid[-1])
+    inside = (grid >= span[0]) & (grid <= span[1])
+    elongation = float(np.min(np.concatenate([np.interp(span, grid, curves['elongation']),
+                                              np.asarray(curves['elongation'])[inside]]))) / 100.0
+    return [Margin(body, 'joint to the jacket under thermal strain', 'ultimate', expansion * spread, elongation, strainFactor,
+                   'skirtMargins', 'strain')]
+
+#----------------------------------------------------------------------#
+# -- The jacket -- #
+#----------------------------------------------------------------------#
+
+def jacketStresses(axial, gasRadius, gasPressure, channelDepth, hotWall: float, shell: float, coolantPressure: float,
+                   beyond: float = 0.0) -> tuple:
+
+    '''
+
+    Membrane stresses in the jacket's ring at each station [Pa], on its net section through a channel.
+
+    **Hoop.** Cut the jacket on a plane through the axis and through a channel. The gas pushes the half
+    ring out with p_g r_g along each unit of length, and the coolant in the channel, cut too, pushes on
+    the cut with p_c h. The metal at the cut, the hot wall's and the shell's ligaments, carries both:
+
+        N = p_g r_g + p_c h.
+
+    The coolant's pressure on the shell is otherwise held locally, between the hot wall and the shell
+    through the ribs, and puts no further load round the ring. The gas pressure is the load: nothing
+    relieves it while the engine fires.
+
+    **Along the axis.** The gas pushes every wall downstream of a station forward where the nozzle
+    widens and back where it narrows, and the thrust is taken at the forward end, so the jacket at a
+    station carries that push, `beyond` adding the walls past the cooled length. It is spread over the
+    two ligaments' rings and the ribs between them are left out.
+
+    Parameters:
+    -----------
+    axial, gasRadius, gasPressure, channelDepth : array-like
+        At each station: place [m], gas-side radius [m], the gas's static pressure at the wall [Pa] and
+        the channel's radial depth [m].
+    hotWall, shell : float
+        The two ligaments [m].
+    coolantPressure : float
+        [Pa].
+    beyond : float
+        The gas's forward push on the walls downstream of the last station [N].
+
+    Returns:
+    --------
+    tuple
+        Hoop, axial (tension positive) and the mean radial stress across the shell [Pa], each an array.
+
+    '''
+
+    import numpy as np
+
+    radius, pressure, depth = (np.asarray(values, dtype = float) for values in (gasRadius, gasPressure, channelDepth))
+    net = hotWall + shell
+    hoop = (pressure * radius + coolantPressure * depth) / net
+    ring = 0.5 * (pressure[:-1] + pressure[1:]) * math.pi * np.diff(radius**2)
+    forward = beyond + np.concatenate([np.cumsum(ring[::-1])[::-1], [0.0]])
+    along = -forward / (2.0 * math.pi * (radius + hotWall + 0.5 * depth) * net)
+    radial = np.full(radius.shape, -0.5 * coolantPressure)
+    return hoop, along, radial
+
+def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell: float,
+                  coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors = SafetyFactors(),
+                  beyond: float = 0.0) -> list:
+
+    '''
+
+    The margins of the jacket's ring under the gas's and the coolant's pressure, at its weakest station.
+
+    The stress is Tresca's intensity of the membrane stresses (`jacketStresses`). The section's strength
+    is its two ligaments' together, each at its own temperature: the hot wall at the gas-side wall's and
+    the shell at `shellTemperature`. A net section's limit is reached when both have yielded, and a
+    thermal stress, which is self-equilibrated, does not move it.
+
+    Returns:
+    --------
+    list
+        Of `Margin`, on yield and on ultimate, each at the station where it is least.
+
+    '''
+
+    import numpy as np
+
+    hoop, along, radial = jacketStresses(axial, gasRadius, gasPressure, channelDepth, hotWall, shell, coolantPressure, beyond)
+    stacked = np.vstack([hoop, along, radial])
+    intensity = stacked.max(axis = 0) - stacked.min(axis = 0)
+    shellYield, shellUltimate = strengths(material, shellTemperature)
+    found = [strengths(material, float(temperature)) for temperature in np.asarray(hotWallTemperature, dtype = float)]
+    net = hotWall + shell
+    places = np.asarray(axial, dtype = float)
+    alone = pressureFactor(None, factors)
+
+    def worstOf(strength: np.ndarray, factor: float, mode: str) -> Margin:
+
+        k = int(np.argmin(strength / (intensity * factor)))
+        return Margin('jacket', f'ring at x = {1e3*places[k]:.0f} mm', mode, float(intensity[k]), float(strength[k]), factor,
+                      'jacketMargins')
+
+    margins = [worstOf((np.array([y for y, _ in found]) * hotWall + shellYield * shell) / net, factors.onYield, 'yield')]
+    if shellUltimate is not None and all(u is not None for _, u in found):
+        margins.append(worstOf((np.array([u for _, u in found]) * hotWall + shellUltimate * shell) / net,
+                               max(alone, factors.onUltimate), 'ultimate'))
+    return margins
+
+def jacketShellNeeded(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell: float,
+                      coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors = SafetyFactors(),
+                      beyond: float = 0.0) -> float | None:
+
+    '''
+
+    The uniform shell at which the jacket's least margin is zero [m], the shell as it is where that
+    already holds, and None where no shell up to `thickestShell` does.
+
+    '''
+
+    def least(trial: float) -> float:
+
+        return min(margin.value for margin in jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature,
+                                                            hotWall, trial, coolantPressure, shellTemperature, material,
+                                                            factors, beyond))
+
+    if least(shell) >= 0.0:
+        return shell
+    if least(thickestShell) < 0.0:
+        return None
+    low, high = shell, thickestShell
+    for _ in range(50):
+        middle = 0.5 * (low + high)
+        if least(middle) < 0.0:
+            low = middle
+        else:
+            high = middle
+    return high
+
+def checkJacket(nozzle) -> tuple | None:
+
+    '''
+
+    The jacket's margins on a solved engine, the uniform shell that would close them, and the run's words
+    on them.
+
+    The coolant is taken at its inlet pressure, the highest it has in the jacket, and the shell at the
+    warmest of its inlet, outlet and room temperatures. The gas pushes on the walls downstream of the
+    cooled length as well, so a radiation-cooled extension's push joins the jacket's.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        With its jacket solved.
+
+    Returns:
+    --------
+    tuple | None
+        The margins, the shell [m] or None, a line to print and a warning or None; None where the
+        engine has no jacket to check.
+
+    '''
+
+    import numpy as np
+
+    needed = (nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed, nozzle.regenSectionNearWallPressureTrimmed,
+              nozzle.channelDepth, nozzle.channelWallTemperature)
+    if any(values is None for values in needed) or nozzle.hotWallThickness is None or nozzle.shellThickness is None:
+        return None
+    axial, radius, pressure, depth, temperature = (np.asarray(values, dtype = float) for values in needed)
+    if len({len(axial), len(radius), len(pressure), len(depth), len(temperature)}) != 1:
+        return None
+    beyond = 0.0
+    stations = getattr(nozzle, 'regenStationSolution', None)
+    extension = [getattr(stations, name, None) for name in ('rExtension', 'extensionNearWallPressure')]
+    if all(values is not None for values in extension):
+        outer, push = (np.asarray(values, dtype = float).ravel() for values in extension)
+        if len(outer) == len(push) and len(outer) > 1:
+            beyond = float(np.sum(0.5 * (push[:-1] + push[1:]) * math.pi * np.diff(outer**2)))
+    warmest = max(293.15, float(nozzle.coolantInitialTemperature), float(nozzle.coolantExitTemperature or 0.0))
+    shell = float(nozzle.shellThickness)
+    arguments = (axial, radius, pressure, depth, temperature, float(nozzle.hotWallThickness), shell,
+                 float(nozzle.coolantInitialPressure), warmest, nozzle.material,
+                 SafetyFactors(float(nozzle.yieldFOS), float(nozzle.ultimateFOS), nozzle.pressureFOS))
+    margins = jacketMargins(*arguments, beyond = beyond)
+    needs = jacketShellNeeded(*arguments, beyond = beyond)
+    least = worst(margins)
+    summary = f'  Jacket ring: least margin {least.value:+.2f} ({least.check}, {least.mode})'
+    warning = None
+    if least.value < 0.0:
+        closes = (f'no shell up to {1e3*thickestShell:.0f} mm closes it' if needs is None
+                  else f'a shell of {1e3*needs:.1f} mm closes it')
+        warning = (f'The jacket\'s ring has a negative margin, {least.value:+.2f} on {least.mode} at '
+                   f'{least.check.removeprefix("ring at ")} with a {1e3*shell:.1f} mm shell; {closes}.')
+    return margins, needs, summary, warning

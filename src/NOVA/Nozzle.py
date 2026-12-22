@@ -583,6 +583,7 @@ class Nozzle:
         self.inletLine: Any                           = None     # feedLines.FeedLine, the inlet volute's line
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
+        self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
         self.outletVolute: Any                        = None     # Volute object; set when volute is built
         self.xOutletVolute                            = None     # [m]
         self.yOutletVolute                            = None     # [m]
@@ -1394,6 +1395,34 @@ class Nozzle:
                 setattr(self, name, value)
 
         self.regenChannelSolution = state
+        self.checkJacket()
+
+    def keepMargins(self, models: set, margins: list) -> None:
+
+        '''The run's margins with those of the models named replaced by `margins`.'''
+
+        kept = [margin for margin in (self.structuralMargins or []) if margin.model not in models]
+        self.structuralMargins = [*kept, *margins] or None
+
+    def checkJacket(self) -> None:
+
+        '''
+
+        The jacket's ring under the gas's and the coolant's pressure, and the uniform shell that would
+        bring its least margin to zero (`structuralMargins.checkJacket`).
+
+        '''
+
+        from .structuralMargins import checkJacket
+
+        found = checkJacket(self)
+        if found is None:
+            return
+        margins, self.jacketShellNeeded, summary, warning = found
+        self.keepMargins({'jacketMargins'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
 
     def radiativeExtensionInputs(self):
 
@@ -1643,10 +1672,13 @@ class Nozzle:
         state = solveRegenVolutes(self.regenVoluteState())
 
         # Anything the build left as None is a volute that was not asked for, so it is not copied
-        # and a value from an earlier call survives rather than being overwritten with nothing.
+        # and a value from an earlier call survives rather than being overwritten with nothing. The
+        # margins join those of the other bodies, in place of the ones an earlier build left.
         for name in regenVoluteOutputs:
             value = getattr(state, name)
-            if value is not None:
+            if name == 'structuralMargins':
+                self.keepMargins({'voluteMargins', 'lineMargins', 'skirtMargins'}, value or [])
+            elif value is not None:
                 setattr(self, name, value)
 
         self.regenVoluteSolution = state
@@ -1965,6 +1997,7 @@ class Nozzle:
 
         # Read inputs
         self.setInputs(inputsPath = configPath)
+        self.structuralMargins, self.jacketShellNeeded = None, None
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())

@@ -1,0 +1,402 @@
+{
+ "rings": [
+  {
+   "wall": 0.1,
+   "elements": 1308,
+   "hoopAtBore": 10.521328037086864,
+   "lameAtBore": 10.523809523809515,
+   "hoopMean": 9.999254065055153,
+   "lameMean": 10.0,
+   "size": 0.025
+  },
+  {
+   "wall": 0.1,
+   "elements": 5144,
+   "hoopAtBore": 10.523157343362017,
+   "lameAtBore": 10.523809523809515,
+   "hoopMean": 9.999882061214674,
+   "lameMean": 10.0,
+   "size": 0.0125
+  },
+  {
+   "wall": 0.3,
+   "elements": 494,
+   "hoopAtBore": 3.8894643547158045,
+   "lameAtBore": 3.8985507246376807,
+   "hoopMean": 3.33114293300046,
+   "lameMean": 3.3333333333333335,
+   "size": 0.075
+  },
+  {
+   "wall": 0.3,
+   "elements": 1856,
+   "hoopAtBore": 3.8968797224915646,
+   "lameAtBore": 3.8985507246376807,
+   "hoopMean": 3.333182297942577,
+   "lameMean": 3.3333333333333335,
+   "size": 0.0375
+  }
+ ],
+ "roofs": [
+  {
+   "wall": 0.1,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 1416,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 6.7345027924968495,
+     "bendingAtBore": 177.46476052896998
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 9.402004619469992,
+     "bendingAtBore": 166.30070371927366
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 9.350876306699533,
+     "bendingAtBore": 140.77568402335507
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 9.349094588315705,
+     "bendingAtBore": 72.33128838803904
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 9.335662597306097,
+     "bendingAtBore": -11.557445186859882
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 9.332114838995578,
+     "bendingAtBore": -58.00551172409645
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 9.361471421200395,
+     "bendingAtBore": -66.83476047348627
+    }
+   ],
+   "worst": 184.19926332146682,
+   "size": 0.025
+  },
+  {
+   "wall": 0.1,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 5494,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 9.410853705720065,
+     "bendingAtBore": 182.54821268930175
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 9.361421458494975,
+     "bendingAtBore": 166.3923527438344
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 9.324293518268082,
+     "bendingAtBore": 140.56198789011864
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 9.329778326557761,
+     "bendingAtBore": 72.16184888279375
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 9.341019456262828,
+     "bendingAtBore": -11.77181319938183
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 9.338086326252654,
+     "bendingAtBore": -58.1710547317484
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 9.34206324575202,
+     "bendingAtBore": -67.01863485274531
+    }
+   ],
+   "worst": 191.9590663950218,
+   "size": 0.0125
+  },
+  {
+   "wall": 0.2,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 747,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 4.637172444458123,
+     "bendingAtBore": 44.953825340078126
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 5.291231517244875,
+     "bendingAtBore": 42.18884292940791
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 4.728753052749294,
+     "bendingAtBore": 34.6316361897876
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 4.665251000351266,
+     "bendingAtBore": 17.318405284695277
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 4.666227089053335,
+     "bendingAtBore": -3.632662153870229
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 4.667457280688793,
+     "bendingAtBore": -15.209264261640563
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 4.677936865037498,
+     "bendingAtBore": -17.393119574093262
+    }
+   ],
+   "worst": 49.59099778453625,
+   "size": 0.05
+  },
+  {
+   "wall": 0.2,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 2873,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 4.277279242461784,
+     "bendingAtBore": 43.826188698167755
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 4.75930204144709,
+     "bendingAtBore": 40.89504965231243
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 4.68691537294744,
+     "bendingAtBore": 34.27838503840733
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 4.661564709379604,
+     "bendingAtBore": 17.180278159048306
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 4.665267021711077,
+     "bendingAtBore": -3.766393429921968
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 4.66328481375972,
+     "bendingAtBore": -15.322906433906088
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 4.66406289791237,
+     "bendingAtBore": -17.50296606402395
+    }
+   ],
+   "worst": 48.10346794062954,
+   "size": 0.025
+  },
+  {
+   "wall": 0.35,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 471,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 3.1901170270990087,
+     "bendingAtBore": 15.674725397776553
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 2.5293462247730805,
+     "bendingAtBore": 12.88939555367024
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 2.622013762916061,
+     "bendingAtBore": 11.023405643097895
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 2.6543648886668514,
+     "bendingAtBore": 5.402780535669795
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 2.667843790522502,
+     "bendingAtBore": -1.4199175116677738
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 2.661933750918779,
+     "bendingAtBore": -5.175223313345454
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 2.674394871795679,
+     "bendingAtBore": -5.8812647448571465
+    }
+   ],
+   "worst": 18.86484242487556,
+   "size": 0.0875
+  },
+  {
+   "wall": 0.35,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 1772,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 2.8674418919476086,
+     "bendingAtBore": 14.851769548077272
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 2.6213564784385603,
+     "bendingAtBore": 12.922059247126125
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 2.6385088621541315,
+     "bendingAtBore": 10.854672795022218
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 2.654776300625885,
+     "bendingAtBore": 5.320098924296555
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 2.664041451686259,
+     "bendingAtBore": -1.4939582894784509
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 2.660516093482589,
+     "bendingAtBore": -5.2576668807641
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 2.662772437739387,
+     "bendingAtBore": -5.941441037201866
+    }
+   ],
+   "worst": 17.71921144002488,
+   "size": 0.04375
+  },
+  {
+   "wall": 0.5,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 359,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 1.8937316446826296,
+     "bendingAtBore": 7.052044074052649
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 2.069404025567627,
+     "bendingAtBore": 6.957778032575494
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 1.7154717651668443,
+     "bendingAtBore": 5.002827072266799
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 1.8609397610493876,
+     "bendingAtBore": 2.615944410110213
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 1.8664842720535748,
+     "bendingAtBore": -0.7133446794296281
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 1.8656303008125898,
+     "bendingAtBore": -2.534021153822458
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 1.8651658675260343,
+     "bendingAtBore": -2.8928756069087136
+    }
+   ],
+   "worst": 9.02718205814312,
+   "size": 0.125
+  },
+  {
+   "wall": 0.5,
+   "overhangAngle": 45.0,
+   "span": 0.9999999999999999,
+   "elements": 1336,
+   "readings": [
+    {
+     "fromApex": 0.02,
+     "membrane": 2.0491474767750333,
+     "bendingAtBore": 7.483277726565889
+    },
+    {
+     "fromApex": 0.05,
+     "membrane": 1.7987901392032652,
+     "bendingAtBore": 6.146623680069866
+    },
+    {
+     "fromApex": 0.1,
+     "membrane": 1.891719396277201,
+     "bendingAtBore": 5.356461471481294
+    },
+    {
+     "fromApex": 0.25,
+     "membrane": 1.8593904565639414,
+     "bendingAtBore": 2.5664186934048896
+    },
+    {
+     "fromApex": 0.5,
+     "membrane": 1.8609179577936155,
+     "bendingAtBore": -0.7711841218362152
+    },
+    {
+     "fromApex": 0.75,
+     "membrane": 1.860577046031701,
+     "bendingAtBore": -2.607606430321268
+    },
+    {
+     "fromApex": 1.0,
+     "membrane": 1.8615444347827719,
+     "bendingAtBore": -2.9383679981647117
+    }
+   ],
+   "worst": 9.532425203340923,
+   "size": 0.0625
+  }
+ ]
+}

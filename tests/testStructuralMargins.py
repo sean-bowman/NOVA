@@ -8,7 +8,9 @@ line's margins on an engine.
 The references are outside NOVA wherever one exists: NASA-STD-5012C's Table 1 and AFSPCMAN 91-710's
 Table 12.3 for the factors, KTA 3201.2's equations for the bend and the stress indices, and for the
 joint the finite-element limit pressures of plain tees that Lee, Ryu, Kim and Yoon fitted (17th European
-Conference on Fracture, 2008, eq. 1), beside NOVA's own limit analysis in validation/lineJoint.
+Conference on Fracture, 2008, eq. 1), beside NOVA's own limit analysis in validation/lineJoint. A roofed
+section's frame analysis is held to the plane-strain finite-element solution in validation/roofBending,
+whose solver is held to Lame's thick cylinder. The printed alloy's yield is held to its table.
 
 Author: Sean Bowman
 
@@ -55,6 +57,12 @@ class TestTheFactors:
     def testAFactorThatIsGivenIsTaken(self):
 
         assert structuralMargins.pressureFactor(0.01, SafetyFactors(onPressure = 3.0)) == 3.0
+        assert structuralMargins.pressureFactor(None, SafetyFactors(onPressure = 3.0)) == 3.0
+
+    def testABodyThatIsNotALineTakesTheEnginesFactor(self):
+
+        # Table 1, ultimate under pressure in a test configuration, for a volute or the jacket
+        assert structuralMargins.pressureFactor(None) == 1.5
 
     def testAMarginIsTheStandardsRatio(self):
 
@@ -105,6 +113,18 @@ class TestTheStrengths:
 
         assert ultimateStrength('GRCop-42', 20.0) == ultimateStrength('GRCop-42', 77.5)
         assert ultimateStrength('316L', 900.0) == 485.0e6
+
+    def testGRCopYieldsAsThePrintedAlloyDoes(self):
+
+        # The manufacturer's table for the printed alloy: 25.8 ksi at 70 degF, 24.0 at 392 degF, read linearly
+        yieldAt = lambda celsius: structuralMargins.strengths('GRCop-42', 273.15 + celsius)[0]
+        assert yieldAt(25.0) == pytest.approx(np.interp(25.0, [70.0 / 1.8 - 32.0 / 1.8, 200.0], [25.8e3 * psi, 24.0e3 * psi]),
+                                              rel = 1e-4)
+        assert yieldAt(200.0) == pytest.approx(24.0e3 * psi, rel = 1e-4)
+        # NASA measured 25.1 and 25.0 ksi on L-PBF and HIP bars (AIAA-2019-4228, Table 3)
+        assert yieldAt(25.0) / psi == pytest.approx(25.1e3, rel = 0.03)
+        # Where the table runs over NASA's wrought curve, the wrought one is kept
+        assert yieldAt(800.0) == pytest.approx(31.2e6)
 
 #----------------------------------------------------------------------#
 # -- The wall -- #
@@ -394,6 +414,176 @@ class TestALine:
         assert load['limitMoment'] > (1.0 - still) / (one - still)
 
 #----------------------------------------------------------------------#
+# -- A roofed section -- #
+#----------------------------------------------------------------------#
+
+def roofReadings() -> dict:
+
+    with open(os.path.join(repositoryRoot, 'validation', 'roofBending', 'results', 'roofSection.json'), encoding = 'utf-8') as handle:
+        return json.load(handle)
+
+def fine(cases: list) -> list:
+
+    return [case for case in cases if case['size'] < 0.2 * case['wall']]
+
+def frameAt(case: dict) -> tuple:
+
+    """The frame's stress over the pressure, without the credit, at each of the solution's stations, and its greatest."""
+
+    wall, limit = case['wall'], math.radians(case['overhangAngle'])
+    membrane, moment = structuralMargins.roofFrame(wall, case['overhangAngle'])
+    stress = membrane / wall + 6.0 * np.abs(moment) / wall**2
+    count, flat = 1500, (1.0 + 0.5 * wall) * math.tan(limit)
+    # The centerline's apex stands half a wall's tan(limit) back along the flat from the bore's
+    places = [(reading['fromApex'] * math.tan(limit) + 0.5 * wall * math.tan(limit)) / flat * (count - 1)
+              for reading in case['readings']]
+    return np.interp(places, np.arange(count), stress[:count]), float(stress.max())
+
+class TestARoof:
+
+    def testAPlainCircleCarriesItsPressureInMembrane(self):
+
+        membrane, moment = structuralMargins.roofFrame(0.1, 0.0)
+        assert membrane == pytest.approx(np.ones_like(membrane), abs = 1e-5)
+        assert np.abs(moment).max() < 1e-9
+
+    def testTheSolverReproducesLame(self):
+
+        for ring in fine(roofReadings()['rings']):
+            assert ring['hoopAtBore'] == pytest.approx(ring['lameAtBore'], rel = 1e-3)
+            assert ring['hoopMean'] == pytest.approx(ring['lameMean'], rel = 1e-4)
+
+    def testTheSolutionIsConvergedInTheMesh(self):
+
+        cases = roofReadings()['roofs']
+        for wall in {case['wall'] for case in cases}:
+            coarse, finer = sorted((case for case in cases if case['wall'] == wall), key = lambda case: -case['size'])
+            assert finer['worst'] == pytest.approx(coarse['worst'], rel = 0.07)
+
+    def testTheFrameFollowsTheSolutionAlongAThinWall(self):
+
+        case = next(case for case in fine(roofReadings()['roofs']) if case['wall'] == 0.1)
+        frame, _ = frameAt(case)
+        for reading, value in zip(case['readings'], frame):
+            solution = abs(reading['membrane']) + abs(reading['bendingAtBore'])
+            # Mid-flat the bending changes sign and is small, so there the comparison is against the wall's peak
+            assert abs(value - solution) <= (0.05 * solution if solution > 0.25 * case['worst'] else 0.02 * case['worst'])
+
+    def testReadAtTheApexTheFrameErrsToTheSafeSide(self):
+
+        for case in fine(roofReadings()['roofs']):
+            _, greatest = frameAt(case)
+            assert case['worst'] <= greatest <= 1.5 * case['worst']
+
+    def testASizedRoofHoldsItsStress(self):
+
+        pressure, allowable = 12.0e6, 120.0e6
+        ratio = structuralMargins.roofWallRatio(pressure, allowable, 45.0)
+        assert structuralMargins.roofStress(pressure, 0.02, ratio * 0.02, 45.0) == pytest.approx(allowable, rel = 1e-6)
+        assert structuralMargins.roofStress(pressure, 0.02, 1.2 * ratio * 0.02, 45.0) < allowable
+        with pytest.raises(ValueError, match = 'no roofed wall'):
+            structuralMargins.roofWallRatio(pressure, 0.52 * pressure, 45.0)
+
+#----------------------------------------------------------------------#
+# -- A volute and its skirt -- #
+#----------------------------------------------------------------------#
+
+class TestAVolute:
+
+    def scroll(self):
+
+        from types import SimpleNamespace
+
+        return SimpleNamespace(hydraulicDiameter = np.array([0.04, 0.03, 0.02]), wallThickness = np.array([0.003, 0.0025, 0.002]),
+                               sectionBendRadius = np.array([0.12, 0.115, 0.11]))
+
+    def testItsWallIsTheMeanStressAtTheCrotch(self):
+
+        margins = structuralMargins.voluteMargins('outlet volute', self.scroll(), 10.0e6, 180.0e6, 360.0e6)
+        expected = max(structuralMargins.wallStress(10.0e6, d, s, r) for d, s, r in zip([0.04, 0.03, 0.02], [0.003, 0.0025, 0.002],
+                                                                                         [0.12, 0.115, 0.11]))
+        assert {(margin.check, margin.mode, margin.factor) for margin in margins} == {
+            ('wall under pressure', 'yield', 1.1), ('wall under pressure', 'ultimate', 1.5)}
+        assert all(margin.stress == pytest.approx(expected) for margin in margins)
+
+    def testARoofAddsItsCheck(self):
+
+        margins = structuralMargins.voluteMargins('outlet volute', self.scroll(), 10.0e6, 180.0e6, 360.0e6, roofAngle = 45.0)
+        roof = [margin for margin in margins if margin.check == 'roof under pressure']
+        assert len(roof) == 2 and roof[0].stress == pytest.approx(structuralMargins.roofStress(10.0e6, 0.02, 0.003, 45.0))
+
+    def testASkirtIsCheckedOnStrain(self):
+
+        from NOVA.materials import wallMaterialCurves
+
+        curves = wallMaterialCurves('GRCop-42')
+        [margin] = structuralMargins.skirtMargins('outlet skirt', 'GRCop-42', 250.0, (30.0, 250.0))
+        strain = max(curves['cte']) * 220.0
+        assert (margin.quantity, margin.factor) == ('strain', 2.08)
+        assert margin.stress == pytest.approx(strain)
+        # Both temperatures lie under the store's range, where its elongation is held at its first value
+        assert margin.value == pytest.approx(curves['elongation'][0] / 100.0 / (2.08 * strain) - 1.0)
+
+    @pytest.mark.parametrize('stiffness', [0.1, 1.0, 10.0])
+    def testTheSkirtsStrainBoundsTwoRingsTiedTogether(self, stiffness):
+
+        # Two rings joined so they share a radius, one at 220 K over the other: each ring's own strain,
+        # from equilibrium of the force between them, is a share of the free mismatch and never more
+        expansion, spread = 17.0e-6, 220.0
+        first = expansion * spread / (1.0 + stiffness)
+        second = expansion * spread * stiffness / (1.0 + stiffness)
+        assert first + second == pytest.approx(expansion * spread)
+        [margin] = structuralMargins.skirtMargins('inlet skirt', 'GRCop-42', 30.0, (30.0, 250.0))
+        assert max(first, second) <= margin.stress
+
+#----------------------------------------------------------------------#
+# -- The jacket -- #
+#----------------------------------------------------------------------#
+
+class TestTheJacket:
+
+    def testAPlainCylinderCarriesItsGasPressureRound(self):
+
+        hoop, along, radial = structuralMargins.jacketStresses([0.0, 0.1], [0.1, 0.1], [5.0e6, 5.0e6], [0.0, 0.0], 0.001, 0.002, 0.0)
+        assert hoop == pytest.approx(5.0e6 * 0.1 / 0.003)
+        assert along == pytest.approx([0.0, 0.0]) and radial == pytest.approx([0.0, 0.0])
+
+    def testTheCoolantInTheCutChannelAddsItsShare(self):
+
+        plain, _, _ = structuralMargins.jacketStresses([0.0, 0.1], [0.1, 0.1], [5.0e6, 5.0e6], [0.0, 0.0], 0.001, 0.002, 12.0e6)
+        cut, _, radial = structuralMargins.jacketStresses([0.0, 0.1], [0.1, 0.1], [5.0e6, 5.0e6], [0.008, 0.008], 0.001, 0.002, 12.0e6)
+        assert cut - plain == pytest.approx(12.0e6 * 0.008 / 0.003)
+        assert radial == pytest.approx(-6.0e6)
+
+    def testAWideningNozzlePushesItsJacketForward(self):
+
+        # A cone at one pressure: the push on everything downstream is p pi (r_exit^2 - r^2), in compression
+        x, r = np.linspace(0.0, 0.5, 11), np.linspace(0.1, 0.3, 11)
+        _, along, _ = structuralMargins.jacketStresses(x, r, np.full(11, 1.0e5), np.zeros(11), 0.001, 0.002, 0.0, beyond = 500.0)
+        push = 1.0e5 * math.pi * (0.3**2 - r**2) + 500.0
+        assert along == pytest.approx(-push / (2.0 * math.pi * (r + 0.001) * 0.003))
+
+    def testItsStrengthIsBothLigamentsTogether(self):
+
+        args = ([0.0, 0.1], [0.1, 0.1], [5.0e6, 5.0e6], [0.008, 0.008])
+        margins = structuralMargins.jacketMargins(*args, [293.15, 293.15], 0.001, 0.002, 12.0e6, 293.15, 'GRCop-42')
+        yieldStrength, ultimate = structuralMargins.strengths('GRCop-42', 293.15)
+        assert [(margin.mode, margin.factor) for margin in margins] == [('yield', 1.1), ('ultimate', 1.5)]
+        assert margins[0].strength == pytest.approx(yieldStrength) and margins[1].strength == pytest.approx(ultimate)
+        hot = structuralMargins.jacketMargins(*args, [800.0, 800.0], 0.001, 0.002, 12.0e6, 293.15, 'GRCop-42')
+        assert hot[0].strength == pytest.approx((structuralMargins.strengths('GRCop-42', 800.0)[0] + 2.0 * yieldStrength) / 3.0)
+
+    def testTheShellItNeedsBringsItsMarginToZero(self):
+
+        args = ([0.0, 0.1], [0.1, 0.1], [6.0e6, 6.0e6], [0.008, 0.008], [600.0, 600.0], 0.001)
+        rest = (12.0e6, 293.15, 'GRCop-42')
+        shell = structuralMargins.jacketShellNeeded(*args, 0.002, *rest)
+        assert shell > 0.002
+        least = min(margin.value for margin in structuralMargins.jacketMargins(*args, shell, *rest))
+        assert least == pytest.approx(0.0, abs = 1e-6)
+        assert structuralMargins.jacketShellNeeded(*args, 0.01, *rest) == 0.01
+
+#----------------------------------------------------------------------#
 # -- On the engine -- #
 #----------------------------------------------------------------------#
 
@@ -423,9 +613,26 @@ class TestOnTheEngine:
         nozzle.generateRegenVolutes()
         return nozzle
 
-    def testWithNoLineThereIsNothingToCheck(self, volutes):
+    def testWithNoLineTheBodiesAreChecked(self, volutes):
 
-        assert volutes.structuralMargins is None
+        bodies = {margin.body for margin in volutes.structuralMargins}
+        assert bodies == {'jacket', 'inlet manifold', 'outlet volute', 'inlet skirt', 'outlet skirt'}
+
+    def testTheRoofedWallsAreSizedToTheVolutesFactor(self, volutes):
+
+        roofs = [margin for margin in volutes.structuralMargins if margin.check == 'roof under pressure' and margin.mode == 'yield']
+        assert len(roofs) == 2
+        for margin in roofs:
+            assert margin.value == pytest.approx(float(volutes.voluteFOS) / 1.1 - 1.0, rel = 1e-4)
+        outlet = volutes.outletVolute
+        ratio = structuralMargins.roofWallRatio(float(volutes.coolantExitPressure), roofs[0].strength / float(volutes.voluteFOS), 45.0)
+        assert float(outlet.wallThickness[0]) == pytest.approx(ratio * 0.5 * float(outlet.hydraulicDiameter[0]), rel = 1e-6)
+
+    def testTheJacketReportsTheShellItNeeds(self, volutes):
+
+        jacket = [margin for margin in volutes.structuralMargins if margin.body == 'jacket']
+        assert min(margin.value for margin in jacket) < 0.0
+        assert volutes.jacketShellNeeded > float(volutes.shellThickness)
 
     def testBothLinesHold(self, volutes):
 
@@ -433,10 +640,14 @@ class TestOnTheEngine:
             warnings.simplefilter('always')
             nozzle = self.built(volutes)
         assert not [warning for warning in caught if 'margin' in str(warning.message) or 'ultimate' in str(warning.message)]
-        assert {margin.body for margin in nozzle.structuralMargins} == {'inlet line', 'outlet line'}
-        assert structuralMargins.worst(nozzle.structuralMargins).value >= 0.0
+        lines = [margin for margin in nozzle.structuralMargins if margin.body.endswith('line')]
+        assert {margin.body for margin in lines} == {'inlet line', 'outlet line'}
+        assert structuralMargins.worst(lines).value >= 0.0
+        # The jacket's own margins survive the volutes' build
+        assert any(margin.body == 'jacket' for margin in nozzle.structuralMargins)
+        # Beside a roofed scroll's wall the joint holds at the line's own wall
         for line in (nozzle.inletLine, nozzle.outletLine):
-            assert line.jointWall > line.wallThickness and line.momentCapacity > 0.0
+            assert line.jointWall >= line.wallThickness and line.momentCapacity > 0.0
 
     def testAnEngineBuiltTwiceCarriesOneSetOfMargins(self, volutes):
 
@@ -451,9 +662,9 @@ class TestOnTheEngine:
     def testALargerFactorThickensTheLine(self, volutes):
 
         thin = self.built(volutes).outletLine
-        # The scroll beside each joint is sized by the volute's factor, 2.7 on ultimate, which 4.0 asks more of
-        with pytest.warns(UserWarning, match = 'joint under pressure, ultimate'):
+        # Each scroll is sized by the volute's factor, 3.0 on ultimate, which 4.0 asks more of
+        with pytest.warns(UserWarning, match = 'roof under pressure, ultimate'):
             thick = self.built(volutes, pressureFOS = 4.0).outletLine
         assert thick.wallThickness > 1.3 * thin.wallThickness
-        walls = [margin for margin in volutes.structuralMargins if margin.check == 'wall under pressure']
+        walls = [margin for margin in volutes.structuralMargins if margin.check == 'wall under pressure' and margin.body.endswith('line')]
         assert structuralMargins.worst(walls).value == pytest.approx(0.0, abs = 1e-6)

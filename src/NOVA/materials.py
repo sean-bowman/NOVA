@@ -220,18 +220,29 @@ _WALLCURVEDATA = {
     'GRCop-42': {
         'temperatureC':        [25, 100, 200, 300, 400, 500, 600, 700, 800, 900],
         'thermalConductivity': [289, 301, 310, 313, 312, 308, 301, 293, 284, 274],   # [W/m-K]
-        'yieldStrength':       [199.6e6, 186.3e6, 171.1e6, 156.9e6, 140.6e6,
+        # The printed alloy's yield, the lower of two curves. Up to 300 degC it is a manufacturer's
+        # table for the printed alloy in degF and ksi (-320, 70, 392, 752, 1112, 1472 and 33.5, 25.8,
+        # 24.0, 20.4, 15.1, 7.4), read linearly onto this grid; its 25.8 ksi at 70 degF stands beside
+        # the 25.1 and 25.0 ksi NASA measured on L-PBF and HIP bars (Gradl et al., AIAA-2019-4228,
+        # Table 3). From 400 degC it is the wrought curve of the NASA tensile report, which the table
+        # meets there within 0.05 MPa and runs above beyond, 51 against 31 MPa at 800 degC. The
+        # table's own publication was not located, so where it is the stronger it is not used.
+        'yieldStrength':       [177.61e6, 172.41e6, 165.47e6, 153.06e6, 140.6e6,
                                 121.6e6, 98.7e6, 68.8e6, 31.2e6, 1.0e6],              # [Pa], 0.2 % offset
         'cte':                 [1.5e-6, 9.3e-6, 14.4e-6, 16.3e-6, 16.9e-6,
                                 17.2e-6, 17.7e-6, 18.2e-6, 18.7e-6, 19.0e-6],         # [1/K], mean from 293 K
         'elongation':          [30.0, 27.1, 24.2, 22.3, 21.1, 20.3, 19.7, 19.2, 18.5, 17.8],  # [%]
         'density':             8756.0,   # [kg/m^3]
         'elasticModulus':      124.0e9,  # [Pa]
-        'source':              'NASA "GRCop-42 and -84 Typical Average Summary" (k); NASA GRCop-42 '
-                               'tensile report (yield, elongation); NASA GRCop-42 CTE report.',
+        'source':              'NASA "GRCop-42 and -84 Typical Average Summary" (k); a manufacturer\'s '
+                               'table for the printed alloy to 300 degC and the NASA GRCop-42 tensile '
+                               'report above (yield); NASA GRCop-42 tensile report (elongation); '
+                               'NASA GRCop-42 CTE report.',
         'provenance': {
             'thermalConductivity': ('NASA GRCop-42/-84 typical average summary.', (25, 900)),
-            'yieldStrength':       ('NASA GRCop-42 tensile report.', (25, 900)),
+            'yieldStrength':       ('Printed alloy, a manufacturer\'s table, to 300 degC; wrought, the NASA '
+                                    'GRCop-42 tensile report, from 400 degC, where the two meet. The lower '
+                                    'of the two throughout.', (25, 900)),
             # The first two entries, 1.5e-6/K at 25 degC and 9.3e-6/K at 100 degC, are not
             # physical for a copper alloy: they imply 45 percent less expansion by 100 degC
             # than a constant 17e-6/K would, and no copper alloy expands like an Invar. From
@@ -519,8 +530,7 @@ _WALLCURVEDATA = {
 _ULTIMATESTRENGTH = {
 
     # A manufacturer's table in degF and ksi: -320, 70, 392, 752, 1112, 1472 and 76.6, 52.3, 37.0,
-    # 28.3, 16.3, 8.9. Its yield column, 25.8 ksi at 70 degF, is the printed alloy's, where the
-    # yield curve above is the wrought alloy's, 29 ksi.
+    # 28.3, 16.3, 8.9. Its yield column is the yield curve's above, to 300 degC.
     'GRCop-42': {
         'temperatureC': [-195.6, 21.1, 200.0, 400.0, 600.0, 800.0],
         'strength':     [528.1e6, 360.6e6, 255.1e6, 195.1e6, 112.4e6, 61.4e6],

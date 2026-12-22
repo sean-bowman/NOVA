@@ -1049,7 +1049,8 @@ groups = [
               showWhen = _anyVolute,
               help = 'Factor the alloy yield strength is divided by to size the volute wall. The '
                      'wall is sized on the warmer of the coolant and a room temperature proof '
-                     'case, since a copper alloy is weaker warm.'),
+                     'case, since a copper alloy is weaker warm. A roofed circular wall is sized '
+                     'to the same stress in the bending its flats carry.'),
         Field('minVoluteWallThickness', 'Minimum volute wall', 'float', default = 1.0e-3,
               unit = 'm', showWhen = _anyVolute,
               help = 'Thinnest wall the process can print, which floors what the hoop stress asks '

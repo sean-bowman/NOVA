@@ -375,6 +375,7 @@ def resultRows(nozzle) -> tuple:
         if getattr(nozzle, 'channelSplitAreaRatio', None):
             row(cooling, 'Channels split to', 2 * int(getattr(nozzle, 'nChannel', 0) or 0), '{:.0f}')
             row(cooling, 'Split area ratio', getattr(nozzle, 'channelSplitAreaRatio', None), '{:.3g}')
+        row(cooling, 'Shell the jacket needs', _mm(getattr(nozzle, 'jacketShellNeeded', None)), '{:.2f}', 'mm')
 
         # Each pass of a multi-pass jacket, and the ring between them
         circuit = getattr(nozzle, 'coolantCircuitSolution', None)
@@ -418,10 +419,12 @@ def resultRows(nozzle) -> tuple:
     margins = getattr(nozzle, 'structuralMargins', None)
     if margins:
         table = section('Structural margins')
-        table.append(('Columns', columnSeparator.join(('stress, MPa', 'strength, MPa', 'factor', 'margin of safety'))))
+        table.append(('Columns', columnSeparator.join(('stress, MPa or strain', 'strength, MPa or elongation', 'factor',
+                                                       'margin of safety'))))
         for margin in margins:
-            table.append((margin.label, columnSeparator.join((f'{1e-6*margin.stress:.1f}', f'{1e-6*margin.strength:.1f}',
-                                                              f'{margin.factor:.2f}', f'{margin.value:+.2f}'))))
+            load, strength = ((f'{100*margin.stress:.2f} %', f'{100*margin.strength:.1f} %') if margin.quantity == 'strain'
+                              else (f'{1e-6*margin.stress:.1f}', f'{1e-6*margin.strength:.1f}'))
+            table.append((margin.label, columnSeparator.join((load, strength, f'{margin.factor:.2f}', f'{margin.value:+.2f}'))))
 
     # The extension's own circuit, the gas generator, and the films over the extension
     extensionCircuit = getattr(nozzle, 'extensionCircuitSolution', None)
