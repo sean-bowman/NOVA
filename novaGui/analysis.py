@@ -446,6 +446,23 @@ def resultRows(nozzle) -> tuple:
             row(joints, '  load to part it', 1e-3*found['load_N'], '{:.1f}', 'kN')
             row(joints, '  turn over the 0.3 deg allowed', found['rigidityIndex'], '{:.2f}')
 
+    # The rings round a radiation-cooled extension, and what the side load asks of its joint
+    ringed = getattr(nozzle, 'extensionRingSolution', None)
+    if ringed is not None:
+        rings = section('Extension rings')
+        found = ringed.summary()
+        row(rings, 'Rings', found['count'], '{:.0f}')
+        if found['neededWall_mm'] is not None:
+            row(rings, 'Wall rings could hold', found['neededWall_mm'], '{:.1f}', 'mm')
+        for number, ring in enumerate(found['rings'], start = 1):
+            row(rings, f'Ring {number}', f'{ring["width_mm"]:.1f} x {ring["height_mm"]:.1f} mm at {ring["axial_mm"]:.0f} mm')
+        row(rings, 'Rings\' mass', found['ringMass_kg'], '{:.2f}', 'kg')
+        row(rings, 'Shell\'s mass', found['shellMass_kg'], '{:.2f}', 'kg')
+        row(rings, 'Greatest pressure over the exhaust\'s', 1e-3*found['pressure_Pa'], '{:.1f}', 'kPa')
+        row(rings, 'Side load, peak', 1e-3*found['sideLoad_N'], '{:.2f}', 'kN')
+        row(rings, 'Force at the joint, sudden', 1e-3*found['jointForce_N'], '{:.2f}', 'kN')
+        row(rings, 'Moment at the joint, sudden', 1e-3*found['jointMoment_Nm'], '{:.2f}', 'kN m')
+
     # What each body holds against what it carries, every check with its factor of safety
     margins = getattr(nozzle, 'structuralMargins', None)
     if margins:

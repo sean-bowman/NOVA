@@ -140,10 +140,11 @@ def availableViews(nozzle) -> set:
         'extension':          lambda: thermalPlots.extensionSolved(nozzle),
         'channelMesh':        lambda: np.ndim(getattr(nozzle, 'xChannel', None)) == 2 and has('xChannel'),
         'revolved':     lambda: has('xNozzleWall'),
-        # A volute or a flange is built only with the cooling channels, so the built object, not the flag
+        # Each body of the view is built only with the cooling channels, so the built object, not the flag
         'volute':       lambda: (getattr(nozzle, 'inletVolute', None) is not None
                                  or getattr(nozzle, 'outletVolute', None) is not None
-                                 or bool(getattr(nozzle, 'interfaceFlanges', None))),
+                                 or bool(getattr(nozzle, 'interfaceFlanges', None))
+                                 or (getattr(nozzle, 'extensionRingSolution', None) is not None and has('xChannel'))),
         # A run that fused its part and checked how it prints
         'printOverhangs': lambda: (getattr(nozzle, 'fusedPartReport', None) or {}).get('print') is not None,
     }

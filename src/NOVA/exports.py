@@ -153,6 +153,12 @@ def exportData(nozzle, filename: str = 'default'):
         print(f'Exporting {end.capitalize()} Flange to .stl')
         writeStl(filename[:-4] + f'{end.capitalize()}Flange.stl', *outlineSurface(flange.outline))
 
+    # The radiation-cooled extension with its rings, a part of its own alloy, revolved
+    ringed = getattr(nozzle, 'extensionRingSolution', None)
+    if ringed is not None:
+        print('Exporting Extension to .stl')
+        writeStl(filename[:-4] + 'Extension.stl', *outlineSurface(ringed.outline, 360))
+
     # A multi-pass jacket's inlet manifold is the inlet volute's scroll; one down channel's port
     # into it is patterned with the down family, and a collar closes the ports in
     if getattr(nozzle, 'xInletPort', None) is not None:
@@ -356,6 +362,10 @@ def exportStep(nozzle, stem: str) -> list:
         attempt(f'{end.capitalize()}Flange', lambda path, flange = flange, end = end: stepWriter.writeRevolvedSolid(
             path, [(-np.asarray(a), np.asarray(r)) for a, r in flange.outline],
             name = f'{os.path.basename(stem)}{end.capitalize()}Flange'))
+    ringed = getattr(nozzle, 'extensionRingSolution', None)
+    if ringed is not None:
+        attempt('Extension', lambda path: stepWriter.writeRevolvedSolid(
+            path, ringed.stepOutline(), name = f'{os.path.basename(stem)}Extension'))
 
     wall = (getattr(nozzle, 'xRegenNozzleTrimmed', None), getattr(nozzle, 'rRegenNozzleTrimmed', None))
     shell = (getattr(nozzle, 'xNozzleShell', None), getattr(nozzle, 'rNozzleShell', None))
