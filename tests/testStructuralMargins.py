@@ -28,7 +28,7 @@ import numpy as np
 import pytest
 
 # Local imports
-from NOVA import feedLines, structuralMargins
+from NOVA import feedLines, roofCrown, structuralMargins
 from NOVA.materials import availableWallMaterials, sampleWallMaterial, ultimateStrength, ultimateStrengthSource
 from NOVA.structuralMargins import Margin, SafetyFactors
 from NOVA.Volute import toroidalCrotchFactor
@@ -486,6 +486,97 @@ class TestARoof:
         with pytest.raises(ValueError, match = 'no roofed wall'):
             structuralMargins.roofWallRatio(pressure, 0.52 * pressure, 45.0)
 
+class TestATaperedCrown:
+
+    '''The wall that thickens toward the roof's apex (`roofCrown`), against validation/roofBending/taperedCrown.py's record.'''
+
+    @pytest.fixture(scope = 'class')
+    def study(self):
+
+        with open(os.path.join(repositoryRoot, 'validation', 'roofBending', 'results', 'taperedCrown.json'), encoding = 'utf-8') as handle:
+            return json.load(handle)
+
+    def testItsCutsReadTheSolutionsStress(self):
+
+        for case in fine(roofReadings()['roofs']):
+            thickness, membrane, moment = (values[1:201] for values in roofCrown.cutForces(case['wall'], 45.0, 45.0))
+            stress = np.abs(membrane) / thickness + 6.0 * np.abs(moment) / thickness**2
+            for reading in case['readings']:
+                if reading['fromApex'] > 0.03:
+                    cut = np.interp(reading['fromApex'], np.linspace(0.0, 1.0, 200), stress)
+                    solution = abs(reading['membrane']) + abs(reading['bendingAtBore'])
+                    assert cut == pytest.approx(solution, rel = 0.03 if case['wall'] == 0.5 else 0.01)
+
+    def testTheForcesBalanceTheBore(self):
+
+        # At the bottom of the ring the cut carries what is left of the pressure across the axis
+        for side, angle in ((0.1, 60.0), (0.3, 50.0)):
+            thickness, membrane, moment = roofCrown.cutForces(side, angle, 45.0)
+            assert membrane[0] + membrane[-1] == pytest.approx(1.0 + math.sqrt(2.0), rel = 1e-3)
+            assert thickness[-1] == pytest.approx(side)
+            assert thickness[0] == pytest.approx((1.0 + side) / math.cos(math.radians(angle)) - math.sqrt(2.0))
+
+    def testTheTableHoldsBetweenItsPoints(self, study):
+
+        for case in study['between']:
+            force, moment = roofCrown.apexForces(case['side'], case['shellAngle'], case['limit'])
+            assert force == pytest.approx(case['force'], rel = 3e-4)
+            assert moment == pytest.approx(case['moment'], rel = 5e-3)
+
+    def testTheCollapseSolverReproducesAThickCylinder(self, study):
+
+        for ring in study['rings']:
+            assert ring['exact'] == pytest.approx(2.0 / math.sqrt(3.0) * math.log(1.0 + ring['wall']))
+            assert ring['collapse'] == pytest.approx(ring['exact'], rel = 2e-3)
+
+    def testEverySizedSectionCollapsesWellPastItsDesignPressure(self, study):
+
+        for case in study['collapse']:
+            assert case['collapse'] == pytest.approx(case['collapseCoarse'], rel = 0.04)
+            assert case['collapseOverDesign'] > (1.35 if case['crown'] == 'tapered' else 2.4)
+            if case['crown'] == 'tapered':
+                assert roofCrown.sizeCrown(1.0, case['allowableOverPressure'], case['limit']) == pytest.approx(
+                    (case['side'], case['shellAngle']), rel = 1e-3)
+
+    def testASizedCrownHoldsItsStressInLessMetal(self):
+
+        pressure, allowable = 12.0e6, 120.0e6
+        side, angle = roofCrown.sizeCrown(pressure, allowable, 45.0)
+        assert roofCrown.crownStress(pressure, 0.02, side * 0.02, angle, 45.0) == pytest.approx(allowable, rel = 1e-3)
+        uniform = structuralMargins.roofWallRatio(pressure, allowable, 45.0)
+        assert roofCrown.roofShape('uniform', pressure, allowable, 45.0) == (uniform, 45.0)
+        assert roofCrown.metalArea(side, angle, 45.0) < 0.6 * roofCrown.metalArea(uniform, 45.0, 45.0)
+
+    def testAreaIsTheDrawnSections(self):
+
+        from NOVA import printPreparation
+
+        turns = np.linspace(0.0, 2.0 * np.pi, 4001)[:-1]
+
+        def area(radius, angle):
+
+            x, r, _ = printPreparation.roofSection(radius * np.cos(turns), 10.0 + radius * np.sin(turns), 1.0, angle)
+            return 0.5 * abs(np.dot(x, np.roll(r, -1)) - np.dot(r, np.roll(x, -1)))
+
+        assert area(1.2, 60.0) - area(1.0, 45.0) == pytest.approx(roofCrown.metalArea(0.2, 60.0, 45.0), rel = 1e-4)
+
+    def testLoadsAndLimitsItCannotHoldAreRefused(self):
+
+        with pytest.raises(ValueError, match = 'overhang limits from 30 to 60'):
+            roofCrown.sizeCrown(1.0, 10.0, 25.0)
+        with pytest.raises(ValueError, match = 'no tapered roof'):
+            roofCrown.sizeCrown(1.0, 1.2, 45.0)
+
+    def testAVoluteWithASteeperShellIsReadOnIt(self):
+
+        from types import SimpleNamespace
+
+        scroll = SimpleNamespace(hydraulicDiameter = np.array([0.04, 0.03]), wallThickness = np.array([0.004, 0.003]),
+                                 sectionBendRadius = np.array([0.12, 0.115]), roofShellAngle = 62.0)
+        margins = structuralMargins.voluteMargins('outlet volute', scroll, 10.0e6, 180.0e6, 360.0e6, roofAngle = 45.0)
+        roof = [margin for margin in margins if margin.check == 'roof under pressure']
+        assert roof[0].stress == pytest.approx(roofCrown.crownStress(10.0e6, 0.02, 0.004, 62.0, 45.0), rel = 1e-6)
+
 class TestAPointedArch:
 
     '''The pointed arch that would replace the flat roof, as validation/roofBending/pointedArch.py recorded it.'''
@@ -760,7 +851,9 @@ class TestOnTheEngine:
         for margin in roofs:
             assert margin.value == pytest.approx(float(volutes.voluteFOS) / 1.1 - 1.0, rel = 1e-4)
         outlet = volutes.outletVolute
-        ratio = structuralMargins.roofWallRatio(float(volutes.coolantExitPressure), roofs[0].strength / float(volutes.voluteFOS), 45.0)
+        ratio, angle = roofCrown.roofShape(volutes.voluteRoofWall, float(volutes.coolantExitPressure),
+                                           roofs[0].strength / float(volutes.voluteFOS), 45.0)
+        assert volutes.voluteRoofWall == 'tapered' and outlet.roofShellAngle == pytest.approx(angle)
         assert float(outlet.wallThickness[0]) == pytest.approx(ratio * 0.5 * float(outlet.hydraulicDiameter[0]), rel = 1e-6)
 
     def testTheShippedShellIsSizedToItsLoad(self, volutes):

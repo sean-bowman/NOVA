@@ -56,9 +56,9 @@ thickness over the port or the volute's minimum wall is refused.
 stress of a torus at its inner crotch (`Volute.toroidalCrotchFactor`) on the section's hydraulic
 diameter at the alloy's yield over `voluteFOS`, read from the materials store at the warmer of the
 coolant and room temperature and held at its end values outside the range measured. A roofed
-circular section's wall is thickened to the stress the roofed ring carries in membrane and bending
-(`structuralMargins.roofWallRatio`), which a plane-strain finite-element solution cross-checks in
-validation/roofBending. The margins the walls end up with are `structuralMargins.voluteMargins`'.
+circular section's wall is thickened to the stress the roofed ring carries in membrane and bending, all
+round (`structuralMargins.roofWallRatio`) or toward the roof's apex (`roofCrown.sizeCrown`). A plane-strain
+finite-element solution in validation/roofBending cross-checks the first and supplies the second. The margins the walls end up with are `structuralMargins.voluteMargins`'.
 
 **The area law is a published design rule, not a validated model.** The constant velocity law is
 standard practice for a scroll that sheds or gathers evenly around its wrap, and following it is a
@@ -107,11 +107,12 @@ import numpy as np
 from .feedLines import buildFeedLine, linesClear
 from .geometryTools import DCM
 from .printPreparation import SkirtMissesJacket, axialUp, roofedSweep, skirtedSweep
+from .roofCrown import roofShape
 from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
 from .fluidProperties import fluidProps
-from .structuralMargins import (SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, roofWallRatio, skirtMargins,
+from .structuralMargins import (SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, skirtMargins,
                                 strengths, voluteMargins, worst)
 from .voluteSections import (constantVelocityThroatArea, portsPerScroll,
                              scrollPlacement, sectionArea)
@@ -620,6 +621,7 @@ class RegenVoluteState:
     outletVoluteTilt:                      Any = None
     voluteFOS:                             Any = None
     voluteRelativeRoll:                    Any = None
+    voluteRoofWall:                        Any = 'uniform'
     voluteScrollType:                      Any = None
     xChannelCenterline2D:                  Any = None
     xNozzleWall:                           Any = None
@@ -1078,6 +1080,7 @@ def solveRegenVolutes(state):
         inletVolute.minWallThickness               = state.minVoluteWallThickness or 0.0
         inletVolute.pressureDifferential           = state.coolantInitialPressure
         inletVolute.roofOverhang                   = roofLimit('inlet', state.inletVoluteCrossSection)
+        inletVolute.roofWall                       = state.voluteRoofWall
         inletVolute.alignWallBy                    = 'inner'
         # options
         inletVolute.export                         = 'off'
@@ -1182,7 +1185,7 @@ def solveRegenVolutes(state):
         # than the shell's outer half; the collar closes the ports across the lift either way.
         pressure = float(state.coolantInitialPressure)
         roofAngle = roofLimit('inlet', 'circle')
-        roofRatio = 0.0 if roofAngle is None else roofWallRatio(pressure, allowable, roofAngle)
+        roofRatio = 0.0 if roofAngle is None else roofShape(state.voluteRoofWall, pressure, allowable, roofAngle)[0]
         tongueWall = max(pressure*tongueDiameter/(2.0*allowable), float(state.minVoluteWallThickness or 0.0),
                          0.5*roofRatio*tongueDiameter)
         throatWall = 0.5*roofRatio*bore
@@ -1230,6 +1233,7 @@ def solveRegenVolutes(state):
         inletVolute.minWallThickness               = state.minVoluteWallThickness or 0.0
         inletVolute.pressureDifferential           = state.coolantInitialPressure
         inletVolute.roofOverhang                   = roofLimit('inlet', 'circle')
+        inletVolute.roofWall                       = state.voluteRoofWall
         inletVolute.alignWallBy                    = 'inner'
         inletVolute.export                         = 'off'
         try:
@@ -1293,6 +1297,7 @@ def solveRegenVolutes(state):
         outletVolute.minWallThickness           = state.minVoluteWallThickness or 0.0
         outletVolute.pressureDifferential       = state.coolantExitPressure
         outletVolute.roofOverhang               = roofLimit('outlet', state.outletVoluteCrossSection)
+        outletVolute.roofWall                   = state.voluteRoofWall
         outletVolute.alignWallBy                = 'inner'
         # options
         outletVolute.export                     = 'off'
@@ -1347,7 +1352,7 @@ def solveRegenVolutes(state):
         '''
 
         The overhang limit a volute's roof is drawn at [deg], where it has one and its section is a circle:
-        the wall is then sized to the stress the roofed ring carries (`structuralMargins.roofWallRatio`).
+        the wall is then sized to the stress the roofed ring carries (`roofCrown.roofShape`).
 
         '''
 
@@ -1430,13 +1435,15 @@ def solveRegenVolutes(state):
         direction (`printPreparation.roofedSweep`). The roof is drawn after the scroll is sized:
         the area law and the velocity are the section's own, and the roof adds void above the crown
         that neither counts. Its flat faces carry the pressure in bending, so a circular section's
-        wall was sized to the roofed ring's stress (`structuralMargins.roofWallRatio`).
+        wall was sized to the roofed ring's stress (`roofCrown.roofShape`). Where the wall tapers, the
+        shell's flats stand steeper than the bore's, and it thickens toward the apex.
 
         '''
 
         if getattr(state, f'{side.lower()}VolutePrintability') == 'roof':
-            for body in ('Volute', 'VoluteShell'):
-                reshape(side, body, lambda grids, up, limit: roofedSweep(*grids, up, limit))
+            steeper = getattr(state, f'{side.lower()}Volute').roofShellAngle
+            reshape(side, 'Volute', lambda grids, up, limit: roofedSweep(*grids, up, limit))
+            reshape(side, 'VoluteShell', lambda grids, up, limit: roofedSweep(*grids, up, steeper or limit))
 
     def lineFrom(side: str) -> None:
 

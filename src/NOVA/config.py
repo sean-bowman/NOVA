@@ -70,6 +70,7 @@ from .contourKernel import nearWallStateModels, transonicModels
 from .gasSideHeatTransfer import GASSIDEAXIALMODELS
 from .contourOptimization import designVariableBounds, isMonotoneWall
 from .gasDynamics import effectiveGamma
+from .roofCrown import limitRange
 from .regenThermal import (COOLANTPROPERTYCORRECTIONS, COOLANTROUGHNESSMODELS,
                            printedSurfaceRoughness)
 
@@ -417,6 +418,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.maxVoluteBore                  = valueOr('maxVoluteBore', 0.15)
         nozzle.minVoluteWallThickness         = valueOr('minVoluteWallThickness', 1.0e-3)
         nozzle.voluteFOS                      = valueOr('voluteFOS', 1.5)
+        nozzle.voluteRoofWall                 = nameOr('voluteRoofWall', 'uniform')
         nozzle.inletVoluteCrossSection        = inputsPath['inletVoluteCrossSection']
         nozzle.inletVoluteAlignment           = inputsPath['inletVoluteAlignment']
         nozzle.inletVolutePrintability        = inputsPath['inletVolutePrintability']
@@ -758,6 +760,19 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                                f'along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
                     parameterName = 'printTilt', value = nozzle.printTilt,
                     validRange = '0 or 180 [deg] with a roof or a skirt')
+
+    # A tapered roof is sized off a finite-element solution tabulated over the overhang limit
+    if nozzle.voluteRoofWall not in ('uniform', 'tapered'):
+        raise InvalidInputError(
+            message = 'voluteRoofWall must be uniform, one wall all round a roofed volute, or tapered, thickening toward the roof\'s apex.',
+            parameterName = 'voluteRoofWall', value = nozzle.voluteRoofWall, validRange = 'uniform, tapered')
+    shallowest, steepest = limitRange()
+    if nozzle.voluteRoofWall == 'tapered' and not shallowest <= nozzle.printOverhangAngle <= steepest:
+        raise InvalidInputError(
+            message = (f'voluteRoofWall tapered is solved for overhang limits from {shallowest:g} to {steepest:g} degrees, '
+                       f'not {nozzle.printOverhangAngle:g}.'),
+            parameterName = 'printOverhangAngle', value = nozzle.printOverhangAngle,
+            validRange = f'{shallowest:g} to {steepest:g} [deg] with a tapered roof')
 
     # A drawn support takes its wall's width, one value or one per cross section of its volute
     for flag, key, widthKey in (('makeInletVolute', 'inletVolutePrintability', 'inletVoluteSupportThickness'),

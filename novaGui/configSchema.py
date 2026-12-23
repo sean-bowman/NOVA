@@ -344,6 +344,10 @@ def _inletSizedLineOn(config: dict) -> bool:
 def _outletSizedLineOn(config: dict) -> bool:
     return _outletLineOn(config) and config.get('outletLineFitting') != 'stub'
 
+def _anyRoof(config: dict) -> bool:
+    return ((_inletVoluteOn(config) and config.get('inletVolutePrintability') == 'roof')
+            or (_outletVoluteOn(config) and config.get('outletVolutePrintability') == 'roof'))
+
 def _anyLine(config: dict) -> bool:
     return _inletLineOn(config) or _outletLineOn(config)
 
@@ -1089,6 +1093,12 @@ groups = [
                      'wall is sized on the warmer of the coolant and a room temperature proof '
                      'case, since a copper alloy is weaker warm. A roofed circular wall is sized '
                      'to the same stress in the bending its flats carry.'),
+        Field('voluteRoofWall', 'Wall under a roof', 'choice', choices = [('Uniform', 'uniform'), ('Tapered', 'tapered')],
+              default = 'uniform', showWhen = _anyRoof,
+              help = 'How a roofed circular scroll carries the bending its flats take. Uniform thickens the wall all '
+                     'round to what the roof\'s apex needs. Tapered keeps the wall thin round the arc and '
+                     'thickens it toward the apex, by drawing the shell\'s roof steeper than the bore\'s: '
+                     'about half the metal, and a taller crown. Overhang limits from 30 to 60 degrees.'),
         Field('minVoluteWallThickness', 'Minimum volute wall', 'float', default = 1.0e-3,
               unit = 'm', showWhen = _anyVolute,
               help = 'Thinnest wall the process can print, which floors what the hoop stress asks '

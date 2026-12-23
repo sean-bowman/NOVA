@@ -46,7 +46,8 @@ so rather than guess one.
 where it has a roof, the roof. A roof's flats carry the pressure in bending: the teardrop is solved as a
 closed ring of its own shape by Castigliano's method (`roofFrame`), and its greatest membrane and bending
 stress on the wall's own thickness, with the 1.5 credit on bending a rectangular section has, is the
-roof's stress. A roofed circular wall is sized to it.
+roof's stress. A uniform roofed wall is sized to it. A wall that thickens toward the apex is read cut by cut
+off a finite-element solution (`roofCrown`).
 
 **A skirt's check** is the strain its tie between the scroll and the jacket can be made to carry, no
 more than the whole free mismatch between their temperatures.
@@ -671,7 +672,8 @@ def voluteMargins(body: str, volute, pressure: float, yieldStrength: float, ulti
     body : str
         'inlet volute', 'outlet volute' or 'inlet manifold'.
     volute : Volute.Volute
-        Built, with a hydraulic diameter, a wall and a bend radius at each section.
+        Built, with a hydraulic diameter, a wall and a bend radius at each section, and the angle of its
+        shell's flats where its roof tapers.
     pressure : float
         Across its wall [Pa].
     yieldStrength, ultimate : float
@@ -705,7 +707,13 @@ def voluteMargins(body: str, volute, pressure: float, yieldStrength: float, ulti
     hoop = max(wallStress(pressure, d, s, None if np.isnan(r) else r) for d, s, r in zip(bore, wall, bend))
     margins = both('wall under pressure', hoop, 'voluteMargins')
     if roofAngle is not None:
-        roof = max(roofStress(pressure, 0.5 * d, s, roofAngle) for d, s in zip(bore, wall))
+        shellAngle = getattr(volute, 'roofShellAngle', None)
+        if shellAngle is None or shellAngle <= roofAngle:
+            roof = max(roofStress(pressure, 0.5 * d, s, roofAngle) for d, s in zip(bore, wall))
+        else:
+            # The crown's module reads this one's bending credit, so it is imported here
+            from .roofCrown import crownStress
+            roof = max(crownStress(pressure, 0.5 * d, s, shellAngle, roofAngle) for d, s in zip(bore, wall))
         margins += both('roof under pressure', roof, 'voluteMargins')
     return margins
 
