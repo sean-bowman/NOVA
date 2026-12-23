@@ -1406,6 +1406,7 @@ class Nozzle:
 
         self.regenChannelSolution = state
         self.checkJacket()
+        self.checkHotWall()
 
     def keepMargins(self, models: set, margins: list) -> None:
 
@@ -1430,6 +1431,21 @@ class Nozzle:
             return
         margins, self.jacketShellNeeded, summary, warning = found
         self.keepMargins({'jacketMargins'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
+    def checkHotWall(self) -> None:
+
+        '''The hot wall over a channel, under pressure and under heat (`structuralMargins.checkHotWall`).'''
+
+        from .structuralMargins import checkHotWall
+
+        found = checkHotWall(self)
+        if found is None:
+            return
+        margins, summary, warning = found
+        self.keepMargins({'hotWallMargins'}, margins)
         print(summary)
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)

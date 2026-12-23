@@ -79,6 +79,14 @@ These back [src/NOVA/structuralMargins.py](../src/NOVA/structuralMargins.py), it
   - Chapter 9, curved beams: a closed ring of any shape under any self-equilibrated load is solved by Castigliano's theorem, with the redundant force and moment at a section fixed by its rotation and displacement there.
   - Where the ring and its load are symmetric about an axis, the shear on that axis is zero, which leaves two unknowns at one end of the half ring: the force across the axis and the moment. NOVA's `roofFrame` solves for those two.
 
+## Plane Stress and Plane Strain in Bipolar Co-ordinates, G. B. Jeffery, Philosophical Transactions of the Royal Society A 221, 1921, pp. 265-293
+
+- **URL:** <https://doi.org/10.1098/rsta.1921.0009>
+- **Accessed:** not accessed online; cited for the result named
+- **Relevance:** The exact stress beside a pressurized hole near a free face, which the finite-element solver in `validation/hotWall` is held to.
+- **Key findings:**
+  - On the face, straight over a hole of radius a whose center is d deep, the stress is 4 a^2 / (d^2 - a^2) times the pressure. NOVA's solution of the same case, which does not use the formula, comes to it within 0.12 percent on its fine mesh.
+
 ## ASME Boiler and Pressure Vessel Code, Section VIII Division 2, Part 5: Design by Analysis Requirements
 
 - **URL:** none; sold

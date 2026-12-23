@@ -59,6 +59,12 @@ and shell. A station's net section carries its own load, so the shell can be siz
 to a margin (`jacketShellProfile`); the run also reports the uniform shell that brings the least margin
 to zero (`jacketShellNeeded`).
 
+**The hot wall's check** is on the wall over one channel. The coolant's pressure over the gas's bends it
+between the ribs, as a fixed beam whose thickness follows the channel's bore (`ligamentRatio`), and its
+heat strains it against the cold jacket it is part of, a point strain no more than the whole free mismatch
+held in two directions (`hotWallMargins`). The hoop force the hot wall carries is the ring's check, and the
+two are not added.
+
 **Pressure does not bend a line.** Cut a pressurized line anywhere: the pressure on the piece beyond
 the cut, its end closed or joined to more pipe, sums to one force through the middle of the section
 along its axis. Steady flow adds its momentum flux to that force and nothing else. So a turn in the
@@ -95,12 +101,19 @@ greatest stress across a flat in every case, so the sizing errs to the safe side
 to the plain cylinder and to a cone at one pressure; that the section's limit is both ligaments yielded is
 the net section rule the standard asks for. No test of a printed jacket taken to burst was found.
 
+**The hot wall's beam is cross-checked, not validated.** It is the fixed beam in closed form for a channel
+with sharp corners (Roark). Over a circle it is held to a plane-strain finite-element solution of a pitch
+of the jacket, whose solver reproduces Jeffery's exact stress over a pressurized hole near a free face
+within 0.12 percent (`validation/hotWall`): the beam's bending is 1.15
+to 2.6 times the solution's, on the safe side in every case. The thermal strain is a bound, and no test
+stands behind it. Life under repeated firings is not checked.
+
 **The skirt's check is a bound, unvalidated.** Its test holds the bound over two rings tied together at
 any ratio of their stiffness.
 
 **What is not checked** is a squircle section's flat sides in bending, the stiffening a skirt or the
-jacket gives a joint, the closeout's local bending over a rectangular channel, the hot wall, fatigue, and
-the stress concentration at a crotch or at a roof's apex, which a net section check leaves out.
+jacket gives a joint, the closeout's local bending over a rectangular channel, the hot wall's
+bending and the ring's hoop force together, a rib in tension, fatigue, and the stress concentration at a crotch or at a roof's apex, which a net section check leaves out.
 
 All units SI. Author: Sean Bowman
 
@@ -114,9 +127,10 @@ from functools import lru_cache
 # Local imports
 from .materials import ultimateStrength, wallMaterialCurves
 
-__all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'checkJacket', 'equivalentWall', 'extensionPush', 'jacketMargins',
+__all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'channelSpans', 'checkHotWall', 'checkJacket', 'equivalentWall',
+           'extensionPush', 'hotWallMargins', 'jacketMargins',
            'jacketShellNeeded', 'jacketShellProfile', 'jacketStationMargins', 'jacketStresses', 'junctionStress',
-           'junctionWall', 'lineLoadStress', 'lineMargins', 'lineMomentCapacity', 'pressureAllowable', 'pressureFactor',
+           'junctionWall', 'ligamentRatio', 'lineLoadStress', 'lineMargins', 'lineMomentCapacity', 'pressureAllowable', 'pressureFactor',
            'ringLoads', 'roofFrame', 'roofStress', 'roofStressRatio', 'roofWallRatio', 'sectionModulus', 'skirtMargins',
            'strengths', 'voluteMargins', 'wallFor', 'wallStress', 'worst']
 
@@ -1050,3 +1064,199 @@ def checkJacket(nozzle) -> tuple | None:
         warning = (f'The jacket\'s ring has a negative margin, {least.value:+.2f} on {least.mode} at '
                    f'{least.check.removeprefix("ring at ")} with a {1e3*shell[k]:.1f} mm shell there; {closes}.')
     return margins, needs, summary, warning
+
+#----------------------------------------------------------------------#
+# -- The hot wall -- #
+#----------------------------------------------------------------------#
+
+@lru_cache(maxsize = 4096)
+def ligamentRatio(widthOverWall: float, cornerOverWall: float = 0.0, count: int = 2001) -> tuple:
+
+    '''
+
+    What the coolant's pressure puts in the hot wall over one channel, over that pressure [-].
+
+    The wall over a channel is a beam one channel wide, held at both ribs, under the pressure of the
+    coolant over the gas. Its thickness follows the channel's bore: the wall's own over the floor, and
+    more round each corner,
+
+        h(x) = t + r - sqrt(r^2 - (x - x_f)^2),
+
+    with x from the channel's middle and x_f where the corner starts. A circle is all corner. Neither end
+    turns, so with M(x) = M_0 - p x^2 / 2 the moment at the middle is
+
+        M_0 = (p / 2) int x^2 / h^3 dx / int 1 / h^3 dx.
+
+    With no corner this is the fixed beam under a uniform load, p w^2 / 24 at the middle and p w^2 / 12 at
+    the ribs. A circle deep against its wall tends to 2 p r / t at the middle, as the exact stress on a
+    free face over a pressurized hole does. The beam's own thrust and its shear deflection are left out.
+
+    Parameters:
+    -----------
+    widthOverWall, cornerOverWall : float
+        The channel's width and corner radius over the hot wall's thickness [-].
+    count : int
+        Points over the half span.
+
+    Returns:
+    --------
+    tuple
+        The largest bending stress at a face, 6 M / h^2, and the largest shear stress, the mean across
+        the wall [-].
+
+    '''
+
+    import numpy as np
+
+    half = 0.5 * widthOverWall
+    corner = min(max(cornerOverWall, 0.0), half)
+    place = np.linspace(0.0, half, count)
+    into = np.clip(place - (half - corner), 0.0, corner)
+    height = 1.0 + corner - np.sqrt(corner**2 - into**2)
+    step = place[1] - place[0]
+    compliance = 1.0 / height**3
+    middle = 0.5 * np.trapezoid(place**2 * compliance, dx = step) / np.trapezoid(compliance, dx = step)
+    bending = 6.0 * np.abs(middle - 0.5 * place**2) / height**2
+    return float(bending.max()), float((place / height).max())
+
+def hotWallMargins(axial, width, corner: float, hotWall: float, gasPressure, coolantPressure: float, wallTemperature,
+                   coldest: float, material, factors: SafetyFactors = SafetyFactors()) -> list:
+
+    '''
+
+    The margins of the hot wall over a channel, at its weakest stations.
+
+    **Pressure.** The coolant's pressure over the gas's bends the wall between the ribs (`ligamentRatio`).
+    The stress is the larger of the bending, with the 1.5 credit a rectangular section has, and Tresca's
+    intensity of the shear, against the alloy's strength at the gas-side wall's temperature.
+
+    **Heat.** The wall is hot and the jacket it is part of is cold, and a temperature drives its strain, so
+    it is checked as a point strain, 2.08 on the strain against the elongation (NASA-STD-5012C, Table 1).
+    The most it can be made to carry is the whole free mismatch with the coldest metal, held both round the
+    jacket and along it. Metal keeps its volume as it yields, so a strain e held in two directions is an
+    equivalent strain of 2 e:
+
+        strain = 2 alpha (T_wall - T_coldest).
+
+    The expansion coefficient is the largest the store holds for the alloy and the elongation the least it
+    holds between the two temperatures.
+
+    Parameters:
+    -----------
+    axial, width, gasPressure, wallTemperature : array-like
+        At each station: place [m], the channel's width [m], the gas's static pressure at the wall [Pa]
+        and the gas-side temperature of the metal [K].
+    corner : float | array-like
+        The channel's corner radius, half its width for a circle [m].
+    hotWall : float
+        Thinnest over the channel [m].
+    coolantPressure : float
+        [Pa].
+    coldest : float
+        The coldest the metal round the channel can be, the coolant's inlet temperature [K].
+    material : str
+    factors : SafetyFactors
+
+    Returns:
+    --------
+    list
+        Of `Margin`: under pressure on yield and, where the alloy has one on record, on ultimate, and under
+        heat on strain, each at the station where it is least.
+
+    '''
+
+    import numpy as np
+
+    places, width, gas, temperature = (np.asarray(values, dtype = float)
+                                       for values in (axial, width, gasPressure, wallTemperature))
+    corner = np.broadcast_to(np.asarray(corner, dtype = float), width.shape)
+    ratios = np.array([max(bending / bendingCredit, 2.0 * shear) for bending, shear in
+                       (ligamentRatio(float(w / hotWall), float(c / hotWall)) for w, c in zip(width, corner))])
+    stress = np.maximum(np.abs(coolantPressure - gas) * ratios, 1.0)
+    found = [strengths(material, float(value)) for value in temperature]
+    rows = [('yield', factors.onYield, np.array([entry[0] for entry in found]))]
+    if all(entry[1] is not None for entry in found):
+        rows.append(('ultimate', max(pressureFactor(None, factors), factors.onUltimate), np.array([entry[1] for entry in found])))
+    margins = []
+    for mode, factor, strength in rows:
+        k = int(np.argmin(strength / (stress * factor)))
+        margins.append(Margin('hot wall', f'over a channel under pressure at x = {1e3*places[k]:.0f} mm', mode, float(stress[k]),
+                              float(strength[k]), factor, 'hotWallMargins'))
+
+    curves = wallMaterialCurves(material if isinstance(material, str) else 'GRCop-42')
+    grid, elongation = np.asarray(curves['temperatureK'], dtype = float), np.asarray(curves['elongation'], dtype = float) / 100.0
+    expansion = float(np.max(np.atleast_1d(curves['cte'])))
+    strain = np.maximum(2.0 * expansion * np.abs(temperature - coldest), 1e-9)
+    ductility = []
+    for value in temperature:
+        low, high = min(value, coldest), max(value, coldest)
+        between = elongation[(grid >= low) & (grid <= high)]
+        ductility.append(min([*np.interp([low, high], grid, elongation), *between]))
+    ductility = np.array(ductility)
+    k = int(np.argmin(ductility / strain))
+    margins.append(Margin('hot wall', f'under thermal strain at x = {1e3*places[k]:.0f} mm', 'ultimate', float(strain[k]),
+                          float(ductility[k]), strainFactor, 'hotWallMargins', 'strain'))
+    return margins
+
+def channelSpans(nozzle) -> tuple | None:
+
+    '''
+
+    The channels' width and corner radius at each station of the jacketed wall [m], None where they are not
+    solved. A circle's are its diameter, the larger family's where two run side by side, and its radius. Where
+    a channel splits in two the section is read as the one circle its radius draws.
+
+    '''
+
+    import numpy as np
+
+    from .channelSections import rectangularWidth
+    from .geometryTools import parallelOffset
+
+    depth = getattr(nozzle, 'channelDepthTrimmed', None)
+    if depth is None:
+        return None
+    depth = np.asarray(depth, dtype = float)
+    if nozzle.channelType == 'rectangular':
+        _, coldWall = parallelOffset(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed, nozzle.hotWallThickness)
+        width = rectangularWidth(coldWall, nozzle.nChannel, nozzle.infillThickness)
+    elif nozzle.channelType == 'helical':
+        width = depth / float(nozzle.channelAspectRatio or 1.0)
+    else:
+        return depth, 0.5 * depth
+    return width, np.minimum(float(nozzle.channelCornerRadius or 0.0), 0.5 * np.minimum(width, depth))
+
+def checkHotWall(nozzle) -> tuple | None:
+
+    '''
+
+    The hot wall's margins on a solved engine and the run's words on them.
+
+    The coolant is taken at its inlet pressure, as the jacket's ring takes it, and the wall at the metal's
+    gas-side temperature, under a barrier coating the coating's inner face.
+
+    Returns:
+    --------
+    tuple | None
+        The margins, a line to print and a warning or None; None where there is no jacket to check.
+
+    '''
+
+    import numpy as np
+
+    loads, spans = ringLoads(nozzle), channelSpans(nozzle)
+    if loads is None or spans is None:
+        return None
+    temperature = loads['hotWallTemperature']
+    metal = (getattr(nozzle, 'channelThermalResults', None) or {}).get('metalWallTemperature')
+    if metal is not None and len(metal) == len(temperature):
+        temperature = np.asarray(metal, dtype = float)
+    margins = hotWallMargins(loads['axial'], *spans, loads['hotWall'], loads['gasPressure'], loads['coolantPressure'], temperature,
+                             float(nozzle.coolantInitialTemperature), loads['material'], loads['factors'])
+    least = worst(margins)
+    summary = f'  Hot wall: least margin {least.value:+.2f} ({least.check}, {least.mode})'
+    closes = {'stress': 'a thicker hot wall or narrower channels raise it',
+              'strain': 'a cooler wall or a more ductile alloy raises it'}
+    messages = [f'The hot wall has a negative margin, {margin.value:+.2f} on {margin.mode} {margin.check}; '
+                f'{closes[margin.quantity]}.' for margin in margins if margin.value < 0.0]
+    return margins, summary, '\n'.join(messages) or None

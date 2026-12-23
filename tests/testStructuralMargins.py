@@ -21,6 +21,7 @@ import json
 import math
 import os
 import warnings
+from types import SimpleNamespace
 
 # Third-party imports
 import numpy as np
@@ -32,6 +33,7 @@ from NOVA.materials import availableWallMaterials, sampleWallMaterial, ultimateS
 from NOVA.structuralMargins import Margin, SafetyFactors
 from NOVA.Volute import toroidalCrotchFactor
 from testFeedLines import built
+from testJacketShell import chamberAndNozzle
 
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 psi = 6894.757
@@ -619,6 +621,102 @@ class TestTheJacket:
         assert structuralMargins.jacketShellNeeded(*args, 0.01, *rest) == 0.01
 
 #----------------------------------------------------------------------#
+# -- The hot wall -- #
+#----------------------------------------------------------------------#
+
+class TestTheHotWall:
+
+    @pytest.fixture(scope = 'class')
+    def study(self):
+
+        with open(os.path.join(repositoryRoot, 'validation', 'hotWall', 'results', 'ligament.json'), encoding = 'utf-8') as handle:
+            return json.load(handle)
+
+    @pytest.mark.parametrize('width', [2.0, 5.0, 12.0])
+    def testSharpCornersAreTheFixedBeam(self, width):
+
+        # Roark, both ends fixed under a uniform load: M = p w^2 / 12 at the ends, so 6 M / t^2 = w^2 / 2
+        bending, shear = structuralMargins.ligamentRatio(width)
+        assert bending == pytest.approx(0.5 * width**2, rel = 1e-5)
+        assert shear == pytest.approx(0.5 * width, rel = 1e-12)
+
+    def testADeepCircleTendsToJefferysFace(self):
+
+        # Jeffery (1921): 4 a^2 / (d^2 - a^2) on the free face over the hole, d = a + t
+        def short(radius):
+
+            return structuralMargins.ligamentRatio(2.0 * radius, radius, 20001)[0] / (4.0 * radius**2 / (1.0 + 2.0 * radius)) - 1.0
+
+        assert short(2000.0) == pytest.approx(0.0, abs = 0.01)
+        assert abs(short(2000.0)) < abs(short(200.0)) < abs(short(20.0))
+
+    def testTheSolverIsJefferys(self, study):
+
+        fine = [case for case in study['jeffery'] if case['size'] == 0.125]
+        assert len(fine) == 2
+        for case in fine:
+            assert case['exact'] == pytest.approx(4.0 * case['radius']**2 / (1.0 + 2.0 * case['radius']))
+            assert abs(case['error']) < 0.0012
+
+    def testTheBeamIsOnTheSafeSideOfTheSolution(self, study):
+
+        cases = study['circles'] + study['rectangles']
+        ratios = [structuralMargins.ligamentRatio(case['width'], case['corner'])[0] / case['worst'] for case in cases]
+        assert len(ratios) == 16 and 1.14 < min(ratios) and max(ratios) < 2.65
+
+    def margins(self, **changes):
+
+        inputs = {**dict(axial = [0.0, 0.1], width = [0.004, 0.006], corner = 0.0, hotWall = 0.001, gasPressure = [5.0e6, 1.0e6],
+                         coolantPressure = 6.0e6, wallTemperature = [800.0, 500.0], coldest = 100.0, material = 'GRCop-42'), **changes}
+        return structuralMargins.hotWallMargins(**inputs)
+
+    def testEachLoadIsReadAtItsWorstStation(self):
+
+        onYield, onUltimate, onStrain = self.margins()
+        # 5 MPa over a 6 mm span: 18 p on a sharp beam, less the 1.5 credit
+        assert onYield.stress == pytest.approx(5.0e6 * 18.0 / 1.5, rel = 1e-5)
+        assert onYield.strength == pytest.approx(structuralMargins.strengths('GRCop-42', 500.0)[0])
+        assert (onYield.factor, onUltimate.factor, onStrain.factor) == (1.10, 1.5, 2.08)
+        assert onStrain.stress == pytest.approx(2.0 * 19.0e-6 * 700.0) and onStrain.check.endswith('x = 0 mm')
+        assert onStrain.strength == pytest.approx(0.2014, abs = 1e-4)
+
+    def testAShortSpanIsReadInShear(self):
+
+        onYield = self.margins(width = [0.001, 0.001], gasPressure = [0.0, 0.0])[0]
+        assert onYield.stress == pytest.approx(6.0e6)
+
+    def testNoLoadIsNoLimit(self):
+
+        margins = self.margins(gasPressure = [6.0e6, 6.0e6], wallTemperature = [100.0, 100.0])
+        assert all(np.isfinite(margin.value) and margin.value > 10.0 for margin in margins)
+
+    @pytest.mark.parametrize('family, width, corner', [('circle', 0.004, 0.002), ('helical', 0.002, 0.0005), ('rectangular', None, 0.0005)])
+    def testEachFamilysSpan(self, family, width, corner):
+
+        engine = SimpleNamespace(channelDepthTrimmed = np.full(5, 0.004), channelType = family, channelAspectRatio = 2.0, nChannel = 60,
+                                 channelCornerRadius = 0.0005, infillThickness = 0.001, hotWallThickness = 0.001,
+                                 xRegenNozzleTrimmed = np.linspace(0.0, 0.1, 5), rRegenNozzleTrimmed = np.full(5, 0.05))
+        found, corners = structuralMargins.channelSpans(engine)
+        assert found == pytest.approx(np.full(5, 2.0 * math.pi * 0.051 / 60 - 0.001 if width is None else width))
+        assert corners == pytest.approx(np.full(5, corner))
+
+    def testTheMetalUnderACoatingIsRead(self):
+
+        state = chamberAndNozzle()
+        state.channelType = 'circle'
+        bare = structuralMargins.checkHotWall(state)[0]
+        state.channelThermalResults = {'metalWallTemperature': np.full(41, 400.0)}
+        coated = structuralMargins.checkHotWall(state)[0]
+        assert coated[-1].stress < bare[-1].stress
+
+    def testANegativeMarginIsAWarning(self):
+
+        state = chamberAndNozzle()
+        state.channelType, state.hotWallThickness, state.channelDepthTrimmed = 'circle', 0.0003, np.full(41, 0.012)
+        _, summary, warning = structuralMargins.checkHotWall(state)
+        assert 'Hot wall: least margin -' in summary and 'thicker hot wall' in warning
+
+#----------------------------------------------------------------------#
 # -- On the engine -- #
 #----------------------------------------------------------------------#
 
@@ -651,7 +749,7 @@ class TestOnTheEngine:
     def testWithNoLineTheBodiesAreChecked(self, volutes):
 
         bodies = {margin.body for margin in volutes.structuralMargins}
-        assert bodies == {'jacket', 'inlet manifold', 'outlet volute', 'inlet skirt', 'outlet skirt'}
+        assert bodies == {'jacket', 'hot wall', 'inlet manifold', 'outlet volute', 'inlet skirt', 'outlet skirt'}
 
     def testTheRoofedWallsAreSizedToTheVolutesFactor(self, volutes):
 
@@ -671,6 +769,14 @@ class TestOnTheEngine:
         assert shell.min() == float(volutes.shellThickness)
         assert shell.max() == pytest.approx(volutes.jacketShellNeeded, rel = 1e-9)
         assert volutes.jacketShellNeeded > float(volutes.shellThickness)
+
+    def testTheShippedHotWallHoldsOnTheChannelsItWasBuiltWith(self, volutes):
+
+        wall = [margin for margin in volutes.structuralMargins if margin.body == 'hot wall']
+        assert [(margin.mode, margin.quantity) for margin in wall] == [('yield', 'stress'), ('ultimate', 'stress'), ('ultimate', 'strain')]
+        assert structuralMargins.worst(wall).value > 0.0
+        width, corner = structuralMargins.channelSpans(volutes)
+        assert width == pytest.approx(2.0 * corner) and len(width) == len(volutes.xRegenNozzleTrimmed)
 
     def testTheJacketsOutlineStandsOnTheShellAtEachStation(self, volutes):
 

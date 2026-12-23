@@ -159,6 +159,17 @@
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The jacket's ring check is unvalidated."}
             ]
         },
+        "hotWallMargins": {
+            "name": "Hot wall margins",
+            "status": "crossCheck",
+            "reference": "A plane-strain finite-element solution of one pitch of the jacket written for the purpose, its solver held to Jeffery's exact stress over a pressurized hole near a free face (Phil. Trans. R. Soc. A 221, 1921) (validation/hotWall); the fixed beam in closed form (Roark)",
+            "result": "Under pressure, the beam's bending is 1.15 to 2.6 times the solution's over circles and rectangles 2 to 16 walls wide, on the safe side in every case. The solver reproduces Jeffery within 0.12 percent, and the beam the fixed beam's closed form. The thermal strain is a bound, the whole free mismatch held in two directions, with no test behind it.",
+            "gap": "Life under repeated firings, against Quentmeyer's thermally cycled cylinders, and a printed hot wall taken to failure under pressure.",
+            "sources": [
+                {"path": "src/NOVA/structuralMargins.py", "quote": "The hot wall's beam is cross-checked, not validated."},
+                {"path": "validation/hotWall/README.md", "quote": "Cross-checked, not validated."}
+            ]
+        },
         "skirtMargins": {
             "name": "Skirt margins",
             "status": "unvalidated",

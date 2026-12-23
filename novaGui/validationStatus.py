@@ -59,7 +59,7 @@ sectionModelIds = {
     'Performance: 1D estimate and delivered': ['cea', 'contour', 'friction', 'deliveredPerformance'],
     'Chamber': ['cea'],
     'Throat': ['cea'],
-    'Cooling': ['gasSide', 'coolantSide', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins'],
+    'Cooling': ['gasSide', 'coolantSide', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'hotWallMargins'],
     'Coolant passes': ['coolantCircuit', 'coolantSide', 'pressureDrop', 'turnaround'],
     'Extension circuit': ['extensionCircuit', 'coolantSide', 'pressureDrop'],
     'Gas generator and turbine': ['gasGenerator'],
