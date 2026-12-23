@@ -709,7 +709,9 @@ groups = [
                      'uniform shell.'),
         Field('shellMargin', 'Shell margin', 'float', default = 0.0, showWhen = _shellSized, advanced = True,
               help = 'The least margin of safety the ring check meets at every station of a sized shell. '
-                     'Zero meets NASA-STD-5012C with the factors of safety in the Volutes group.'),
+                     'Zero meets NASA-STD-5012C with the factors of safety in the Volutes group. The ring '
+                     'check leaves out the hot wall\'s bending between the ribs, so a little above zero '
+                     'leaves room for it; the shipped engine takes 0.02.'),
         Field('maxWallTemperature', 'Max hot wall temperature', 'float', default = None, unit = 'K', showWhen = _coolingOn,
               help = 'Hot wall temperature the jacket is held to, one value for the whole jacket. '
                      'Required whenever the jacket is built: the sizing search converges each station '
