@@ -19,6 +19,7 @@ These back [src/NOVA/structuralMargins.py](../src/NOVA/structuralMargins.py), it
   - A main propellant line is a pressure-loaded component and takes the table's factors for metallic structures. Note 4 holds components of pressurized systems, "generally lines 2 in in diameter or less", to the pressurized system requirements instead, ANSI/AIAA S-080A and SSCMAN 91-710.
   - Section 5.2 asks for material properties that suit the process and the environment, and refers to NASA-STD-6030 for printed metal. NOVA's are typical values.
   - Section 6.4 forbids taking credit for pressure where it relieves another load.
+  - Section 8.2, fatigue: 1.15 on the strain of a part that does not rotate before it is read against the life curve, and a calculated low-cycle life of 4 times the service life. NOVA holds the hot wall's life to both.
   - Section 5.1: a load a displacement drives, thermal expansion among them, takes an analysis factor of 1.0 beside the mechanical loads at theirs, and in a linear analysis one that relieves the mechanical loads is left out. Yield and ultimate are checked under mechanical loads only.
   - Table 1 checks the maximum design condition, mechanical and displacement-driven loads together, as a point strain on ultimate: 2.08 on the strain at the limit load (note 8). NOVA checks a skirt's thermal tie this way, against the alloy's elongation.
 
@@ -96,7 +97,50 @@ These back [src/NOVA/structuralMargins.py](../src/NOVA/structuralMargins.py), it
   - Paragraph 5.2.2.4, elastic stress analysis: primary local membrane plus bending stress is held to S_PL, 1.5 times the allowable that membrane stress alone is held to. The factor is a rectangular section's shape factor, the ratio of its fully plastic moment to its first-yield moment.
   - Annex 5-A linearizes a stress across a wall into its membrane and bending parts, as `validation/roofBending` reads its solution.
 
+## Development of a Simplified Procedure for Thrust Chamber Life Prediction, J. S. Porowski, M. L. Badlani and B. Kasraie, NASA CR-165585, 1981
+
+- **URL:** <https://ntrs.nasa.gov/citations/19820013379>
+- **Accessed:** 2026-12-22
+- **Relevance:** The method NOVA counts the hot wall's firings by.
+- **Key findings:**
+  - A channel's hot wall as a beam held at both ribs, yielding each half cycle under a thermal strain while the coolant's pressure bends it. Its equations 1 to 57 give the bulge and thinning a cycle, the thickness it necks at, and the strain at the thinnest section.
+  - Thinning stops after 750 n^1.25 cycles, a relation fitted partly to finite-element results.
+  - Appendix A works two examples: OFHC copper, 103 cycles by thinning, and NARloy-Z, 88 cycles of thinning and 747 more to crack. Appendix C lists the program and its output.
+
+## Experimental Fatigue Life Investigation of Cylindrical Thrust Chambers, R. J. Quentmeyer, NASA TM X-73665, 1977
+
+- **URL:** <https://ntrs.nasa.gov/citations/19770024295>
+- **Accessed:** 2026-12-22
+- **Relevance:** The tests the life method is compared with.
+- **Key findings:**
+  - 22 cylinders of OFHC copper, Amzirc and NARloy-Z: 21 failed after 56 to 944 cycles, and one of OFHC was stopped unbroken at 2044.
+  - Every failed wall had thinned and bulged into the chamber before it tore.
+  - Figs. 15 to 19 give the hot face's temperature and the greatest range of its difference from the back. NOVA reads each cylinder's off them to about 2 percent. The coolant's pressure is not given.
+
+## Thrust Chamber Life Prediction, Volume I: Mechanical and Physical Properties of High Performance Rocket Nozzle Materials, J. J. Esposito and R. F. Zabora, NASA CR-134806, 1975
+
+- **URL:** <https://ntrs.nasa.gov/citations/19750021165>
+- **Accessed:** 2026-12-22
+- **Relevance:** Strengths, moduli and fatigue curves of the cylinders' alloys.
+- **Key findings:**
+  - Yield, ultimate and modulus of half-hard Amzirc, NARloy-Z and annealed OFHC copper from 28 to 811 K, as curves.
+  - Fatigue at 0.002/s, Figs. 10, 19 and 27. OFHC copper and NARloy-Z at 810 K: 100 cycles at 2.3 and 5.9 percent, 1000 at 0.8 and 2.0.
+  - NARloy-Z yields at 198 MPa at 255 K and 122 MPa at 811 K, over the 100 MPa NOVA's store holds flat.
+
+## Low Cycle Fatigue Behavior of GRCop-42 at Cryogenic, Ambient, and Elevated Temperatures, G. Demeneghi, P. Gradl, A. Diaz and K. Hazeli, TMS 2024
+
+- **URL:** <https://ntrs.nasa.gov/citations/20240002513>
+- **Accessed:** 2026-12-23
+- **Relevance:** The fatigue curve of printed GRCop-42 that the shipped engine's life is read off.
+- **Key findings:**
+  - L-PBF and HIP, fully reversed strain ranges of 0.7, 1.0 and 2.0 percent at -195, 21, 200, 400, 600 and 800 degC, three specimens each. The averages are read off the figures to about 2 percent.
+  - At 2.0 percent the lives are 609 cycles at 21 degC, 235 at 400 and 161 at 800. At 0.7 percent they are 6680, 2460 and 1780.
+  - Wrought bar shows no such fall: AIAA-2019-4228, Fig. 2, pools room temperature to 600 degC, about 600 cycles at 2.0 percent and 10000 at 0.7.
+
 ## Sources looked for and not obtained
+
+- **The journal version of the GRCop-42 fatigue work** (Fatigue & Fracture of Engineering Materials & Structures, 2025, doi 10.1111/ffe.14526). Its preprint server refused the request, so the conference slides stand in.
+- **Cycles to failure of a printed GRCop-42 chamber, or of any chamber with round channels.** None was found.
 
 - **A test of a line printed into a ring scroll, or of any joint whose branch is the wider pipe.** None was found, so the joint is cross-checked and not validated.
 - **A test of a pressurized roofed or teardrop section, or of a printed regenerative jacket taken to burst.** None was found, so the roof is cross-checked and the jacket's ring unvalidated.

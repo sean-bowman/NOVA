@@ -159,6 +159,17 @@
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The jacket's ring check is unvalidated."}
             ]
         },
+        "wallLife": {
+            "name": "Hot wall life under repeated firings",
+            "status": "compared",
+            "reference": "NASA's thermally cycled cylinders (Quentmeyer, NASA TM X-73665, 1977), and the worked examples of the method's source (Porowski, Badlani and Kasraie, NASA CR-165585, 1981)",
+            "result": "Reproduces the source's two worked examples within 1 percent. Against 17 cylinders of copper alloys it gives 0.04 to 1.4 times the measured cycles, and with the standard's factors it is under every one. A bound to design by, not a prediction.",
+            "gap": "A cycled chamber with round channels, or of printed GRCop-42: the cylinders had neither.",
+            "sources": [
+                {"path": "src/NOVA/wallLife.py", "quote": "Against 17 of the copper cylinders NASA cycled to failure it is a rule to design by and not a prediction."},
+                {"path": "validation/hotWallLife/README.md", "quote": "With the standard's factors the life is under the measured one for every cylinder"}
+            ]
+        },
         "hotWallMargins": {
             "name": "Hot wall margins",
             "status": "crossCheck",

@@ -166,6 +166,7 @@
   "yieldFOS": 1.1,
   "ultimateFOS": 1.4,
   "pressureFOS": null,
+  "firingCycles": null,
   "plotsEnabled": true,
   "export": true,
   "fusedPart": false,

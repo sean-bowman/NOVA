@@ -116,6 +116,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
+        - Firings the hot wall is to stand (firingCycles)
 
     Program Options:
         - One plotting switch (plotsEnabled)
@@ -460,6 +461,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
         nozzle.ultimateFOS                    = valueOr('ultimateFOS', 1.40)
         nozzle.pressureFOS                    = valueOr('pressureFOS', None)
+        nozzle.firingCycles                   = valueOr('firingCycles', None)
 
         # -- Program Options -- #
         #
@@ -786,6 +788,11 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             raise InvalidInputError(
                 message = f'{key} is a factor of safety: the load a body is checked at, over the load it carries.',
                 parameterName = key, value = factor, validRange = '>= 1 [-]' + (', or null' if key == 'pressureFOS' else ''))
+
+    if nozzle.firingCycles is not None and not nozzle.firingCycles >= 1.0:
+        raise InvalidInputError(
+            message = 'firingCycles is how many firings the hot wall is to stand, or null for no margin on its life.',
+            parameterName = 'firingCycles', value = nozzle.firingCycles, validRange = '>= 1 [-], or null')
 
     # A line leaves a volute's throat for one of the fittings NOVA holds dimensions of
     for side in ('inlet', 'outlet'):

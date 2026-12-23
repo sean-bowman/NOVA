@@ -571,6 +571,7 @@ class Nozzle:
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
         self.pressureFOS: float | None                     = None     # [-] on ultimate under pressure alone, None by the line's bore
+        self.firingCycles: float | None                    = None     # [-] firings the hot wall is to stand, None for no margin on its life
 
         # Volute Outputs
         self.inletVolute: Any                         = None     # Volute object; set when volute is built
@@ -594,6 +595,7 @@ class Nozzle:
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
+        self.hotWallLife: Any                         = None     # wallLife.HotWallLife, None where the alloy has no fatigue curve
         self.outletVolute: Any                        = None     # Volute object; set when volute is built
         self.xOutletVolute                            = None     # [m]
         self.yOutletVolute                            = None     # [m]
@@ -1407,6 +1409,7 @@ class Nozzle:
         self.regenChannelSolution = state
         self.checkJacket()
         self.checkHotWall()
+        self.checkHotWallLife()
 
     def keepMargins(self, models: set, margins: list) -> None:
 
@@ -1446,6 +1449,21 @@ class Nozzle:
             return
         margins, summary, warning = found
         self.keepMargins({'hotWallMargins'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
+    def checkHotWallLife(self) -> None:
+
+        '''How many firings the hot wall lasts, against `firingCycles` where it is set (`wallLife.checkHotWallLife`).'''
+
+        from .wallLife import checkHotWallLife
+
+        found = checkHotWallLife(self)
+        if found is None:
+            return
+        self.hotWallLife, margins, summary, warning = found
+        self.keepMargins({'wallLife'}, margins)
         print(summary)
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)
@@ -2023,7 +2041,7 @@ class Nozzle:
 
         # Read inputs
         self.setInputs(inputsPath = configPath)
-        self.structuralMargins, self.jacketShellNeeded = None, None
+        self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())

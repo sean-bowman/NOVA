@@ -106,14 +106,14 @@ with sharp corners (Roark). Over a circle it is held to a plane-strain finite-el
 of the jacket, whose solver reproduces Jeffery's exact stress over a pressurized hole near a free face
 within 0.12 percent (`validation/hotWall`): the beam's bending is 1.15
 to 2.6 times the solution's, on the safe side in every case. The thermal strain is a bound, and no test
-stands behind it. Life under repeated firings is not checked.
+stands behind it. Life under repeated firings is `wallLife`'s.
 
 **The skirt's check is a bound, unvalidated.** Its test holds the bound over two rings tied together at
 any ratio of their stiffness.
 
 **What is not checked** is a squircle section's flat sides in bending, the stiffening a skirt or the
 jacket gives a joint, the closeout's local bending over a rectangular channel, the hot wall's
-bending and the ring's hoop force together, a rib in tension, fatigue, and the stress concentration at a crotch or at a roof's apex, which a net section check leaves out.
+bending and the ring's hoop force together, a rib in tension, fatigue anywhere but in the hot wall, and the stress concentration at a crotch or at a roof's apex, which a net section check leaves out.
 
 All units SI. Author: Sean Bowman
 
@@ -179,16 +179,17 @@ class Margin:
     body, check : str
         What is checked and where, 'inlet line' and 'joint under pressure'.
     mode : str
-        'yield' or 'ultimate'.
+        'yield' or 'ultimate', or how a wall that is fired again and again fails.
     stress, strength : float
-        At the design condition, and of the alloy there [Pa], or a strain and the alloy's elongation
-        [-] where `quantity` is 'strain'.
+        At the design condition, and of the alloy there [Pa], a strain and the alloy's elongation [-]
+        where `quantity` is 'strain', or the firings asked for and the wall's life where it is 'cycles' [-].
     factor : float
         Of safety [-].
     model : str
         The entry in docs/validationStatus.json the stress stands on.
     quantity : str
-        'stress', or 'strain' for a load a displacement drives, which the standard checks by strain.
+        'stress', 'strain' for a load a displacement drives, which the standard checks by strain, or
+        'cycles' for a life.
 
     '''
 
@@ -989,7 +990,8 @@ def ringLoads(source) -> dict | None:
     The coolant is taken at its inlet pressure, the highest it has in the jacket, and the shell at the
     warmest of its inlet, outlet and room temperatures. The hot wall is at its metal's gas-side
     temperature, which under a barrier coating is the coating's inner face: the coating's surface can
-    stand thousands of kelvin over the metal that carries the load. The gas pushes on the walls
+    stand thousands of kelvin over the metal that carries the load. Where two passes' channels run side by
+    side it is the hotter of the walls over them. The gas pushes on the walls
     downstream of the cooled length as well, so a radiation-cooled extension's push joins the jacket's.
 
     Returns:
@@ -1010,6 +1012,12 @@ def ringLoads(source) -> dict | None:
     axial, radius, pressure, depth, temperature = (np.asarray(values, dtype = float) for values in needed)
     if len({len(axial), len(radius), len(pressure), len(depth), len(temperature)}) != 1:
         return None
+    circuit = getattr(source, 'coolantCircuitSolution', None)
+    if circuit is not None:
+        results = circuit.down.results
+        beside = np.asarray(results.get('metalWallTemperature', results['wallTemperature']), dtype = float)
+        temperature = temperature.copy()
+        temperature[circuit.down.stations] = np.maximum(temperature[circuit.down.stations], beside)
     warmest = max(293.15, float(source.coolantInitialTemperature), float(source.coolantExitTemperature or 0.0))
     factors = SafetyFactors(float(source.yieldFOS or 1.10), float(source.ultimateFOS or 1.40), source.pressureFOS)
     return {'axial': axial, 'gasRadius': radius, 'gasPressure': pressure, 'channelDepth': depth,

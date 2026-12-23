@@ -1111,6 +1111,9 @@ groups = [
               help = 'What a margin on ultimate strength is written with under pressure alone. Blank takes the '
                      'standard\'s by the line\'s bore: 1.5 over 2 in, 2.5 down to 1.5 in and 4.0 under it, and '
                      '1.5 for a volute and the jacket.'),
+        Field('firingCycles', 'Firings to stand', 'float', default = None, showWhen = _coolingOn,
+              help = 'Firings the engine is to be good for. The hot wall\'s life gets a margin against it, 4 on the '
+                     'firings and 1.15 on the strain as NASA-STD-5012C asks. Blank reports the life alone.'),
         Field('makeInletVolute', 'Generate inlet volute', 'bool', default = False, fold = 'Inlet volute',
               help = 'Build the inlet manifold volute that feeds the channels. On a '
                      'one-and-a-half-pass jacket it is a ring scroll of circular section on the '

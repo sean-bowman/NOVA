@@ -30,6 +30,7 @@ python featureShowcase/buildModelComparisons.py    # the selectable thermal and 
 python featureShowcase/buildCoolingShowcase.py     # the shipped engine and the example engines, about 35 minutes
 python featureShowcase/buildPrintShowcase.py       # the fused part's print check on each engine, about 25 minutes
 python featureShowcase/buildLineShowcase.py        # the feed and drain lines on the shipped engine, about 3 minutes
+python featureShowcase/buildWallLife.py            # the firings the shipped engine's hot wall lasts, about a minute
 python featureShowcase/buildFamiliesReportFigures.py  # figures for the contour families report
 python featureShowcase/buildCalorimeter40k.py figures # figures for the 40k calorimeter report
 python featureShowcase/buildReport.py             # renders the effort report and the design overview to HTML
@@ -57,6 +58,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `printCheckTilts.png` | The fused part's print check on one part standing each way up: the overhangs that need a support from outside, and those on passage walls that will not print. `printCheckStudy.json` holds the check on every engine at both tilts |
 | `printShapes.png` | What the shipped nozzle's part is drawn with to print on its exit plane and to be measured: the outlet volute's roof and skirt, and the three datums as finished and with their machining stock |
 | `feedLines.png` | The shipped nozzle with a line from each volute to a Grayloc hub, in half section through the throats, and the three fittings a line can end in, with their machining stock |
+| `hotWallLife.png` | The firings the shipped engine's hot wall lasts at each station of its jacket, to failure and within NASA-STD-5012C's factors, under the wall's two face temperatures. The method is a bound, 0.04 to 1.4 times the cycles measured on NASA's copper cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)) |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
 | `fieldPressure.png` | Static pressure over the same field, on a logarithmic scale |
