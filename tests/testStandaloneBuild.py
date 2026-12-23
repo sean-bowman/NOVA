@@ -43,7 +43,8 @@ def testTheCheckoutFilesNameWhatTheGuiReads():
 
     assert set(novaGui.checkoutFiles) == {_relative(validationStatus.summaryPath),
                                           _relative(configSchema.shippedConfigPath),
-                                          _relative(configSchema.lineFittingsPath)}
+                                          _relative(configSchema.lineFittingsPath),
+                                          _relative(configSchema.flangeJointsPath)}
 
 def testEverySolverAssetTheGuiOpensByNameIsACheckoutFile():
 

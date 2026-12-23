@@ -55,6 +55,7 @@ import os
 
 import numpy as np
 
+from .boltedJoint import FLANGESEALS, boltGrades, boltSizes, sealSections
 from .errors import InvalidInputError
 from .fusedPart import kernelsInstalled
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
@@ -116,6 +117,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Inlet volute (makeInletVolute, inletVoluteCrossSection, inletVoluteAlignment, etc.)
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
+        - Flanges to the injector and an extension (injectorFlange, extensionFlange, flangeSeal, etc.)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
         - Firings the hot wall is to stand (firingCycles)
 
@@ -160,6 +162,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         for key in ('plotsEnabled', 'export', 'fusedPart', 'printDatums',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
                     'inletVoluteSkirt', 'outletVoluteSkirt',
+                    'injectorFlange', 'extensionFlange',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
                 inputsPath[key] = 'on' if inputsPath[key] else 'off'
@@ -183,7 +186,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 return [float(entry) for entry in value]
             return valueOr(name, default)
 
-        # A fitting's size, a name whose digits a file may carry as a number
+        # A size's name, whose digits a file may carry as a number
         def sizeOr(name):
             value = inputsPath.get(name)
             if value is None or value == '' or (isinstance(value, float) and np.isnan(value)):
@@ -458,6 +461,21 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.outletLineForce                = valueOr('outletLineForce', 0.0)
         nozzle.outletLineMoment               = valueOr('outletLineMoment', 0.0)
         nozzle.lineBendRadius                 = valueOr('lineBendRadius', 1.5)
+        # The flanges the jacket bolts to its injector and an extension by (interfaceFlanges). An unset size,
+        # count, seal section or thickness is the one that carries the load with the least metal
+        nozzle.injectorFlange                 = nameOr('injectorFlange', 'off')
+        nozzle.injectorFlangeForce            = valueOr('injectorFlangeForce', 0.0)
+        nozzle.injectorFlangeMoment           = valueOr('injectorFlangeMoment', 0.0)
+        nozzle.injectorFlangeStandoff         = valueOr('injectorFlangeStandoff', None)
+        nozzle.extensionFlange                = nameOr('extensionFlange', 'off')
+        nozzle.extensionFlangeForce           = valueOr('extensionFlangeForce', 0.0)
+        nozzle.extensionFlangeMoment          = valueOr('extensionFlangeMoment', 0.0)
+        nozzle.flangeSeal                     = nameOr('flangeSeal', 'cRing')
+        nozzle.flangeSealSection              = sizeOr('flangeSealSection')
+        nozzle.flangeBoltGrade                = nameOr('flangeBoltGrade', 'A453 660')
+        nozzle.flangeBoltSize                 = sizeOr('flangeBoltSize')
+        nozzle.flangeBoltCount                = valueOr('flangeBoltCount', None)
+        nozzle.flangeThickness                = valueOr('flangeThickness', None)
         # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
         # on pressure is the standard's for the line's bore
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
@@ -808,6 +826,42 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         raise InvalidInputError(
             message = 'firingCycles is how many firings the hot wall is to stand, or null for no margin on its life.',
             parameterName = 'firingCycles', value = nozzle.firingCycles, validRange = '>= 1 [-], or null')
+
+    # The flanges stand on the jacket the channels run in, sealed and bolted with parts NOVA holds dimensions of
+    for end in ('injector', 'extension'):
+        key = f'{end}Flange'
+        if getattr(nozzle, key) not in ('on', 'off'):
+            raise InvalidInputError(
+                message = f"{key} is 'on' or 'off'.", parameterName = key, value = getattr(nozzle, key), validRange = 'on, off')
+        if getattr(nozzle, key) == 'on' and nozzle.makeCoolingChannels == 'off':
+            raise InvalidInputError(
+                message = f'{key} joins the cooled jacket to the next part, and the channels are off.',
+                parameterName = key, value = 'on', validRange = "'off' without cooling channels")
+        for name in (f'{key}Force', f'{key}Moment'):
+            if not getattr(nozzle, name) >= 0.0:
+                raise InvalidInputError(
+                    message = f'{name} is the size of what pulls the joint open besides the gas, zero or more.',
+                    parameterName = name, value = getattr(nozzle, name), validRange = '>= 0')
+    if nozzle.injectorFlange == 'on' or nozzle.extensionFlange == 'on':
+        sections = sealSections(nozzle.flangeSeal) if nozzle.flangeSeal in FLANGESEALS else []
+        for key, held in (('flangeSeal', FLANGESEALS), ('flangeSealSection', [None, *sections]),
+                          ('flangeBoltGrade', boltGrades()), ('flangeBoltSize', [None, *boltSizes()])):
+            if getattr(nozzle, key) not in held:
+                names = ', '.join(str(name) for name in held if name is not None)
+                raise InvalidInputError(
+                    message = f"{key} must be one of {names}{', or null to have it chosen' if None in held else ''}.",
+                    parameterName = key, value = getattr(nozzle, key), validRange = names)
+        count = nozzle.flangeBoltCount
+        if count is not None and not (count >= 4 and float(count).is_integer()):
+            raise InvalidInputError(
+                message = 'flangeBoltCount is a whole number of bolts, four or more, or null to have it chosen.',
+                parameterName = 'flangeBoltCount', value = count, validRange = '>= 4 [-], or null')
+        nozzle.flangeBoltCount = None if count is None else int(count)
+        for key in ('flangeThickness', 'injectorFlangeStandoff'):
+            if getattr(nozzle, key) is not None and not getattr(nozzle, key) > 0.0:
+                raise InvalidInputError(
+                    message = f'{key} is a length [m] and must be positive, or null.',
+                    parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m], or null')
 
     # A line leaves a volute's throat for one of the fittings NOVA holds dimensions of
     for side in ('inlet', 'outlet'):

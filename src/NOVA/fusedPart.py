@@ -42,6 +42,11 @@ given to it without either:
   (`ExactPart._swept`). Faces that share one creased surface lose about one crossing in fifty where
   channels break into a squircle bore at its corner.
 
+**Filled hollows.** Bodies that cross at a shallow angle can shut in a hollow a fraction of a millimeter
+across, too thin to draw a body clear of and too small to print. Each kernel fills every hollow of the
+metal under `largestFilled` before the passages are cut, and the report says how many. A larger one stays,
+and the print check names it.
+
 Where nothing but channels with corners is cut from the jacket, one wedge of it is cut and its copies
 are sewn together (`ExactPart._sewnFromOnePitch`). Cutting them all, the boolean ran past forty
 minutes on the SSME-like example's 390 channels.
@@ -127,6 +132,7 @@ finestChord = 0.005             # [mm] the closest the mesh is refined to while 
 volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kernels
 areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
+largestFilled = 1.0             # [mm^3] of a hollow shut in where bodies cross, that is filled with metal
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
 childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
 pitchName = 'channel pitch'     # what the mesh part calls one pitch's passages, joined into one mesh
@@ -254,6 +260,35 @@ class PartBodies:
 
         return self.copies * sum(len(body.openEnds) for body in self.pitch) + sum(len(body.openEnds) for body in self.bores)
 
+def jacketSection(nozzle) -> tuple:
+
+    '''
+
+    The jacket's closed meridional outline, alone and with what shares its end faces.
+
+    Returns:
+    --------
+    tuple
+        The jacket's own outline, its gas side first, then its aft end, its shell and its forward end; the
+        same with the shrouds joined on; and the outlines past the jacket's by name. Each is a list of
+        (axial, radial) pieces in the export frame [mm].
+
+    '''
+
+    from .exports import jacketOutline
+
+    def inMillimeters(pieces: list) -> list:
+
+        return [(np.asarray(axial, dtype = float) * 1e3, np.asarray(radial, dtype = float) * 1e3) for axial, radial in pieces]
+
+    outline = inMillimeters(jacketOutline(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed,
+                                          nozzle.xNozzleShell, nozzle.rNozzleShell))
+    # The outlines past the jacket's are in NOVA's own axial direction
+    others = {key: [(-axial, radial) for axial, radial in inMillimeters(getattr(nozzle, key))]
+              for key in ('inletShroudOutline', 'outletShroudOutline', 'inletCollarOutline')
+              if getattr(nozzle, key, None) is not None}
+    return outline, spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key]), others
+
 def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
 
     '''
@@ -279,7 +314,8 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
 
     '''
 
-    from .exports import _sectionDegree, exportFrame, jacketOutline, voluteArrays, voluteSectionDegree
+    from .exports import _sectionDegree, exportFrame, voluteArrays, voluteSectionDegree
+    from .interfaceFlanges import ENDS, joinFlange
     from .printPreparation import endFace, endFaceRing
     from .materials import wallMaterialCurves
 
@@ -289,11 +325,6 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
                       'no jacket. Switch makeCoolingChannels on.',
             parameterName = 'makeCoolingChannels', value = nozzle.makeCoolingChannels, validRange = 'on')
 
-    def inMillimeters(pieces: list, scale: float = 1e3) -> list:
-
-        return [(np.asarray(axial, dtype = float) * scale, np.asarray(radial, dtype = float) * scale)
-                for axial, radial in pieces]
-
     def grid(body: str, sectionOnAxis: int = 0) -> np.ndarray | None:
 
         arrays = [getattr(nozzle, f'{c}{body}', None) for c in 'xyz']
@@ -302,14 +333,9 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         points = np.stack(exportFrame(*arrays), axis = -1)
         return np.transpose(points, (1, 0, 2)) if sectionOnAxis == 1 else points
 
-    # -- Metal of revolution. The outlines past the jacket's are in NOVA's own axial direction -- #
-    outline = inMillimeters(jacketOutline(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed,
-                                          nozzle.xNozzleShell, nozzle.rNozzleShell))
+    # -- Metal of revolution -- #
+    outline, joined, others = jacketSection(nozzle)
     endFaces = (outline[1], outline[3])
-    others = {key: [(-axial, radial) for axial, radial in inMillimeters(getattr(nozzle, key))]
-              for key in ('inletShroudOutline', 'outletShroudOutline', 'inletCollarOutline')
-              if getattr(nozzle, key, None) is not None}
-    joined = spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key])
 
     # -- One pitch of passages -- #
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
@@ -336,10 +362,16 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         smallestHole = 1e3 * float(getattr(nozzle, 'printSmallestHole', 1e-3 * defaults.smallestHole)),
         machiningStock = 1e3 * float(getattr(nozzle, 'printMachiningStock', 0.0) or 0.0))
 
-    # -- The jacket. Each end face no shroud starts on and no channel opens through is squared to the
-    # axis and carried out by the machining stock, by a ring that shares the face (`endFaceRing`) -- #
-    plain = []
+    # -- The jacket. A flange stands on its end in place of the face, its own stock on it already. Each other
+    # end face no shroud starts on and no channel opens through is squared to the axis and carried out by the
+    # machining stock, by a ring that shares the face (`endFaceRing`) -- #
+    plain, flanged = [], {ENDS[end]: flange for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items()}
     for outward in (-1.0, 1.0):
+        if outward in flanged:
+            path = [(-1e3 * axial, 1e3 * radial) for axial, radial in flanged[outward].path]
+            joined = joinFlange(joined, path, outward)
+            plain.append(outward)
+            continue
         face = endFace(joined, outward)
         if face is None or any(_opensAt(body.grid, -end, (face,)) for body in pitch for end in body.openEnds):
             continue
@@ -387,6 +419,12 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
             trims += [Swept(f'{side} bolt hole {k + 1}', np.stack(exportFrame(*hole), axis = -1))
                       for k, hole in enumerate(line.boltHoles())]
 
+    # -- The interface flanges' bolt holes, blind at their tap drill and coned at the bottom -- #
+    for flange in flanged.values():
+        for label, holes in (('hole', flange.boltHoles()), ('hole tip', flange.holeTips())):
+            trims += [Swept(f'{flange.end} flange {label} {k + 1}', np.stack(exportFrame(*hole), axis = -1))
+                      for k, hole in enumerate(holes)]
+
     # -- The datums, on the end face that stands on the plate and on the shell -- #
     if getattr(nozzle, 'printDatums', 'off') == 'on':
         datums = _partDatums(nozzle, outline[2], joined, plain, metal, printing)
@@ -433,6 +471,7 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
     '''
 
     from .exports import exportFrame
+    from .interfaceFlanges import ENDS
     from .printPreparation import axialUp, endFace
 
     # The end on the plate looks along the export frame's X as NOVA's own axial direction builds: the
@@ -447,7 +486,9 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
                              'the plate, and that end is not a plain face: channels open through it or climb from it to '
                              'a volute. Switch printDatums off, or print the part the other way up.', check = 'datums')
 
-    blocked = []
+    # A flange is part of the jacket's own outline, so the stretch of shell it stands on is counted apart
+    flanges = {ENDS[end]: flange for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items()}
+    blocked = [tuple(sorted(-1e3 * axial for axial in flange.axialRange)) for flange in flanges.values()]
     for body in metal[1:]:
         if isinstance(body, Swept):
             axial = body.grid[..., 0]
@@ -481,12 +522,14 @@ def _partDatums(nozzle, shell: tuple, joined: list, plain: list, metal: list, pr
     places = [('throat plane', 0.0),
               ('forward end of the jacket' if far > 0 else 'aft end of the jacket',
                far * max(float(np.max(far * np.asarray(axial))) for axial, _ in joined))]
+    places += [(f'{flange.end} flange face', -1e3 * flange.face) for flange in flanges.values()]
     position, clocking = (getattr(nozzle, key, None) for key in ('datumBandPosition', 'datumFlatClocking'))
     settings = datumFeatures.DatumSettings(
         position = None if position is None else -1e3 * float(position), width = 1e3 * float(nozzle.datumBandWidth),
         height = 1e3 * float(nozzle.datumBandHeight), clocking = None if clocking is None else float(clocking))
     return datumFeatures.layout(settings, endFace(joined, outward), outward, shell, blocked, throats, places,
-                                printing.machiningStock, printing.overhangAngle, 0.5e3 * thinnestShell(nozzle), faces)
+                                printing.machiningStock, printing.overhangAngle, 0.5e3 * thinnestShell(nozzle), faces,
+                                openings = 1e6 * flanges[outward].holeArea if outward in flanges else 0.0)
 
 def spliceOutlines(outline: list, others: list) -> list:
 
@@ -866,15 +909,9 @@ def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance
 # -- The mesh part -- #
 #----------------------------------------------------------------------#
 
-def meshSurfaces(triangles: np.ndarray) -> list:
+def _separateSurfaces(triangles: np.ndarray) -> tuple:
 
-    '''
-
-    The Euler characteristic of each closed surface of a triangle mesh, in ascending order.
-
-    A closed triangle mesh has three edges to every two facets, so chi = V - E + F = V - F / 2.
-
-    '''
+    '''How many separate surfaces a triangle mesh has, and which one each used vertex and each facet is on.'''
 
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -885,8 +922,20 @@ def meshSurfaces(triangles: np.ndarray) -> list:
     surfaces, label = connected_components(
         coo_matrix((np.ones(len(links), dtype = np.int8), (links[:, 0], links[:, 1])), shape = (count, count)),
         directed = False)
-    vertices = np.bincount(label, minlength = surfaces)
-    facets = np.bincount(label[triangles[:, 0]], minlength = surfaces)
+    return surfaces, label, label[triangles[:, 0]]
+
+def meshSurfaces(triangles: np.ndarray) -> list:
+
+    '''
+
+    The Euler characteristic of each closed surface of a triangle mesh, in ascending order.
+
+    A closed triangle mesh has three edges to every two facets, so chi = V - E + F = V - F / 2.
+
+    '''
+
+    surfaces, vertexSurface, facetSurface = _separateSurfaces(triangles)
+    vertices, facets = (np.bincount(label, minlength = surfaces) for label in (vertexSurface, facetSurface))
     return sorted(int(v) - int(f) // 2 for v, f in zip(vertices, facets))
 
 class MeshPart:
@@ -931,6 +980,7 @@ class MeshPart:
         self.metal = self._union(metal)
         if trims:
             self.metal = self.metal - self._union(trims)
+        self.metal, self.filled = self._withoutSpecks(self.metal)
         self.pitchSurfaces, self.metalSurfaces = (meshSurfaces(self._facets(solid)) for solid in (onePitch, self.metal))
         self.passages = self._union(turned + bores)
         self.part = self.metal - self.passages
@@ -966,6 +1016,25 @@ class MeshPart:
     def _union(self, solids: list):
 
         return self._kernel.Manifold.batch_boolean(solids, self._kernel.OpType.Add)
+
+    def _withoutSpecks(self, solid) -> tuple:
+
+        '''A solid with every hollow under `largestFilled` filled, and the volume of each [mm^3].'''
+
+        mesh = solid.to_mesh64()
+        vertices, triangles = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts, dtype = np.int64)
+        surfaces, _, surface = _separateSurfaces(triangles)
+        if surfaces == 1:
+            return solid, []
+        # A hollow's wall faces into it, so the volume it encloses comes out negative
+        a, b, c = (vertices[triangles[:, k]] for k in range(3))
+        volumes = np.bincount(surface, np.einsum('ij,ij->i', a, np.cross(b, c)) / 6.0, minlength = surfaces)
+        specks = np.nonzero((volumes < 0.0) & (volumes > -largestFilled))[0]
+        plugs = []
+        for k in specks:
+            used, corners = np.unique(triangles[surface == k], return_inverse = True)
+            plugs.append(self._closed('filled hollow', vertices[used], corners.reshape(-1, 3)[:, ::-1]))
+        return self._union([solid, *plugs]) if plugs else solid, [float(-volumes[k]) for k in specks]
 
     @staticmethod
     def _facets(solid) -> np.ndarray:
@@ -1164,6 +1233,7 @@ class ExactPart:
         report('Fusing the metal')
         self.shape = self._boolean(BRepAlgoAPI_Fuse(), metal[:1], metal[1:])
         self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
+        self.shape, self.filled = _withoutSpecks(self.shape)
         self.metalSurfaces = exactSurfaces(self.shape)
 
     def cut(self, pitchSurfaces: list | None = None) -> 'ExactPart':
@@ -1581,6 +1651,35 @@ def sizesOf(shape) -> tuple:
     return (sum(count * integral(BRepGProp_Vinert, face, 1e-7) for _, face, count in kinds),
             sum(count * integral(BRepGProp_Sinert, face, 1e-6) for _, face, count in kinds))
 
+def _withoutSpecks(shape) -> tuple:
+
+    '''An exact shape of one solid with every hollow under `largestFilled` filled, and the volume of each [mm^3].'''
+
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from OCP.BRepClass3d import BRepClass3d
+    from OCP.BRepGProp import BRepGProp_Domain, BRepGProp_Face, BRepGProp_Vinert
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
+    from OCP.TopoDS import TopoDS
+
+    solids, shells = (_shapesOf(shape, kind) for kind in (TopAbs_SOLID, TopAbs_SHELL))
+    if len(solids) != 1 or len(shells) == 1:
+        return shape, []
+    outer = BRepClass3d.OuterShell_s(TopoDS.Solid(solids[0]))
+    kept, filled = BRepBuilderAPI_MakeSolid(outer), []
+    for shell in shells:
+        if shell.IsSame(outer):
+            continue
+        # Measured about a point of its own: about the origin a speck is a small difference of large fluxes
+        near = BRep_Tool.Pnt_s(TopoDS.Vertex(_shapesOf(shell, TopAbs_VERTEX)[0]))
+        volume = abs(sum(float(BRepGProp_Vinert(BRepGProp_Face(face), BRepGProp_Domain(face), near, 1e-4).Mass())
+                         for face in map(TopoDS.Face, _shapesOf(shell, TopAbs_FACE))))
+        if volume < largestFilled:
+            filled.append(volume)
+        else:
+            kept.Add(TopoDS.Shell(shell))
+    return kept.Solid() if filled else shape, filled
+
 def exactSurfaces(shape) -> list:
 
     '''
@@ -1794,6 +1893,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         'density_kgm3':        bodies.density,
         'surfaceArea_mm2':     area,
         'coolantVolume_mm3':   float(sum(networks)),
+        'filledHollows':       {'count': len(exact.filled), 'volume_mm3': float(sum(exact.filled))},
         'checks': {
             'networks':             {'found': len(networks), 'expected': bodies.networks},
             'openings':             {'found': mesh.openings(), 'expected': bodies.openings},

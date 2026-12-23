@@ -301,7 +301,7 @@ def datumFrame(plane: float, outward: float, clocking: float) -> tuple:
     return np.array([plane, 0.0, 0.0]), np.vstack([x, np.cross(z, x), z]) + 0.0     # no negative zeros
 
 def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, blocked: list, throats: list,
-           places: list, stock: float, overhangAngle: float, root: float, faces: list = ()) -> dict:
+           places: list, stock: float, overhangAngle: float, root: float, faces: list = (), openings: float = 0.0) -> dict:
 
     '''
 
@@ -332,6 +332,8 @@ def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, b
     faces : list
         (name, center, direction) of each face the rest of the feed system meets, its center [mm] and
         the way it looks.
+    openings : float
+        Area of the holes cut in the end face, a flange's bolt holes [mm^2].
 
     Returns:
     --------
@@ -393,7 +395,7 @@ def layout(settings: DatumSettings, face: tuple, outward: float, shell: tuple, b
         'report': {
             'A': {'feature': 'end face on the plate', 'axial_mm': -(plane - outward * stock), 'printedAxial_mm': -plane,
                   'innerRadius_mm': inner, 'outerRadius_mm': outer, 'outward': outward,
-                  'area_mm2': math.pi * (outer**2 - inner**2)},
+                  'area_mm2': math.pi * (outer**2 - inner**2) - openings},
             'B': {'feature': 'band on the shell', 'radius_mm': finished, 'height_mm': settings.height,
                   'printedRadius_mm': radius,
                   'fromA_mm': land, 'printedAxial_mm': sorted(-float(a) for a in pieces[1][0]),

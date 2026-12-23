@@ -424,6 +424,28 @@ def resultRows(nozzle) -> tuple:
                 row(feed, '  fitting rating, in its own steel', rating, '{:.0f}', 'Pa')
             row(feed, '  moment the fitting can take', line.momentCapacity, '{:.0f}', 'N m')
 
+    # The flanges at the jacket's ends: what the next part has to match, and what is cut after the build
+    flanges = getattr(nozzle, 'interfaceFlanges', None)
+    if flanges:
+        joints = section('Interface flanges')
+        for flange in flanges.values():
+            found = flange.summary()
+            row(joints, f'{flange.end.capitalize()} flange', f'{flange.shape}, {found["bolts"]}')
+            row(joints, '  face at', found['face_mm'], '{:.1f}', 'mm')
+            row(joints, '  bore', found['bore_mm'], '{:.1f}', 'mm')
+            row(joints, '  outside', found['outside_mm'], '{:.1f}', 'mm')
+            row(joints, '  thickness', found['thickness_mm'], '{:.1f}', 'mm')
+            row(joints, '  bolt circle', found['boltCircle_mm'], '{:.1f}', 'mm')
+            row(joints, '  tap drill', found['tapDrill_mm'], '{:.2f}', 'mm')
+            row(joints, '  hole depth', found['holeDepth_mm'], '{:.1f}', 'mm')
+            row(joints, '  preload per bolt', 1e-3*found['preload_N'], '{:.1f}', 'kN')
+            row(joints, '  seal', found['seal'])
+            row(joints, '  gland outside', found['glandOutside_mm'], '{:.2f}', 'mm')
+            row(joints, '  gland width', found['glandWidth_mm'], '{:.2f}', 'mm')
+            row(joints, '  gland depth', found['glandDepth_mm'], '{:.2f}', 'mm')
+            row(joints, '  load to part it', 1e-3*found['load_N'], '{:.1f}', 'kN')
+            row(joints, '  turn over the 0.3 deg allowed', found['rigidityIndex'], '{:.2f}')
+
     # What each body holds against what it carries, every check with its factor of safety
     margins = getattr(nozzle, 'structuralMargins', None)
     if margins:

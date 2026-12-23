@@ -51,7 +51,8 @@ assetFolder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
 
 # The checkout the package runs from, and the files of it the GUI reads
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-checkoutFiles = ('docs/validationStatus.json', 'src/NOVA/assets/NOVANozzle.json', 'src/NOVA/assets/lineFittings.json')
+checkoutFiles = ('docs/validationStatus.json', 'src/NOVA/assets/NOVANozzle.json', 'src/NOVA/assets/lineFittings.json',
+                 'src/NOVA/assets/flangeJoints.json')
 
 def missingCheckoutFiles() -> list:
 
