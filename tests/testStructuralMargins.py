@@ -484,6 +484,41 @@ class TestARoof:
         with pytest.raises(ValueError, match = 'no roofed wall'):
             structuralMargins.roofWallRatio(pressure, 0.52 * pressure, 45.0)
 
+class TestAPointedArch:
+
+    '''The pointed arch that would replace the flat roof, as validation/roofBending/pointedArch.py recorded it.'''
+
+    @pytest.fixture(scope = 'class')
+    def study(self):
+
+        with open(os.path.join(repositoryRoot, 'validation', 'roofBending', 'results', 'pointedArch.json'), encoding = 'utf-8') as handle:
+            return json.load(handle)
+
+    def testNoArchOfASmallerRadiusMeetsTheBoreAndTheLimit(self, study):
+
+        assert study['smallestArchRadius'] == pytest.approx(1.0 / (1.0 - math.sin(math.radians(study['overhangAngle']))))
+
+    def testItsFlatRoofIsTheOneNovaSizes(self, study):
+
+        flat = next(case for case in study['frame'] if case['archRadius'] is None)
+        assert flat['sizedWall'] == pytest.approx(structuralMargins.roofWallRatio(1.0, study['allowableOverPressure'],
+                                                                                  study['overhangAngle']), rel = 1e-6)
+
+    def testTheFrameSizesEveryArchThickerThanTheFlatRoof(self, study):
+
+        flat, *arches = sorted(study['frame'], key = lambda case: -1.0 if case['archRadius'] is None else 1.0 / case['archRadius'])
+        assert all(arch['sizedWall'] > flat['sizedWall'] for arch in arches)
+        walls = [arch['sizedWall'] for arch in arches]
+        assert walls == sorted(walls), 'the smaller the arch radius, the thicker its wall'
+
+    def testTheSolutionFindsEveryArchCarryingMoreThanTheFlatRoof(self, study):
+
+        for case in study['solution']:
+            if case['archRadius'] is not None:
+                flat = next(other for other in study['solution']
+                            if other['archRadius'] is None and other['wall'] == case['wall'] and other['size'] == case['size'])
+                assert case['largest'] > 1.1 * flat['largest']
+
 #----------------------------------------------------------------------#
 # -- A volute and its skirt -- #
 #----------------------------------------------------------------------#
