@@ -851,7 +851,7 @@ def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperatur
     The margins of the jacket's ring under the gas's and the coolant's pressure, at its weakest station.
 
     The stress is Tresca's intensity of the membrane stresses (`jacketStresses`). The section's strength
-    is its two ligaments' together, each at its own temperature: the hot wall at the gas-side wall's and
+    is its two ligaments' together, each at its own temperature: the hot wall at its metal's gas-side and
     the shell at `shellTemperature`. A net section's limit is reached when both have yielded, and a
     thermal stress, which is self-equilibrated, does not move it. The shell is one thickness or one per
     station [m].
@@ -987,8 +987,10 @@ def ringLoads(source) -> dict | None:
     state: the stations of the jacketed wall and the depth the shell closes over at each.
 
     The coolant is taken at its inlet pressure, the highest it has in the jacket, and the shell at the
-    warmest of its inlet, outlet and room temperatures. The gas pushes on the walls downstream of the
-    cooled length as well, so a radiation-cooled extension's push joins the jacket's.
+    warmest of its inlet, outlet and room temperatures. The hot wall is at its metal's gas-side
+    temperature, which under a barrier coating is the coating's inner face: the coating's surface can
+    stand thousands of kelvin over the metal that carries the load. The gas pushes on the walls
+    downstream of the cooled length as well, so a radiation-cooled extension's push joins the jacket's.
 
     Returns:
     --------
@@ -999,8 +1001,10 @@ def ringLoads(source) -> dict | None:
 
     import numpy as np
 
+    # The solve reports the wall's surface and the metal under it apart; with no coating they are one
+    metal = (getattr(source, 'channelThermalResults', None) or {}).get('metalWallTemperature')
     needed = (source.xRegenNozzleTrimmed, source.rRegenNozzleTrimmed, source.regenSectionNearWallPressureTrimmed,
-              getattr(source, 'channelDepthTrimmed', None), source.channelWallTemperature)
+              getattr(source, 'channelDepthTrimmed', None), source.channelWallTemperature if metal is None else metal)
     if any(values is None for values in needed) or source.hotWallThickness is None:
         return None
     axial, radius, pressure, depth, temperature = (np.asarray(values, dtype = float) for values in needed)
@@ -1232,8 +1236,8 @@ def checkHotWall(nozzle) -> tuple | None:
 
     The hot wall's margins on a solved engine and the run's words on them.
 
-    The coolant is taken at its inlet pressure, as the jacket's ring takes it, and the wall at the metal's
-    gas-side temperature, under a barrier coating the coating's inner face.
+    The loads are the ring's (`ringLoads`): the coolant at its inlet pressure and the wall at the metal's
+    gas-side temperature.
 
     Returns:
     --------
@@ -1242,17 +1246,12 @@ def checkHotWall(nozzle) -> tuple | None:
 
     '''
 
-    import numpy as np
-
     loads, spans = ringLoads(nozzle), channelSpans(nozzle)
     if loads is None or spans is None:
         return None
-    temperature = loads['hotWallTemperature']
-    metal = (getattr(nozzle, 'channelThermalResults', None) or {}).get('metalWallTemperature')
-    if metal is not None and len(metal) == len(temperature):
-        temperature = np.asarray(metal, dtype = float)
-    margins = hotWallMargins(loads['axial'], *spans, loads['hotWall'], loads['gasPressure'], loads['coolantPressure'], temperature,
-                             float(nozzle.coolantInitialTemperature), loads['material'], loads['factors'])
+    margins = hotWallMargins(loads['axial'], *spans, loads['hotWall'], loads['gasPressure'], loads['coolantPressure'],
+                             loads['hotWallTemperature'], float(nozzle.coolantInitialTemperature), loads['material'],
+                             loads['factors'])
     least = worst(margins)
     summary = f'  Hot wall: least margin {least.value:+.2f} ({least.check}, {least.mode})'
     closes = {'stress': 'a thicker hot wall or narrower channels raise it',

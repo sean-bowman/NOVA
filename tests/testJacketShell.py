@@ -134,6 +134,18 @@ class TestTheShellAlongTheJacket:
         assert np.all(more >= zero) and np.all(more[zero > state.shellThickness] > zero[zero > state.shellThickness])
         assert structuralMargins.jacketStationMargins(**loads, shell = more)[above] == pytest.approx(np.full(above.sum(), 0.2), abs = 1e-9)
 
+    def testUnderACoatingTheShellIsSizedToTheMetalsTemperature(self):
+
+        bare = chamberAndNozzle()
+        metal = np.asarray(bare.channelWallTemperature).copy()
+        coated = chamberAndNozzle()
+        coated.channelWallTemperature = metal + 1500.0
+        coated.channelThermalResults = {'metalWallTemperature': metal}
+        assert jacketShell.shellAlongJacket(coated) == pytest.approx(jacketShell.shellAlongJacket(bare), abs = 0.0)
+        # On the coating's surface temperature the shell comes out thicker
+        coated.channelThermalResults = None
+        assert jacketShell.shellAlongJacket(coated).max() > 1.05 * jacketShell.shellAlongJacket(bare).max()
+
     def testAShellThatNoThicknessClosesStopsAtTheThickestTheCheckLooksFor(self):
 
         state = chamberAndNozzle()

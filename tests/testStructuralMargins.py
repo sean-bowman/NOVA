@@ -708,6 +708,8 @@ class TestTheHotWall:
         state.channelThermalResults = {'metalWallTemperature': np.full(41, 400.0)}
         coated = structuralMargins.checkHotWall(state)[0]
         assert coated[-1].stress < bare[-1].stress
+        # The ring reads the same metal
+        assert structuralMargins.ringLoads(state)['hotWallTemperature'] == pytest.approx(np.full(41, 400.0), abs = 0.0)
 
     def testANegativeMarginIsAWarning(self):
 
@@ -764,11 +766,43 @@ class TestOnTheEngine:
     def testTheShippedShellIsSizedToItsLoad(self, volutes):
 
         jacket = [margin for margin in volutes.structuralMargins if margin.body == 'jacket']
-        assert min(margin.value for margin in jacket) == pytest.approx(0.0, abs = 1e-9)
+        assert volutes.shellMargin > 0.0
+        assert min(margin.value for margin in jacket) == pytest.approx(volutes.shellMargin, abs = 1e-9)
         shell = np.asarray(volutes.shellThicknessTrimmed, dtype = float)
         assert shell.min() == float(volutes.shellThickness)
-        assert shell.max() == pytest.approx(volutes.jacketShellNeeded, rel = 1e-9)
-        assert volutes.jacketShellNeeded > float(volutes.shellThickness)
+        # The slack puts the thickest station over the uniform shell that just closes the margin
+        assert float(volutes.shellThickness) < volutes.jacketShellNeeded < shell.max() < 1.05 * volutes.jacketShellNeeded
+
+    def ringWithBending(self, nozzle, shell):
+
+        '''
+
+        The ring's margin on yield at every station with the hot wall's bending taken out of its share.
+
+        A rectangular section under a moment m and a force n, each over its own limit, yields through at
+        m + n^2 = 1, so the bending the coolant puts in the hot wall leaves it sqrt(1 - m) of its strength
+        for the ring's force.
+
+        '''
+
+        loads, spans = structuralMargins.ringLoads(nozzle), structuralMargins.channelSpans(nozzle)
+        wall, factor = loads['hotWall'], loads['factors'].onYield
+        hot = np.array([structuralMargins.strengths(loads['material'], value)[0] for value in loads['hotWallTemperature']])
+        cold = structuralMargins.strengths(loads['material'], loads['shellTemperature'])[0]
+        bending = np.array([structuralMargins.ligamentRatio(float(width / wall), float(corner / wall))[0] for width, corner in zip(*spans)])
+        moment = factor * (loads['coolantPressure'] - loads['gasPressure']) * bending / 1.5 / hot
+        stresses = structuralMargins.jacketStresses(loads['axial'], loads['gasRadius'], loads['gasPressure'], loads['channelDepth'],
+                                                    wall, shell, loads['coolantPressure'], loads['beyond'])
+        strength = (hot * wall * np.sqrt(np.clip(1.0 - moment, 0.0, None)) + cold * shell) / (wall + shell)
+        return strength / (factor * np.ptp(np.vstack(stresses), axis = 0)) - 1.0
+
+    def testTheShippedShellsSlackCoversTheHotWallsBending(self, volutes):
+
+        shell = np.asarray(volutes.shellThicknessTrimmed, dtype = float)
+        assert np.all(self.ringWithBending(volutes, shell) >= 0.0)
+        # A shell sized with no slack comes up short by about 0.015
+        bare = structuralMargins.jacketShellProfile(**structuralMargins.ringLoads(volutes), floor = float(volutes.shellThickness))
+        assert self.ringWithBending(volutes, bare).min() == pytest.approx(-0.0146, abs = 5e-4)
 
     def testTheShippedHotWallHoldsOnTheChannelsItWasBuiltWith(self, volutes):
 

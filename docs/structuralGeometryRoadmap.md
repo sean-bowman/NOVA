@@ -222,7 +222,7 @@ Each body's check lands with that body.
 - **A scroll.** Its wall by the same mean stress at the inner crotch of the torus it is, and its roof where it has one.
 - **A roof.** The teardrop is solved as a closed ring of its own shape by Castigliano's method, and its stress is the greatest membrane and bending stress round it on the wall's thickness, with the 1.5 credit on bending a rectangular section has (ASME BPVC VIII-2, 5.2.2.4). A roofed circular wall is sized to it.
 - **A skirt.** The strain its tie between the scroll and the jacket can be made to carry: no more than the whole free mismatch between the scroll's coolant and the coolant anywhere in the jacket, at the largest expansion coefficient the store holds.
-- **The jacket's ring.** The net section through a channel, the hot wall's and the shell's ligaments together. Round the ring they carry the gas's pressure times its radius and the coolant's pressure on the cut channel; along the axis, the gas's push on the walls downstream, with the thrust taken at the forward end. Each ligament's strength is at its own temperature, the hot wall at the gas-side wall's. The check runs at each station of the jacketed wall on that station's channel depth and shell, and the run also reports the uniform shell that would bring the least margin to zero.
+- **The jacket's ring.** The net section through a channel, the hot wall's and the shell's ligaments together. Round the ring they carry the gas's pressure times its radius and the coolant's pressure on the cut channel; along the axis, the gas's push on the walls downstream, with the thrust taken at the forward end. Each ligament's strength is at its own temperature, the hot wall at its metal's gas-side temperature, which under a barrier coating is the coating's inner face. The check runs at each station of the jacketed wall on that station's channel depth and shell, and the run also reports the uniform shell that would bring the least margin to zero.
 - **The hot wall.** The wall over a channel, on two loads. The coolant's pressure over the gas's bends it between the ribs, as a fixed beam whose thickness follows the channel's bore, with the 1.5 credit on bending. Its heat strains it against the cold jacket, by no more than the whole free mismatch with the coolant's inlet temperature held in two directions, and that is checked as a point strain.
 
 The route itself puts no bending in a line. Cut a pressurized line anywhere, and the pressure on the piece beyond the cut sums to one force along the line through the middle of the section, whatever the route. A turn costs the factor at the bend's inner side and nothing more.
@@ -231,7 +231,7 @@ A roof costs far more than its hoop wall. Pressure bends a teardrop toward a cir
 
 Under a uniform 2 mm shell the jacket's ring is at -0.41 on yield on the chamber's barrel, 134 mm forward of the throat. The shipped engine's shell is sized to the check instead (S12).
 
-The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain is at most 2.9 percent, just forward of the throat, with +2.31 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, brings the shipped ring from 0.00 to -0.015 on yield on the barrel.
+The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain is at most 2.9 percent, just forward of the throat, with +2.31 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, costs the shipped ring 0.015 on yield on the barrel. Its shell is sized to a margin of 0.02 (`shellMargin`) to cover that, which leaves +0.005 with both loads counted; a test holds every station to zero or better (`tests/testStructuralMargins.py`).
 
 The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). Beside scrolls sized by hoop stress alone, the joints of the shipped engine's lines collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found. Beside the shipped engine's roofed scrolls the balance holds at the line's own wall, so neither joint is thickened.
 
@@ -281,15 +281,16 @@ The shell is set once the channels are sized, since a sized shell reads the solv
 
 The ring check runs at each station on the depth the shell closes over there (`channelDepthTrimmed`), the larger family's where two run side by side.
 
-The shipped engine's shell is sized. It is thickest over the chamber's barrel, 3.96 mm at 134 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 792 K under a 90 mm radius. Toward the injector face the hot wall cools to 523 K and the shell thins to 3.71 mm; through the contraction the pressure falls, and the shell reaches its 2 mm floor 23 mm forward of the throat and stays there to the exit. Every sized station holds 0.00 on yield. The part passes every check and prints at tilt 0 with nothing to support:
+The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.05 mm at 134 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 792 K under a 90 mm radius. Toward the injector face the hot wall cools to 523 K and the shell thins to 3.81 mm; through the contraction the pressure falls, and the shell is down to 2.06 mm 23 mm forward of the throat and at its 2 mm floor from the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
 
 | Shell | Least margin of the jacket's ring | Part |
 | --- | --- | --- |
 | Uniform, 2 mm | -0.41 on yield | 98.2 kg |
-| Sized, 2.00 to 3.96 mm | 0.00 on yield | 100.7 kg |
+| Sized with no slack, 2.00 to 3.96 mm | 0.00 on yield | 100.7 kg |
+| Sized as shipped, 2.00 to 4.05 mm | +0.02 on yield | 100.8 kg |
 | Uniform, 3.96 mm | 0.00 on yield | 122.2 kg |
 
-The sized shell closes the margin for 2.5 kg; a uniform shell does it for 24.1 kg.
+A sized shell closes the margin for 2.5 kg, where a uniform one takes 24.1 kg. The slack adds 0.14 kg.
 
 What is left: the ring check is the one load the shell is sized to. The closeout's local bending over a rectangular channel is not checked (S8).
 
