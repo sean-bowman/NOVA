@@ -765,7 +765,8 @@ def passageSizes(bodies) -> list:
 
     '''
 
-    Each passage's narrowest section: (name, size [mm], station index), the narrowest first.
+    Each passage's narrowest section: (name, size [mm], station index), the narrowest first. An end that stands inside
+    another passage (`fusedPart.Swept.buriedEnds`) is not one.
 
     Parameters:
     -----------
@@ -777,6 +778,8 @@ def passageSizes(bodies) -> list:
     sizes = []
     for body in list(bodies.pitch) + list(bodies.bores):
         each = [_sectionSize(body.grid[:, j]) for j in range(body.grid.shape[1])]
+        for end in body.buriedEnds:
+            each[-end] = math.inf
         station = int(np.argmin(each))
         sizes.append((body.name, each[station], station))
     return sorted(sizes, key = lambda entry: entry[1])

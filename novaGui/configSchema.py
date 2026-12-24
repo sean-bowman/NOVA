@@ -364,8 +364,11 @@ def _anyFlange(config: dict) -> bool:
 def _extensionRingsOn(config: dict) -> bool:
     return _radiativeExtensionOn(config) and config.get('extensionRings') in (True, 'on')
 
+def _portsOn(config: dict) -> bool:
+    return _coolingOn(config) and config.get('instrumentPorts') not in (None, '', [], '[]')
+
 def _hasJoints(config: dict) -> bool:
-    return _anyVolute(config) or _anyFlange(config) or _extensionRingsOn(config)
+    return _anyVolute(config) or _anyFlange(config) or _extensionRingsOn(config) or _portsOn(config)
 
 def _blendsOn(config: dict) -> bool:
     return _hasJoints(config) and config.get('blends') in (True, 'on')
@@ -374,7 +377,7 @@ def _blendsSized(config: dict) -> bool:
     return _blendsOn(config) and config.get('blendRadius') is None
 
 def _factorsRead(config: dict) -> bool:
-    return _anyLine(config) or _shellSized(config) or _anyFlange(config) or _extensionRingsOn(config)
+    return _anyLine(config) or _shellSized(config) or _anyFlange(config) or _extensionRingsOn(config) or _portsOn(config)
 
 def _inletSupportOn(config: dict) -> bool:
     return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
@@ -1406,11 +1409,22 @@ groups = [
               help = 'Blank takes the least that carries the bolts\' moment and keeps the ring from turning under them.'),
     ]),
 
+    Group('Instrument Ports', [
+        Field('instrumentPorts', 'Ports', 'text', default = None, showWhen = _coolingOn,
+              help = 'Bosses that pressure taps and thermocouples screw into, as a JSON list. Each is {"on": "outletVolute", '
+                     '"clocking": 200, "name": "outlet pressure"}, where "on" is inletVolute, outletVolute, inletLine, '
+                     'outletLine or channel. "clocking" is in degrees round the nozzle\'s axis, and a channel\'s port has a '
+                     '"station", its axial position from the throat in meters. "measures" is "pressure" or "temperature", '
+                     '"standard" J1926 or MS33649, "size" the tube dash size, 4 unless given. "bore" sets the hole in meters '
+                     'and "lean" the boss\'s angle from radial. Blank is no port.'),
+    ], collapsed = True, note = 'Requires cooling channels to be enabled.', expandWhen = _portsOn),
+
     Group('Blends', [
         Field('blends', 'Blend the joints', 'bool', default = False, showWhen = _hasJoints,
               help = 'Roll a fillet into every corner where one body stands on another: the volutes and flanges on the jacket, '
-                     'the lines on the volutes, the fittings on the lines and an extension\'s rings on its shell. A roofed '
-                     'bore\'s apex is rounded too. It adds about half a minute to a run.'),
+                     'the lines on the volutes, the fittings on the lines, the instruments\' bosses on any of them and an extension\'s '
+                     'rings on its shell. A roofed bore\'s apex is rounded too. It adds about half a minute to a run and 4 s '
+                     'for each boss.'),
         Field('blendStressFactor', 'Stress factor', 'float', default = 2.0, showWhen = _blendsSized,
               help = 'The most a fillet may leave of its corner\'s stress concentration. A lower one asks for larger radii. A '
                      'fillet that hangs over the plate stops at half the largest hole that prints unsupported.'),

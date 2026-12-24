@@ -1611,7 +1611,8 @@ def volutesFigure(nozzle):
     '''
 
     The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
-    lines, the flanges at the jacket's ends, the fillets between them and the ringed extension past it, in one 3D assembly.
+    lines, the flanges at the jacket's ends, the instrument ports, the fillets between them and the ringed extension past
+    the jacket, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1619,7 +1620,7 @@ def volutesFigure(nozzle):
     Returns:
     --------
     plotly.graph_objects.Figure or None
-        None when no volute, no flange and no ringed extension was built.
+        None when no volute, flange, instrument port or ringed extension was built.
 
     '''
 
@@ -1627,7 +1628,8 @@ def volutesFigure(nozzle):
     inlet, outlet = getattr(nozzle, 'inletVolute', None), getattr(nozzle, 'outletVolute', None)
     flanges = getattr(nozzle, 'interfaceFlanges', None) or {}
     ringed = getattr(nozzle, 'extensionRingSolution', None)
-    if (inlet is None and outlet is None and not flanges and ringed is None) or getattr(nozzle, 'xChannel', None) is None:
+    ports = getattr(nozzle, 'placedPorts', None) or []
+    if (inlet is None and outlet is None and not flanges and not ports and ringed is None) or getattr(nozzle, 'xChannel', None) is None:
         return None
 
     # The representative channel, rolled a quarter turn to the orientation the outlet volute's
@@ -1690,12 +1692,15 @@ def volutesFigure(nozzle):
         rims = np.vstack([np.vstack([rim, np.full((1, 3), np.nan)]) for rim in rims])
         figure.add_trace(go.Scatter3d(x = np.where(np.isfinite(rims[:, 0]), flange.printedFace, np.nan), y = rims[:, 1], z = rims[:, 2],
                                       mode = 'lines', line = dict(color = _color('text'), width = 3), hoverinfo = 'skip'))
-    # The fillets where one body meets another, out of the export frame they are drawn in
-    for blend in getattr(nozzle, 'jointBlends', None) or []:
-        face = blend.face()
+    # Each instrument's boss with its port, and the fillets where one body meets another, out of the export frame they
+    # are drawn in
+    drawn = [(port.surface(), 'orange', port.name) for port in ports]
+    drawn += [(blend.face(), 'green', None) for blend in getattr(nozzle, 'jointBlends', None) or []]
+    for face, color, label in drawn:
         if face is not None:
             x, y, z = -1e-3 * face[..., 0], -1e-3 * face[..., 1], 1e-3 * face[..., 2]
-            figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('green')), opacity = 1, showscale = False))
+            figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color(color)), opacity = 1, showscale = False,
+                                        name = label, hoverinfo = None if label is None else 'name'))
     if ringed is not None:
         x, y, z = outlineSurface(ringed.outline)
         figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('orange')), opacity = 0.6, showscale = False))

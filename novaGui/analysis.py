@@ -470,6 +470,26 @@ def resultRows(nozzle) -> tuple:
             row(rings, 'Fillets at their feet', f'{min(found["filletRadius_mm"]):.1f} to {max(found["filletRadius_mm"]):.1f}', '{}', 'mm')
             row(rings, 'Greatest stress factor there', found['filletFactor'], '{:.2f}')
 
+    # The bosses for pressure taps and thermocouples: what each should read, and what is cut into its face after the build
+    ports = getattr(nozzle, 'placedPorts', None)
+    if ports:
+        instruments = section('Instrument ports')
+        for port in ports:
+            found = port.summary()
+            row(instruments, found['name'][:1].upper() + found['name'][1:], f'{found["port"]}, {found["thread"]}, on the {found["passage"]}')
+            row(instruments, '  should read', f'{1e-6*found["pressure_Pa"]:.2f} MPa, {found["temperature_K"]:.0f} K')
+            if found['readsHigh_Pa'] is not None:
+                row(instruments, '  tap reads high by about', 1e-3*found['readsHigh_Pa'], '{:.1f}', 'kPa')
+            row(instruments, '  hole', f'{found["hole_mm"]:.2f} mm, {found["holeLength_mm"]:.1f} mm long')
+            row(instruments, '  metal to the next passage', found['clearance_mm'] if np.isfinite(found['clearance_mm']) else None,
+                '{:.1f}', 'mm')
+            row(instruments, '  finished face, its middle', '{:.1f}, {:.1f}, {:.1f} mm'.format(*found['face_mm']))
+            row(instruments, '  its axis, outward', '{:.4f}, {:.4f}, {:.4f}'.format(*found['direction']))
+            row(instruments, '  tap drill', f'{found["tapDrill_mm"]:.2f} mm, {found["depth_mm"]:.1f} mm deep')
+            row(instruments, '  full thread', found['threadDepth_mm'], '{:.1f}', 'mm deep')
+            row(instruments, '  O-ring counterbore', f'{found["counterbore_mm"]:.2f} mm, {found["counterboreDepth_mm"]:.2f} mm deep, '
+                                                     f'{found["counterboreAngle_deg"]:g} deg')
+
     # The fillets between the jacket's bodies, each with what it leaves of its corner's stress concentration
     blended = getattr(nozzle, 'jointBlends', None)
     if blended:
