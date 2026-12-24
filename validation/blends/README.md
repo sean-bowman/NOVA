@@ -72,7 +72,7 @@ A uniform wall sized to its roof has less at the same radius, 1.1 to 1.3 at rho/
 
 ## Limits
 
-- The wall is straight and its load is even along the corner. Where a line leaves its volute the pressure bends both shells, more at the crotch than at the flank, and the factor times the wall's nominal stress is not a bound there.
+- The wall is straight and its load is even along the corner. Where a line leaves its volute the pressure bends both shells, more at the crotch than at the flank, and nothing makes the factor times the wall's nominal stress a bound there. A solution of the fused part ([partCut](../partCut/README.md)) has the shipped engine's outlet crotch at 0.6 of it, and the outlet volute's forward fillet at 2.0 times it.
 - The body under the wall is thick. A volute on a 2 mm shell bends the shell too.
 - No thermal strain, no residual stress and no allowance for the surface a printer leaves.
 

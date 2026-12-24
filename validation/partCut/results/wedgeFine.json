@@ -1,0 +1,110 @@
+{
+ "elements": 134118,
+ "nodes": 225485,
+ "largest_mm": 6.0,
+ "finer_mm": 0.4,
+ "mouth_mm": null,
+ "areas_mm2": {
+  "line": 499.12720603942563,
+  "aft": 819.8029887144564,
+  "near": 4368.633982646587,
+  "far": 2196.6530971200755,
+  "hot": 11093.576979325597,
+  "wet": 76506.98409921039,
+  "outside": 58327.59730766239
+ },
+ "pressure": [
+  {
+   "name": "outlet volute aft blend",
+   "nodes": 275,
+   "principal_MPa": 89.5584699334228,
+   "mises_MPa": 76.05336182797905,
+   "at_mm": [
+    273.9,
+    16.3,
+    102.8
+   ],
+   "radius": [
+    2.377766792382903
+   ],
+   "factor": 1.9854172097264586
+  },
+  {
+   "name": "outlet volute forward blend",
+   "nodes": 281,
+   "principal_MPa": 465.7341778071588,
+   "mises_MPa": 410.99833299444174,
+   "at_mm": [
+    339.0,
+    2.2,
+    94.9
+   ],
+   "radius": [
+    1.552486134890218
+   ],
+   "factor": 1.9988793506060454
+  },
+  {
+   "name": "outlet line blend",
+   "nodes": 503,
+   "principal_MPa": 160.46149183746175,
+   "mises_MPa": 138.3903898760315,
+   "at_mm": [
+    330.4,
+    47.7,
+    146.7
+   ],
+   "radius": [
+    3.175
+   ],
+   "factor": 2.308800294118968
+  }
+ ],
+ "both": [
+  {
+   "name": "outlet volute aft blend",
+   "nodes": 275,
+   "principal_MPa": 689.8956331809961,
+   "mises_MPa": 594.3828570903775,
+   "at_mm": [
+    272.1,
+    6.8,
+    103.7
+   ],
+   "radius": [
+    2.377766792382903
+   ],
+   "factor": 1.9854172097264586
+  },
+  {
+   "name": "outlet volute forward blend",
+   "nodes": 281,
+   "principal_MPa": 175.59306330754907,
+   "mises_MPa": 256.5102635047378,
+   "at_mm": [
+    339.3,
+    2.4,
+    95.0
+   ],
+   "radius": [
+    1.552486134890218
+   ],
+   "factor": 1.9988793506060454
+  },
+  {
+   "name": "outlet line blend",
+   "nodes": 503,
+   "principal_MPa": 275.2049799556884,
+   "mises_MPa": 238.6832260867529,
+   "at_mm": [
+    335.9,
+    48.3,
+    148.1
+   ],
+   "radius": [
+    3.175
+   ],
+   "factor": 2.308800294118968
+  }
+ ]
+}

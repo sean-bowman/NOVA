@@ -68,7 +68,9 @@ Three things stand behind that spread:
 - The coolant's pressure in the cylinders is not reported.
 
 **A round channel read as a flat one, and printed GRCop-42, have no test behind them.** The fatigue curve is
-the printed alloy's own. A cycled chamber of either would close the gap.
+the printed alloy's own. A cycled chamber of either would close the gap. An elastic-plastic solution of the shipped
+engine's barrel (`validation/pitchSection`) reads that curve at 6 firings on the wall's largest strain and 44 on the
+mean across it, either side of the 8 the method gives.
 
 All units SI. Author: Sean Bowman
 
@@ -84,7 +86,7 @@ import numpy as np
 
 # Local imports
 from .materials import fatigueLife, fatigueSource, wallMaterialCurves
-from .structuralMargins import Margin, channelSpans, ligamentRatio, ringLoads, strengths
+from .structuralMargins import Margin, channelSpans, ligamentRatio, ringLoads, strengths, wallFamilies
 
 poisson = 0.3               # [-] the source's value for copper and its alloys
 fatigueFactor = 1.15        # [-] on the strain read against the fatigue curve, NASA-STD-5012C 8.2
@@ -323,45 +325,6 @@ class HotWallLife:
     stationCycles:       np.ndarray
     stationDesignCycles: np.ndarray
     ligament:            LigamentLife
-
-def wallFamilies(nozzle) -> list:
-
-    '''
-
-    The channels that cool the wall, one entry a pass: stations, the channels' width and corner radius [m], the rib beside
-    each less any corner [m], and the metal's temperature at the ligament's two faces [K].
-
-    '''
-
-    circuit = getattr(nozzle, 'coolantCircuitSolution', None)
-    every = np.arange(len(nozzle.xRegenNozzleTrimmed))
-    if circuit is None:
-        width, corner = channelSpans(nozzle)
-        families = [(every, width, corner, nozzle.channelThermalResults)]
-    else:
-        families = [(entry.stations, 2.0 * np.asarray(entry.state.channelRadius, dtype = float),
-                     np.asarray(entry.state.channelRadius, dtype = float), entry.results) for entry in (circuit.up, circuit.down)]
-    if nozzle.channelType == 'circle':
-        # Round the wall the channels sit side by side, the two passes' between each other where both run
-        count = np.full(len(every), float(nozzle.nChannel))
-        if circuit is not None:
-            count[:] = 0.0
-            for entry in (circuit.up, circuit.down):
-                count[entry.stations] += entry.channelCount
-        blend = getattr(nozzle, 'channelSplitBlend', None)
-        if blend is not None:
-            count = np.where(np.asarray(blend, dtype = float) > 0.0, 2.0 * count, count)
-        pitch = 2.0 * np.pi * (np.asarray(nozzle.rRegenNozzleTrimmed, dtype = float) + nozzle.hotWallThickness) / count
-    else:
-        pitch = families[0][1] + float(nozzle.infillThickness)
-    found = []
-    for stations, width, corner, results in families:
-        surface = np.asarray(results.get('metalWallTemperature', results['wallTemperature']), dtype = float)
-        found.append({'stations': np.asarray(stations), 'width': np.asarray(width, dtype = float),
-                      'corner': np.broadcast_to(np.asarray(corner, dtype = float), np.shape(width)),
-                      'pitch': pitch[stations], 'gasSide': surface,
-                      'coolantSide': np.asarray(results['coldWallTemperature'], dtype = float)})
-    return found
 
 def hotWallLife(nozzle) -> HotWallLife | None:
 

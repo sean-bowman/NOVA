@@ -2002,11 +2002,13 @@ def solveChannelRadii(state, geometry, thermal):
     # Every station quantity the solve produced, kept for figures and reports: the coolant's state
     # and properties, both film coefficients, the gas temperature driving the wall and the heat each
     # channel takes in at each station. That heat crosses the hot wall sector one channel owns, so
-    # dividing by the sector gives the heat flux. The segment lengths are in march order, the
-    # results in station order.
+    # dividing by the sector gives the heat flux. Where two passes run side by side the sector is a
+    # share among the channels of both. The segment lengths are in march order, the results in
+    # station order.
     state.channelThermalResults = {key: np.array(value, dtype = float, copy = True)
                                    for key, value in heatTransferPlots.items()}
-    sectorArea = hotWallSectorArea(state.channelThermalResults['rHotWall3D'], state.nChannel,
+    sharing = state.nChannel if state.pitchChannelCount is None else np.round(np.asarray(state.pitchChannelCount, dtype = float))
+    sectorArea = hotWallSectorArea(state.channelThermalResults['rHotWall3D'], sharing,
                                    toWallOrder(wallSegmentLength))
     state.channelThermalResults['heatFlux'] = state.channelThermalResults['heatTransfer'] / sectorArea
 

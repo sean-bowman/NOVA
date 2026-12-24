@@ -149,6 +149,15 @@ class TestATwoPassJacket:
         downRib, upRib = twoPass.ribHeatBalance()
         assert rise == pytest.approx(wallHeat + downRib + upRib, rel = 2e-3)
 
+    def testTheHeatFluxIsTheFilms(self, twoPass):
+
+        # Side by side each channel has its share of the wall and not the share its own pass would leave it alone
+        for one in (twoPass.up, twoPass.down):
+            results = {name: np.asarray(one.results[name], dtype = float)
+                       for name in ('heatFlux', 'exhaustConvectiveHeatTransferCoef', 'drivingTemperature', 'wallTemperature')}
+            film = results['exhaustConvectiveHeatTransferCoef'] * (results['drivingTemperature'] - results['wallTemperature'])
+            assert results['heatFlux'] == pytest.approx(film, rel = 1e-3)
+
     def testTheRibHeatOnePassGainsTheOtherLoses(self, twoPass):
 
         downRib, upRib = twoPass.ribHeatBalance()

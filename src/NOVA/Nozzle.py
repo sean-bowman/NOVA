@@ -1452,6 +1452,7 @@ class Nozzle:
 
         self.regenChannelSolution = state
         self.checkJacket()
+        self.checkRibs()
         self.checkHotWall()
         self.checkHotWallLife()
 
@@ -1543,6 +1544,21 @@ class Nozzle:
             return
         self.extensionRingSolution, summary, warning = found
         self.keepMargins({'extensionRings'}, self.extensionRingSolution.margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
+    def checkRibs(self) -> None:
+
+        '''The ribs in tension between the shell and the hot wall (`structuralMargins.checkRibs`).'''
+
+        from .structuralMargins import checkRibs
+
+        found = checkRibs(self)
+        if found is None:
+            return
+        margins, summary, warning = found
+        self.keepMargins({'ribMargins'}, margins)
         print(summary)
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)

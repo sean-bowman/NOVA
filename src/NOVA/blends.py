@@ -42,8 +42,10 @@ with NASA-STD-5012C's 1.15 on strain and 4 on cycles.
 
 The geometry is held to closed forms by tests/testBlends.py: a disk on a shaft, a tube on a plate and a round ring on a
 shaft. No strain measured on a filleted joint of a printed engine was found. The table's wall is straight and its load is
-even along the corner, so the crotch of a line on its volute, where the pressure bends both shells, can carry more than
-the factor times the wall's nominal stress. Thermal strain and the surface a printer leaves are not counted.
+even along the corner, so where the pressure bends what the wall stands on a fillet can carry more than the factor times
+the wall's nominal stress. A finite-element solution of the shipped engine's outlet (`validation/partCut`) has the line's
+crotch at 0.6 of that and the volute's forward fillet, on the thin neck the hot wall climbs by, at 2.0. Thermal strain and the surface
+a printer leaves are not counted.
 
 ----------------------------------------------------------------------
 

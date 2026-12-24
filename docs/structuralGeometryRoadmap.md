@@ -48,8 +48,11 @@ Both measured routes fused both engines into one valid solid. OpenCASCADE is the
 | [S11](#s11-pointed-arch-crown) | Pointed-arch crown | Closed | S7, S8 |
 | [S12](#s12-closeout-that-follows-its-load) | Closeout that follows its load | Medium | S1, S8 |
 | [S13](#s13-crown-thickened-toward-its-apex) | Crown thickened toward its apex | Medium | S7, S8 |
+| [S14](#s14-wall-temperature-over-a-wide-channel) | Wall temperature over a wide channel | Medium | S9 |
+| [S15](#s15-ribs-sized-to-their-load) | Ribs sized to their load | Medium | S8, S9 |
+| [S16](#s16-neck-between-the-hot-wall-and-a-volute) | Neck between the hot wall and a volute | Medium | S1, S9 |
 
-A new item takes the next number, S14.
+A new item takes the next number, S17.
 
 S1 comes first, because every other item joins something to something. The bodies follow, S2, S4 and S5, each landing with its own margin from S8. S3 follows once two bodies meet. S7 and S9 work on the fused part. S6 and S10 can land whenever their dependencies have.
 
@@ -140,7 +143,9 @@ On the shipped engine with a Grayloc inlet, a flanged outlet and both interface 
 
 ![Cuts through the filleted corners, and what each fillet leaves of its corner's stress](../featureShowcase/blends.png)
 
-What is left: the crotch of a line on its volute, where the pressure bends both shells and the factor times the wall's stress is not a bound. S9's solution of the whole part is what would read it. A Grayloc hub's shoulder is its clamp's seat and stays sharp.
+S9's solution of the fused part puts the crotch of the outlet line on its volute, where the pressure bends both shells, at 160 MPa against the 273 of the factor times the wall's stress. The same solution puts the outlet volute's forward fillet at 466 MPa against 237, because the pressure bends the neck it stands on (S16).
+
+What is left: the thermal strain in a fillet between a cold scroll and a hot shell, 0.56 percent on the outlet volute's aft side. A Grayloc hub's shoulder is its clamp's seat and stays sharp.
 
 ### S4. Interface flanges
 
@@ -243,7 +248,7 @@ S8 checks the strength of these shapes: a roof's flat faces in bending under the
 
 Every body gets a margin of safety from a closed-form check. The factors of safety are inputs whose defaults follow NASA-STD-5012. The margins appear in the result table, each badged by its validation status like every other number there ([validationStatus.md](validationStatus.md)).
 
-- **Hot wall.** In place, under pressure, under thermal strain and under repeated firings; see [what is checked](#margins-in-place) below. The life is Porowski's ligament model, which treats ratcheting, fatigue and tensile instability [1, 2], held against Quentmeyer's thermally cycled cylinders [3].
+- **Hot wall and ribs.** In place, under pressure, under thermal strain and under repeated firings; see [what is checked](#margins-in-place) below. The life is Porowski's ligament model, which treats ratcheting, fatigue and tensile instability [1, 2], held against Quentmeyer's thermally cycled cylinders [3].
 - **Jacket ring.** In place; see [what is checked](#margins-in-place) below. The closeout's local bending over a rectangular channel stays open.
 - **Volutes.** In place, roofs included.
 - **Lines.** In place with S2.
@@ -270,7 +275,8 @@ Each body's check lands with that body.
 - **A roof.** The teardrop is solved as a closed ring of its own shape by Castigliano's method, and its stress is the greatest membrane and bending stress round it on the wall's thickness, with the 1.5 credit on bending a rectangular section has (ASME BPVC VIII-2, 5.2.2.4). A roofed circular wall is sized to it.
 - **A skirt.** The strain its tie between the scroll and the jacket can be made to carry: no more than the whole free mismatch between the scroll's coolant and the coolant anywhere in the jacket, at the largest expansion coefficient the store holds.
 - **The jacket's ring.** The net section through a channel, the hot wall's and the shell's ligaments together. Round the ring they carry the gas's pressure times its radius and the coolant's pressure on the cut channel; along the axis, the gas's push on the walls downstream, with the thrust taken at the forward end. Each ligament's strength is at its own temperature, the hot wall at its metal's gas-side temperature, which under a barrier coating is the coating's inner face. The check runs at each station of the jacketed wall on that station's channel depth and shell, and the run also reports the uniform shell that would bring the least margin to zero.
-- **The hot wall.** The wall over a channel, on two loads. The coolant's pressure over the gas's bends it between the ribs, as a fixed beam whose thickness follows the channel's bore, with the 1.5 credit on bending. Its heat strains it against the cold jacket, by no more than the whole free mismatch with the coolant's inlet temperature held in two directions, and that is checked as a point strain.
+- **The hot wall.** The wall over a channel, on two loads. The coolant's pressure over the gas's bends it between the ribs, as a fixed beam whose thickness follows the channel's bore, with the 1.5 credit on bending. Its heat strains it against the cold jacket, by the whole free mismatch with the coolant's inlet temperature held in two directions, and that is checked as a point strain. Over a round channel the strain gathers where the wall is thinnest, so it is doubled there, a factor read off finite elements (S9).
+- **The ribs.** The coolant pushes the shell off the hot wall and the ribs hold the two together, so each rib carries the coolant's pressure over a channel's width in tension. The check runs at each station, on the thinnest rib between the channels cut there.
 
 - **The hot wall's life.** How many firings the wall over a channel lasts ([wallLife.py](../src/NOVA/wallLife.py)). It yields each time it heats and each time it cools, bulges further under the coolant's pressure, thins, and tears or cracks. The run reports the cycles, how the wall fails and where, and the firings it is good for with the standard's factors, 4 on life and 1.15 on strain. `firingCycles` asks for a number and adds a margin. GRCop-42, OFHC copper and NARloy-Z have fatigue curves on record; another alloy gets no life, and the run says so.
 
@@ -280,7 +286,9 @@ A roof costs far more than its hoop wall. Pressure bends a teardrop toward a cir
 
 Under a uniform 2 mm shell the jacket's ring is at -0.41 on yield on the chamber's barrel, 134 mm forward of the throat. The shipped engine's shell is sized to the check instead (S12).
 
-The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain is at most 2.9 percent, just forward of the throat, with +2.31 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, costs the shipped ring 0.015 on yield on the barrel. Its shell is sized to a margin of 0.02 (`shellMargin`) to cover that, which leaves +0.005 with both loads counted; a test holds every station to zero or better (`tests/testStructuralMargins.py`).
+The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain at a point is at most 5.8 percent, just forward of the throat, with +0.65 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, costs the shipped ring 0.015 on yield on the barrel. Its shell is sized to a margin of 0.02 (`shellMargin`) to cover that, which leaves +0.005 with both loads counted; a test holds every station to zero or better (`tests/testStructuralMargins.py`).
+
+**The shipped engine's ribs are its least margin**, -0.16 on yield at the exit, where 1.0 mm of metal stands between channels 16 mm wide and carries 193 MPa. The margin is negative over the last 235 mm of the bell, in both passes. Finite elements put the exit's section at 1.11 times its pressures on yield, about level with the factor of 1.10 (S9). Ribs or channels sized to that load are S15.
 
 The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 134 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
 
@@ -288,16 +296,32 @@ The shipped engine's hot wall lasts 8 firings by this method, thinning over the 
 
 The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). Beside scrolls sized by hoop stress alone, the joints of the shipped engine's lines collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found. Beside the shipped engine's roofed scrolls the balance holds at the line's own wall, so neither joint is thickened.
 
-What the checks leave out: the hot wall's bending and the ring's hoop force together, a rib in tension, fatigue anywhere but in the hot wall, a squircle section's flatter sides in bending, the closeout's local bending over a rectangular channel, the stress concentration at a crotch or at a roof's apex, the skirt's temperatures through a start, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
+What the checks leave out: the hot wall's bending and the ring's hoop force together, the neck where the hot wall climbs to a volute (S16), fatigue anywhere but in the hot wall, a squircle section's flatter sides in bending, the closeout's local bending over a rectangular channel, the stress concentration at a crotch or at a roof's apex, the skirt's temperatures through a start, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
 
 ### S9. Finite-element cross-check
 
-The closed forms treat each body alone. The fused part from S1 can be meshed with Gmsh and solved with CalculiX, both open source and both on conda-forge for Windows, as the line joint's limit analysis already runs them ([validation/lineJoint](../validation/lineJoint/README.md)), under one load case:
-- coolant pressure in the passages;
-- gas pressure on the hot wall;
-- the temperature field from the jacket solve.
+The closed forms of S8 treat each body alone. Finite elements in Gmsh and CalculiX put the coolant's pressure, the gas's and the jacket's heat on the shipped engine at once. Two unvalidated solutions that agree are a cross-check and not a validation.
 
-Its stresses at the hot wall, the blends and the flanges are compared with S8's. Two unvalidated solutions that agree are a cross-check, not a validation. The nearest validation reference is Quentmeyer's cycled cylinders [3], whose geometry, loads and cycles to failure are published, solved the same way.
+**The solver** is held to a ring's exact limit within 0.01 percent and to NASA's own finite-element analyses of Quentmeyer's cylinders [3]: temperatures within 16 K, the wall's movement within 0.3 percent, strain ranges 9 to 28 percent over. On the 17 cylinders that were cycled, its strain on the alloys' fatigue curves gives 0.47 to 1.17 of the measured life for the OFHC copper that broke, and 4.5 to 9.7 times it for half-hard Amzirc. Strain on a fatigue curve is therefore no life to design by, and `wallLife`'s closed form stays.
+
+**The jacket**, a pitch at 30 stations ([validation/pitchSection](../validation/pitchSection/README.md)):
+- The ring, the hot wall and the ribs together err to the safe side. The section carries 1.1 to 1.6 times what the least of the three checks gives.
+- The ribs govern the bell. S8 had no check of them and has one from this.
+- The strain over a round channel gathers at the wall's thinnest place to twice the free mismatch. S8 doubles it.
+- The barrel's hot face runs 120 K over the jacket solve's on the same films (S14).
+
+![The shipped engine's jacket in finite elements](../featureShowcase/jacketSections.png)
+
+**The fused part**, a wedge of the exact solid round the outlet volute and its line, and slices round the scroll ([validation/partCut](../validation/partCut/README.md)):
+- The channels' mouth into the scroll gives way first, at 1.36 times the pressure on yield against a factor of 1.10. No closed form checks it (S16).
+- The scroll itself carries over 2.5 times, against the 1.50 it is sized to.
+- The line's crotch, which S3 left open, is within its bound.
+
+![The outlet volute cut out of the fused part](../featureShowcase/voluteCut.png)
+
+**The flanges** have their own finite-element sections ([validation/interfaceFlange](../validation/interfaceFlange/README.md)).
+
+What is left: the inlet volute's mouth, the return bends and the skirts, which are not solved; and strain measured on a printed part, which nothing here replaces.
 
 ### S10. Embossed mark
 
@@ -377,6 +401,28 @@ The apex comes to about one radius thick, where no ring theory holds. A plane-st
 ![The two walls, and the stress each carries](../featureShowcase/roofCrown.png)
 
 The bore's apex is a sharp inner corner that this check leaves out. S3 rounds it and reads the fatigue there.
+
+### S14. Wall temperature over a wide channel
+
+Open. NOVA has the heat enter a round channel through the half of its perimeter that faces the wall, all of it at one temperature. S9's conduction solution puts the hot face over the shipped engine's barrel 120 K hotter than that, at 912 K, because a 1 mm wall over a 9 mm channel cannot carry the heat round to all of that half. The heat flux is right within 5 percent.
+
+The rectangle already takes its side walls as fins. The circle needs the same: the share of its perimeter the wall can feed, from the wall's thickness, the channel's radius, the alloy's conductivity and the coolant's film. S9's sections hold it to a two-dimensional solution. The channels then size smaller where the wall is held to `maxWallTemperature`, which moves every circular jacket's pressure drop and mass, so it is a change to the design and not to a report.
+
+`strainGathers` and `wallLife`'s wall temperature are read again after it.
+
+### S15. Ribs sized to their load
+
+Open. The rib between two channels is `infillThickness` thick at every station, and carries the coolant's pressure over a channel's width. The shipped engine's channels widen to 16 mm toward the exit, so its 1 mm ribs fall to -0.16 on yield there (S8). Three things would close it, and the choice is the design's:
+
+- a thicker `infillThickness` for the whole jacket, which costs flow area at the throat, where the ribs have margin to spare;
+- a rib thickness that follows its load along the wall, as the shell does (S12);
+- more channels where the wall is wide, as the channel split already gives below a chosen station.
+
+### S16. Channels' mouth into a volute
+
+Open. Where the channels open into a scroll the shell ends, and the last few millimeters of the ribs, with the thin neck the hot wall climbs by, tie the scroll's aft side to the rest. No closed form checks them. On the shipped engine's outlet S9 finds they carry 1.36 times the pressure on yield, all the way round, so they hold the factor of 1.10. The ribs' ends stretch 6 percent at the engine's own pressure and the neck's fillet peaks at 466 MPa.
+
+A check would weigh the pull of the pressure on the open scroll against the ribs' ends and the neck, held to S9's slices. The shape has two easy cures: a fillet at the ribs' ends, and a neck that thickens as it climbs.
 
 ---
 

@@ -153,11 +153,12 @@
             "name": "Blends between bodies",
             "status": "crossCheck",
             "reference": "Pilkey's formulas for a flat bar with shoulder fillets, fitted to Peterson's charts (Table 6-1); Lame's thick cylinder; a plane-strain finite-element solution of a wall on a thick body and of a roofed bore, written for the purpose",
-            "result": "The solution comes within 1.7 percent of the published bar at a width ratio of 2 and up to 5 percent under it at 3, and within 0.02 percent of the thick cylinder. The stress factors a fillet is sized by are that solution's, tabulated over the corner's angle and the fillet's radius. The rolled geometry is held to closed forms for a disk, a tube and a ring.",
-            "gap": "Strain measured on a filleted joint, a line on its volute for one, where pressure bends both shells and the table's straight wall does not apply as it stands. Thermal strain and the printed surface are not counted.",
+            "result": "The solution comes within 1.7 percent of the published bar at a width ratio of 2 and up to 5 percent under it at 3, and within 0.02 percent of the thick cylinder. The stress factors a fillet is sized by are that solution's, tabulated over the corner's angle and the fillet's radius. The rolled geometry is held to closed forms for a disk, a tube and a ring. A solution of the fused part puts the shipped engine's outlet line at 0.6 of the factor times the wall's stress, and the outlet volute's forward fillet, on the neck the hot wall climbs by, at 2.0 times it.",
+            "gap": "Strain measured on a filleted joint. Where the pressure bends the metal a fillet stands on, the factor is no bound. Thermal strain and the printed surface are not counted.",
             "sources": [
                 {"path": "src/NOVA/blends.py", "quote": "**Cross-checked, not validated.**"},
-                {"path": "validation/blends/README.md", "quote": "The factors are cross-checked against published formulas, not validated against a measured joint."}
+                {"path": "validation/blends/README.md", "quote": "The factors are cross-checked against published formulas, not validated against a measured joint."},
+                {"path": "validation/partCut/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
         "partMark": {
@@ -207,19 +208,31 @@
         },
         "jacketMargins": {
             "name": "Jacket ring margins",
-            "status": "unvalidated",
-            "reference": "None: no test of a printed jacket taken to burst was found",
-            "result": "The hoop and axial forces are statics on the net section through a channel, held by tests to the plain cylinder's p r / t and to a cone at one pressure. The section's limit is both ligaments yielded, each at its own temperature, the net section rule NASA-STD-5012C asks for.",
-            "gap": "A printed jacket section taken to burst, or a finite-element limit analysis of the jacket with its channels and ribs (S9).",
+            "status": "crossCheck",
+            "reference": "A finite-element limit analysis of a pitch of the shipped engine's jacket at 30 stations, its solver held to the exact collapse pressure of a plain ring (validation/pitchSection)",
+            "result": "The hoop and axial forces are statics on the net section through a channel, held by tests to the plain cylinder's p r / t and to a cone at one pressure. The barrel, which goes with its ring, collapses at 1.2 to 1.3 times the ring's limit at the same wall temperature, so the check errs to the safe side there.",
+            "gap": "A printed jacket section taken to burst.",
             "sources": [
-                {"path": "src/NOVA/structuralMargins.py", "quote": "The jacket's ring check is unvalidated."}
+                {"path": "src/NOVA/structuralMargins.py", "quote": "The jacket's ring check is cross-checked, not validated."},
+                {"path": "validation/pitchSection/README.md", "quote": "Cross-checked, not validated."}
+            ]
+        },
+        "ribMargins": {
+            "name": "Jacket rib margins",
+            "status": "crossCheck",
+            "reference": "The same finite-element limit analysis of a pitch of the shipped engine's jacket (validation/pitchSection)",
+            "result": "The stress is statics, the coolant's pressure times the channel's width over the rib's thickness. Every section of the bell collapses with its ribs, at 1.15 to 1.20 times the pressure the check gives, so it errs to the safe side by that much.",
+            "gap": "A printed jacket section taken to burst.",
+            "sources": [
+                {"path": "src/NOVA/structuralMargins.py", "quote": "The ribs' tension is cross-checked, not validated."},
+                {"path": "validation/pitchSection/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
         "wallLife": {
             "name": "Hot wall life under repeated firings",
             "status": "compared",
             "reference": "NASA's thermally cycled cylinders (Quentmeyer, NASA TM X-73665, 1977), and the worked examples of the method's source (Porowski, Badlani and Kasraie, NASA CR-165585, 1981)",
-            "result": "Reproduces the source's two worked examples within 1 percent. Against 17 cylinders of copper alloys it gives 0.04 to 1.4 times the measured cycles, and with the standard's factors it is under every one. A bound to design by, not a prediction.",
+            "result": "Reproduces the source's two worked examples within 1 percent. Against 17 cylinders of copper alloys it gives 0.04 to 1.4 times the measured cycles, and with the standard's factors it is under every one. A bound to design by, not a prediction. Over the shipped engine's round channels it gives 8 firings, where finite elements read on the same fatigue curve give 6 at the wall's largest strain and 44 at its mean (validation/pitchSection).",
             "gap": "A cycled chamber with round channels, or of printed GRCop-42: the cylinders had neither.",
             "sources": [
                 {"path": "src/NOVA/wallLife.py", "quote": "Against 17 of the copper cylinders NASA cycled to failure it is a rule to design by and not a prediction."},
@@ -230,11 +243,12 @@
             "name": "Hot wall margins",
             "status": "crossCheck",
             "reference": "A plane-strain finite-element solution of one pitch of the jacket written for the purpose, its solver held to Jeffery's exact stress over a pressurized hole near a free face (Phil. Trans. R. Soc. A 221, 1921) (validation/hotWall); the fixed beam in closed form (Roark)",
-            "result": "Under pressure, the beam's bending is 1.15 to 2.6 times the solution's over circles and rectangles 2 to 16 walls wide, on the safe side in every case. The solver reproduces Jeffery within 0.12 percent, and the beam the fixed beam's closed form. The thermal strain is a bound, the whole free mismatch held in two directions, with no test behind it.",
-            "gap": "Life under repeated firings, against Quentmeyer's thermally cycled cylinders, and a printed hot wall taken to failure under pressure.",
+            "result": "Under pressure, the beam's bending is 1.15 to 2.6 times the solution's over circles and rectangles 2 to 16 walls wide, on the safe side in every case. The solver reproduces Jeffery within 0.12 percent, and the beam the fixed beam's closed form. The thermal strain is the free mismatch held in two directions, doubled over a round channel. An elastic-plastic solution of the shipped engine's sections puts the mean across the wall at up to 1.07 of that mismatch and the bore's face at up to 2.0, so the doubling is calibrated there (validation/pitchSection).",
+            "gap": "The wall's temperature over a wide round channel, which finite elements put up to 129 K over the jacket solve's on the same films. A printed hot wall taken to failure under pressure.",
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The hot wall's beam is cross-checked, not validated."},
-                {"path": "validation/hotWall/README.md", "quote": "Cross-checked, not validated."}
+                {"path": "validation/hotWall/README.md", "quote": "Cross-checked, not validated."},
+                {"path": "validation/pitchSection/README.md", "quote": "it is calibrated and not validated"}
             ]
         },
         "skirtMargins": {
