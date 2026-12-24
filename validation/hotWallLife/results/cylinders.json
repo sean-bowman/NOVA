@@ -1,0 +1,358 @@
+{
+  "workedExamples": {
+    "OFHC copper, plastic strain a cycle [%]": {
+      "report": 0.751,
+      "nova": 0.7510851451691788,
+      "error_percent": 0.01133757246056799
+    },
+    "OFHC copper, bulge a cycle [in]": {
+      "report": 0.000294,
+      "nova": 0.00029661585714414106,
+      "error_percent": 0.8897473279391388
+    },
+    "OFHC copper, cycles to tear": {
+      "report": 103,
+      "nova": 102.5119814334423,
+      "error_percent": -0.47380443355116153
+    },
+    "OFHC copper, cycles of thinning": {
+      "report": 289,
+      "nova": 289.61307775007083,
+      "error_percent": 0.2121376297822941
+    },
+    "NARloy-Z, plastic strain a cycle [%]": {
+      "report": 0.4445,
+      "nova": 0.44450340136054417,
+      "error_percent": 0.0007652104711208807
+    },
+    "NARloy-Z, bulge a cycle [in]": {
+      "report": 0.00015,
+      "nova": 0.00015061251925505256,
+      "error_percent": 0.4083461700350455
+    },
+    "NARloy-Z, cycles of thinning": {
+      "report": 88,
+      "nova": 87.49088778951457,
+      "error_percent": -0.5785366028243533
+    },
+    "NARloy-Z, strain at the last shape [%]": {
+      "report": 2.2416,
+      "nova": 2.2436005293171952,
+      "error_percent": 0.08924559766216866
+    },
+    "NARloy-Z, cycles at that strain": {
+      "report": 747,
+      "nova": 745.9173048331176,
+      "error_percent": -0.14493911203246057
+    },
+    "program, strain at cycle 1 [%]": {
+      "report": 1.488,
+      "nova": 1.4879760385226335,
+      "error_percent": -0.0016103143391510422
+    },
+    "program, life at cycle 1": {
+      "report": 1751.3,
+      "nova": 1751.274583362058,
+      "error_percent": -0.0014513012015049398
+    },
+    "program, strain at cycle 62 [%]": {
+      "report": 1.9616,
+      "nova": 1.9615801219858866,
+      "error_percent": -0.001013357163204276
+    },
+    "program, life at cycle 62": {
+      "report": 986.12,
+      "nova": 986.1375495575477,
+      "error_percent": 0.0017796573994699472
+    },
+    "program, strain at cycle 194 [%]": {
+      "report": 4.1032,
+      "nova": 4.102610321049816,
+      "error_percent": -0.01437119687521804
+    },
+    "program, life at cycle 194": {
+      "report": 212.72,
+      "nova": 212.7836347463268,
+      "error_percent": 0.02991479236875705
+    },
+    "NARloy-Z, cycles to crack": {
+      "report": 835,
+      "nova": 775.8597687264182,
+      "error_percent": -7.082662427973863
+    }
+  },
+  "cylinders": [
+    {
+      "alloy": "OFHC copper",
+      "serial": 42,
+      "measured": 56,
+      "failed": true,
+      "hotFace_K": 1000,
+      "range_K": 758.4444444444445,
+      "boundRange_K": 916.4444444444445,
+      "cycles": 45.54118128564682,
+      "mode": "thinning",
+      "overMeasured": 0.8132353801008361,
+      "boundCycles": 33.75752420190337,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.602812932176846,
+      "designOverMeasured": 0.12179754134437827
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 19,
+      "measured": 120,
+      "failed": true,
+      "hotFace_K": 889,
+      "range_K": 683.4444444444445,
+      "boundRange_K": 805.4444444444445,
+      "cycles": 50.22575801313959,
+      "mode": "thinning",
+      "overMeasured": 0.4185479834428299,
+      "boundCycles": 42.28557003044143,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.35237975025367857,
+      "designOverMeasured": 0.07195729289263993
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 23,
+      "measured": 150,
+      "failed": true,
+      "hotFace_K": 1021,
+      "range_K": 837.4444444444445,
+      "boundRange_K": 937.4444444444445,
+      "cycles": 39.53770705975241,
+      "mode": "fatigue",
+      "overMeasured": 0.2635847137316827,
+      "boundCycles": 32.433189762142874,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.2162212650809525,
+      "designOverMeasured": 0.04360558584321804
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 24,
+      "measured": 168,
+      "failed": true,
+      "hotFace_K": 959,
+      "range_K": 755.4444444444445,
+      "boundRange_K": 875.4444444444445,
+      "cycles": 45.71172332122,
+      "mode": "thinning",
+      "overMeasured": 0.27209359119773807,
+      "boundCycles": 36.59429623124372,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.21782319185264118,
+      "designOverMeasured": 0.04417265222778067
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 43,
+      "measured": 177,
+      "failed": true,
+      "hotFace_K": 889,
+      "range_K": 680.4444444444445,
+      "boundRange_K": 805.4444444444445,
+      "cycles": 50.43326999790051,
+      "mode": "thinning",
+      "overMeasured": 0.2849337288016978,
+      "boundCycles": 42.28557003044143,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.2389015255957143,
+      "designOverMeasured": 0.04878460535094232
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 34,
+      "measured": 210,
+      "failed": true,
+      "hotFace_K": 807,
+      "range_K": 668.4444444444445,
+      "boundRange_K": 723.4444444444445,
+      "cycles": 52.08876131873071,
+      "mode": "thinning",
+      "overMeasured": 0.24804172056538434,
+      "boundCycles": 48.34395860984048,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.2302093267135261,
+      "designOverMeasured": 0.050070128697184677
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 35,
+      "measured": 220,
+      "failed": true,
+      "hotFace_K": 727,
+      "range_K": 488.44444444444446,
+      "boundRange_K": 643.4444444444445,
+      "cycles": 71.34251888795342,
+      "mode": "thinning",
+      "overMeasured": 0.32428417676342464,
+      "boundCycles": 55.07713244260081,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.25035060201182185,
+      "designOverMeasured": 0.05910225163556984
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 22,
+      "measured": 236,
+      "failed": true,
+      "hotFace_K": 817,
+      "range_K": 629.4444444444445,
+      "boundRange_K": 733.4444444444445,
+      "cycles": 54.971872291710916,
+      "mode": "thinning",
+      "overMeasured": 0.23293166225301234,
+      "boundCycles": 47.601666640879756,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.20170197729186337,
+      "designOverMeasured": 0.04344023405830933
+    },
+    {
+      "alloy": "OFHC copper",
+      "serial": 48,
+      "measured": 2044,
+      "failed": false,
+      "hotFace_K": 507,
+      "range_K": 406.44444444444446,
+      "boundRange_K": 423.44444444444446,
+      "cycles": 88.67343749703059,
+      "mode": "thinning",
+      "overMeasured": 0.043382307973106944,
+      "boundCycles": 85.3221001801063,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.04174271045993459,
+      "designOverMeasured": 0.010435677614983648
+    },
+    {
+      "alloy": "NARloy-Z",
+      "serial": 8,
+      "measured": 556,
+      "failed": true,
+      "hotFace_K": 736,
+      "range_K": 548.4444444444445,
+      "boundRange_K": 652.4444444444445,
+      "cycles": 50.03277418448375,
+      "mode": "thinning",
+      "overMeasured": 0.08998700392892761,
+      "boundCycles": 39.66655589138327,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.0713427264233512,
+      "designOverMeasured": 0.0178356816058378
+    },
+    {
+      "alloy": "NARloy-Z",
+      "serial": 9,
+      "measured": 688,
+      "failed": true,
+      "hotFace_K": 893,
+      "range_K": 677.4444444444445,
+      "boundRange_K": 809.4444444444445,
+      "cycles": 37.440925205489094,
+      "mode": "thinning",
+      "overMeasured": 0.054419949426582986,
+      "boundCycles": 29.96151461862809,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.04354871310847106,
+      "designOverMeasured": 0.010887178277117765
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 46,
+      "measured": 106,
+      "failed": true,
+      "hotFace_K": 1013,
+      "range_K": 775.4444444444445,
+      "boundRange_K": 929.4444444444445,
+      "cycles": 13.651789130614622,
+      "mode": "thinning",
+      "overMeasured": 0.12879046349636436,
+      "boundCycles": 10.433374825075598,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.09842806438750563,
+      "designOverMeasured": 0.02460701609687641
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 44,
+      "measured": 119,
+      "failed": true,
+      "hotFace_K": 1134,
+      "range_K": 887.4444444444445,
+      "boundRange_K": 1050.4444444444443,
+      "cycles": 11.150288831593832,
+      "mode": "thinning",
+      "overMeasured": 0.09369990614784733,
+      "boundCycles": 8.802809091580265,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.07397318564353164,
+      "designOverMeasured": 0.01849329641088291
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 45,
+      "measured": 340,
+      "failed": true,
+      "hotFace_K": 751,
+      "range_K": 595.4444444444445,
+      "boundRange_K": 667.4444444444445,
+      "cycles": 672.4616317478691,
+      "mode": "fatigue",
+      "overMeasured": 1.9778283286702032,
+      "boundCycles": 465.32357145315046,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 1.3685987395680896,
+      "designOverMeasured": 0.2623372586358097
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 40,
+      "measured": 381,
+      "failed": true,
+      "hotFace_K": 825,
+      "range_K": 558.4444444444445,
+      "boundRange_K": 741.4444444444445,
+      "cycles": 814.173319772684,
+      "mode": "fatigue",
+      "overMeasured": 2.136937847172399,
+      "boundCycles": 14.741171289150328,
+      "boundMode": "thinning",
+      "boundOverMeasured": 0.03869073829173315,
+      "designOverMeasured": 0.009672684572933287
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 39,
+      "measured": 505,
+      "failed": true,
+      "hotFace_K": 700,
+      "range_K": 543.4444444444445,
+      "boundRange_K": 616.4444444444445,
+      "cycles": 898.7631729893354,
+      "mode": "fatigue",
+      "overMeasured": 1.7797290554244265,
+      "boundCycles": 605.9990652888724,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 1.199998149086876,
+      "designOverMeasured": 0.22973148158306095
+    },
+    {
+      "alloy": "Half-hard Amzirc",
+      "serial": 27,
+      "measured": 944,
+      "failed": true,
+      "hotFace_K": 657,
+      "range_K": 507.44444444444446,
+      "boundRange_K": 573.4444444444445,
+      "cycles": 1140.984730475354,
+      "mode": "fatigue",
+      "overMeasured": 1.2086702653340613,
+      "boundCycles": 765.1428546897823,
+      "boundMode": "fatigue",
+      "boundOverMeasured": 0.8105326850527356,
+      "designOverMeasured": 0.15502202110264895
+    }
+  ]
+}

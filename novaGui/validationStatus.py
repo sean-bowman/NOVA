@@ -59,7 +59,8 @@ sectionModelIds = {
     'Performance: 1D estimate and delivered': ['cea', 'contour', 'friction', 'deliveredPerformance'],
     'Chamber': ['cea'],
     'Throat': ['cea'],
-    'Cooling': ['gasSide', 'coolantSide', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'hotWallMargins'],
+    'Cooling': ['gasSide', 'coolantSide', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'hotWallMargins',
+                'wallLife'],
     'Coolant passes': ['coolantCircuit', 'coolantSide', 'pressureDrop', 'turnaround'],
     'Extension circuit': ['extensionCircuit', 'coolantSide', 'pressureDrop'],
     'Gas generator and turbine': ['gasGenerator'],
@@ -140,6 +141,8 @@ def modelsFor(ids: list, nozzle) -> list:
             modelId = gasSideModels.get(str(getattr(nozzle, 'gasSideAxialModel', None) or 'uniform'), 'gasSideUniform')
         elif modelId == 'circuit':
             modelId = 'coolantCircuit' if getattr(nozzle, 'coolantCircuitSolution', None) is not None else None
+        elif modelId == 'wallLife':
+            modelId = 'wallLife' if getattr(nozzle, 'hotWallLife', None) is not None else None
         elif modelId == 'chamberFilm':
             modelId = 'filmChamber' if _on(getattr(nozzle, 'filmCooling', 'off')) else None
         if modelId is not None and modelId not in resolved:

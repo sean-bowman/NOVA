@@ -590,7 +590,8 @@ def compareStates(reference: dict, candidate: dict) -> list:
     for name in added:
         differences.append(('structural', f'{name}: absent from baseline, present now'))
 
-    for name in sorted(set(reference) & set(candidate)):
+    # Where the checkout stands is not a result, so a baseline holds in any copy of the repository
+    for name in sorted((set(reference) & set(candidate)) - {'topLevelDirectory'}):
 
         before, after = reference[name], candidate[name]
 

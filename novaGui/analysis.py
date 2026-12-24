@@ -380,6 +380,11 @@ def resultRows(nozzle) -> tuple:
             row(cooling, 'Thinnest shell', _mm(min(shell)), '{:.2f}', 'mm')
             row(cooling, 'Thickest shell', _mm(max(shell)), '{:.2f}', 'mm')
         row(cooling, 'Uniform shell the jacket needs', _mm(getattr(nozzle, 'jacketShellNeeded', None)), '{:.2f}', 'mm')
+        life = getattr(nozzle, 'hotWallLife', None)
+        if life is not None:
+            row(cooling, 'Firings to failure, hot wall', life.cycles, '{:.0f}', '' if life.mode == 'pressure' else f'by {life.mode}')
+            row(cooling, '  at', 1e3*life.place, '{:.0f}', 'mm')
+            row(cooling, '  within the standard\'s factors', life.designCycles, '{:.0f}')
 
         # Each pass of a multi-pass jacket, and the ring between them
         circuit = getattr(nozzle, 'coolantCircuitSolution', None)
@@ -423,11 +428,12 @@ def resultRows(nozzle) -> tuple:
     margins = getattr(nozzle, 'structuralMargins', None)
     if margins:
         table = section('Structural margins')
-        table.append(('Columns', columnSeparator.join(('stress, MPa or strain', 'strength, MPa or elongation', 'factor',
-                                                       'margin of safety'))))
+        table.append(('Columns', columnSeparator.join(('stress, MPa, strain or firings', 'strength, MPa, elongation or life',
+                                                       'factor', 'margin of safety'))))
         for margin in margins:
-            load, strength = ((f'{100*margin.stress:.2f} %', f'{100*margin.strength:.1f} %') if margin.quantity == 'strain'
-                              else (f'{1e-6*margin.stress:.1f}', f'{1e-6*margin.strength:.1f}'))
+            load, strength = {'strain': (f'{100*margin.stress:.2f} %', f'{100*margin.strength:.1f} %'),
+                              'cycles': (f'{margin.stress:.0f} firings', f'{margin.strength:.0f} firings')}.get(
+                                  margin.quantity, (f'{1e-6*margin.stress:.1f}', f'{1e-6*margin.strength:.1f}'))
             table.append((margin.label, columnSeparator.join((load, strength, f'{margin.factor:.2f}', f'{margin.value:+.2f}'))))
 
     # The extension's own circuit, the gas generator, and the films over the extension

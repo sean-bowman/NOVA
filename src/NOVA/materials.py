@@ -27,6 +27,10 @@ What it holds:
       Ultimate tensile strength of a wall alloy, for the structural margins. None for an alloy
       with no value traceable to a source.
 
+  fatigueLife(material, strainRange, coldest, hottest)
+      Cycles to failure of a wall alloy at a repeated strain, for the hot wall's life. None for an
+      alloy with no curve traceable to a source.
+
 Validation of the conductivity curves against their cited sources is in
 tests/testMaterials.py; the error at each reference temperature is quantified there. The mean is
 checked there against the closed-form heat through a cylinder of linearly varying conductivity,
@@ -40,6 +44,7 @@ Date:   08/06/2026
 
 '''
 
+import math
 import warnings
 
 import numpy as np
@@ -584,6 +589,37 @@ _ULTIMATESTRENGTH = {
         'temperatureC': [20.0],
         'strength':     [950.0e6],
         'source':       'ASM Handbook annealed room-temperature value.',
+    },
+}
+
+# Low-cycle fatigue under fully reversed strain: cycles to failure at a total strain range [%], at each
+# temperature tested. An alloy with no curve traceable to a source is absent, and `fatigueLife` returns
+# None for it.
+_FATIGUE = {
+
+    # Average of three specimens a point, read off the figure to about 2 percent in cycles.
+    'GRCop-42': {
+        'temperatureC': [-195.0, 21.0, 200.0, 400.0, 600.0, 800.0],
+        'strainRange':  [2.0, 1.0, 0.7],
+        'cycles':       [[279, 2500, 7390], [609, 2620, 6680], [644, 3480, 6150], [235, 1130, 2460], [243, 840, 2280],
+                         [161, 493, 1780]],
+        'source':       ('Demeneghi, Gradl, Diaz and Hazeli, Low Cycle Fatigue Behavior of GRCop-42 at Cryogenic, Ambient, and '
+                         'Elevated Temperatures, TMS 2024 (NTRS 20240002513), L-PBF and HIP. Wrought bar lasts about 600 '
+                         'cycles at 2.0 percent and 10000 at 0.7 anywhere from room temperature to 600 degC (AIAA-2019-4228, '
+                         'Fig. 2): the printed metal\'s lives at room temperature, and 2.5 to 4 times them at 400 degC.'),
+    },
+    'OFHC Copper': {
+        'temperatureC': [537.0],
+        'strainRange':  [2.28, 1.0, 0.79, 0.61, 0.486, 0.42],
+        'cycles':       [[100, 600, 1000, 2000, 5000, 10000]],
+        'source':       ('Esposito and Zabora, NASA CR-134806 (1975), Fig. 27, annealed, 0.002/s in argon. Its one temperature '
+                         'is 810 K.'),
+    },
+    'NARloy-Z': {
+        'temperatureC': [537.0],
+        'strainRange':  [5.9, 2.0, 1.0, 0.62],
+        'cycles':       [[100, 1000, 4000, 10000]],
+        'source':       ('Esposito and Zabora, NASA CR-134806 (1975), Fig. 19, 0.002/s in argon. Its one temperature is 810 K.'),
     },
 }
 
@@ -1217,6 +1253,56 @@ def ultimateStrengthSource(material) -> tuple | None:
 
     entry = _ULTIMATESTRENGTH.get(resolveWallMaterialName(material))
     return None if entry is None else (entry['source'], (entry['temperatureC'][0], entry['temperatureC'][-1]))
+
+def fatigueLife(material, strainRange: float, coldest: float, hottest: float) -> float | None:
+
+    '''
+
+    Cycles to failure of a wall alloy under a fully reversed strain that repeats [-].
+
+    Each temperature's curve is a line between its points in log strain and log cycles. A strain over the
+    largest tested runs on along the last line, and one under the smallest is held at that point's life. A
+    cycle that spans temperatures takes the shortest life of any temperature in it, between the tested
+    ones by log cycles and outside them at the nearest.
+
+    Parameters:
+    -----------
+    material : str
+        Canonical name or alias.
+    strainRange : float
+        Total equivalent strain range [-].
+    coldest, hottest : float
+        Of the metal in the cycle [K].
+
+    Returns:
+    --------
+    float | None
+        None where the alloy has no curve on record.
+
+    '''
+
+    entry = _FATIGUE.get(resolveWallMaterialName(material))
+    if entry is None:
+        return None
+    strains = np.log(np.asarray(entry['strainRange'], dtype = float))
+    strain = max(math.log(100.0 * strainRange), strains[-1])
+    lives = []
+    for cycles in np.log(np.asarray(entry['cycles'], dtype = float)):
+        if strain > strains[0]:
+            slope = (cycles[1] - cycles[0]) / (strains[1] - strains[0])
+            lives.append(cycles[0] + slope * (strain - strains[0]))
+        else:
+            lives.append(np.interp(strain, strains[::-1], cycles[::-1]))
+    grid = np.asarray(entry['temperatureC'], dtype = float) + units.DEGC_OFFSET
+    within = [life for place, life in zip(grid, lives) if coldest < place < hottest]
+    return float(math.exp(min([*np.interp([coldest, hottest], grid, lives), *within])))
+
+def fatigueSource(material) -> str | None:
+
+    '''Where an alloy's fatigue curve came from, None without one.'''
+
+    entry = _FATIGUE.get(resolveWallMaterialName(material))
+    return None if entry is None else entry['source']
 
 def sampleWallMaterial(material, temperatureK: float = 293.15) -> dict:
 
