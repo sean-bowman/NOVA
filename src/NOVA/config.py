@@ -122,6 +122,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Rings round a radiation-cooled extension (extensionRings, extensionRingCount, etc.)
         - Fillets where one body meets another (blends, blendStressFactor, blendRadius)
         - Bosses for pressure taps and thermocouples (instrumentPorts)
+        - The mark on the part (partMark, markFace, markSerial, etc.)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
         - Firings the hot wall is to stand (firingCycles)
 
@@ -166,7 +167,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         for key in ('plotsEnabled', 'export', 'fusedPart', 'printDatums',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
                     'inletVoluteSkirt', 'outletVoluteSkirt',
-                    'injectorFlange', 'extensionFlange', 'extensionRings', 'blends',
+                    'injectorFlange', 'extensionFlange', 'extensionRings', 'blends', 'markCode',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
                 inputsPath[key] = 'on' if inputsPath[key] else 'off'
@@ -495,6 +496,19 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         from .instrumentPorts import readPorts
         ports = inputsPath.get('instrumentPorts')
         nozzle.instrumentPorts                = readPorts(None if isinstance(ports, float) and np.isnan(ports) else ports)
+        # The mark on the part, raised where a switch only says true. The configuration is kept only for a marked part
+        from .partMark import canonical, readDate, readSerial
+        nozzle.partMark                       = 'raised' if inputsPath.get('partMark') is True else nameOr('partMark', 'off')
+        nozzle.markFace                       = nameOr('markFace', 'shell')
+        nozzle.markDepth                      = valueOr('markDepth', 0.4e-3)
+        nozzle.markStroke                     = valueOr('markStroke', 0.5e-3)
+        nozzle.markPosition                   = valueOr('markPosition', None)
+        nozzle.markClocking                   = valueOr('markClocking', None)
+        nozzle.markCode                       = nameOr('markCode', 'on')
+        serial, date = inputsPath.get('markSerial'), nameOr('markDate', None)
+        nozzle.markSerial                     = readSerial('' if serial is None or serial != serial else serial)
+        nozzle.markDate                       = readDate(date) if date else None
+        nozzle.markConfiguration              = None if nozzle.partMark == 'off' else canonical(inputsPath)
         # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
         # on pressure is the standard's for the line's bore
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
@@ -886,6 +900,22 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         raise InvalidInputError(
             message = 'instrumentPorts read the coolant of a cooled jacket, and the channels are off.',
             parameterName = 'instrumentPorts', value = len(nozzle.instrumentPorts), validRange = 'no ports without cooling channels')
+    from .partMark import FACES as MARKFACES, KINDS as MARKKINDS
+    for key, held in (('partMark', MARKKINDS), ('markFace', MARKFACES), ('markCode', ('on', 'off'))):
+        if getattr(nozzle, key) not in held:
+            raise InvalidInputError(
+                message = f'{key} must be one of {", ".join(held)}.', parameterName = key, value = getattr(nozzle, key),
+                validRange = ', '.join(held))
+    if nozzle.partMark != 'off':
+        if nozzle.makeCoolingChannels == 'off':
+            raise InvalidInputError(
+                message = 'partMark marks the fused part, which is a cooled jacket, and the channels are off.',
+                parameterName = 'partMark', value = nozzle.partMark, validRange = "'off' without cooling channels")
+        for key, low, high in (('markDepth', 1e-4, 2e-3), ('markStroke', 2e-4, 5e-3)):
+            if not low <= getattr(nozzle, key) <= high:
+                raise InvalidInputError(
+                    message = f'{key} is outside what a mark is drawn at.', parameterName = key, value = getattr(nozzle, key),
+                    validRange = f'{low:g} to {high:g} [m]')
     if nozzle.blends not in ('on', 'off'):
         raise InvalidInputError(
             message = "blends is 'on' or 'off'.", parameterName = 'blends', value = nozzle.blends, validRange = 'on, off')

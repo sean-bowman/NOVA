@@ -595,6 +595,17 @@ class Nozzle:
         self.blendRadius: float | None                     = None     # [m] of every fillet, None to size each
         # The bosses pressure taps and thermocouples screw into, each a dict (instrumentPorts.readPorts)
         self.instrumentPorts: list                         = []
+        # The mark on the part (partMark): what it is, the face it is on and what it says
+        self.partMark                                      = 'off'    # 'off', 'raised' or 'sunk'
+        self.markFace                                      = 'shell'  # 'shell', 'injectorFlange' or 'extensionFlange'
+        self.markDepth                                     = 0.4e-3   # [m] off the face or into it
+        self.markStroke                                    = 0.5e-3   # [m] width of a line, which everything in it scales with
+        self.markPosition: float | None                    = None     # [m] of its middle from the throat, None to find a clear place
+        self.markClocking: float | None                    = None     # [deg] of its middle about +X from +Y, None to find a clear place
+        self.markCode                                      = 'on'     # 'on' , 'off'  its Data Matrix code
+        self.markSerial                                    = ''       # the part's serial, nothing for none
+        self.markDate: str | None                          = None     # year-month-day, None for the day of the run
+        self.markConfiguration: dict | None                = None     # what the run was asked for, whose hash is on the part
         # Factors of safety of the structural margins (structuralMargins)
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
@@ -625,6 +636,7 @@ class Nozzle:
         self.extensionRingSolution: Any               = None     # extensionRings.ExtensionRings
         self.placedPorts: list                        = []       # of instrumentPorts.InstrumentPort
         self.jointBlends: list                        = []       # of blends.Blend, on the jacket's own bodies
+        self.placedMark: Any                          = None     # partMark.PartMark, on the fused part's face
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
         self.hotWallLife: Any                         = None     # wallLife.HotWallLife, None where the alloy has no fatigue curve
@@ -1495,6 +1507,18 @@ class Nozzle:
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)
 
+    def generatePartMark(self) -> None:
+
+        '''The mark the part carries, and the place on its face that is clear for it (`partMark.checkMark`).'''
+
+        from .partMark import checkMark
+
+        print('Placing the part\'s mark')
+        self.placedMark, line, warning = checkMark(self)
+        print(line)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
     def generateBlends(self) -> None:
 
         '''The fillets where one of the jacket's bodies meets another (`blends.checkBlends`).'''
@@ -2137,6 +2161,7 @@ class Nozzle:
         self.setInputs(inputsPath = configPath)
         self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
         self.interfaceFlanges, self.extensionRingSolution, self.placedPorts, self.jointBlends = {}, None, [], []
+        self.placedMark = None
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())
@@ -2204,6 +2229,10 @@ class Nozzle:
             if self.blendsRequested():
                 with progress.stage('blends', 'Blends'):
                     self.generateBlends()
+
+            # The mark takes what is left clear of the face it is on
+            if self.partMark != 'off':
+                self.generatePartMark()
 
         elif self.volutesRequested():
             print('No volute is built: a volute is grown onto the cooling channels, and the channels are off.')

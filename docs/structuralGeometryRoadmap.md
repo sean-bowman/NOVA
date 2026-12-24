@@ -301,16 +301,24 @@ Its stresses at the hot wall, the blends and the flanges are compared with S8's.
 
 ### S10. Embossed mark
 
-A generated part should carry where it came from:
+A printed part says what it was made from ([partMark.py](../src/NOVA/partMark.py)). `partMark` raises a mark from a face or sinks it in, and `markFace` names the face: the jacket's shell or the rim of either interface flange (S4). None is drawn unless a configuration asks. From left to right, with the forward end up, it carries:
 - the NOVA mark;
-- the run's identity, a hash of its configuration;
-- the date, the NOVA version and a serial.
+- a Data Matrix code of the lines beside it ([dataMatrix.py](../src/NOVA/dataMatrix.py));
+- a line each for the NOVA version, the run's identity, the date and the serial.
 
-These can also go in a Data Matrix code that a reader scans back to the configuration. The mark is raised or sunk on a chosen face, such as a flange face or the volute shell. Every NOVA body is a (u, v) grid, so a flat mark wraps onto a curved face in that face's own coordinates rather than being projected along one direction, which keeps characters on a steep flank from smearing.
+**The identity** is the SHA-256 hash of the configuration, less the keys that only draw, export or name a run, cut to 12 digits. `<name>PartMark.json` holds the whole hash and the configuration beside the part, so the digits lead back to what made it.
 
-The feature sizes start from about 0.5 mm stroke and 0.3 to 0.5 mm height or depth, to be confirmed on a printed coupon. A sunk mark must not cut into a wall's sized thickness, which S8's margin for that body checks.
+**The drawing** is flat, and wraps onto its face in the face's own coordinates, distance round the axis and distance along the outline. A projected letter would smear on a slope. Every size follows `markStroke`, 0.5 mm unless set, and the mark stands `markDepth` off the face, 0.4 mm unless set. It goes in the middle of the largest patch the volutes, lines, ports, datums and rings leave clear, unless `markPosition` and `markClocking` say. With no such patch it is left out and the run says why.
 
-The mark is the nozzle's characteristic net: the bell's wall and six Mach lines traced through the solved net, mirrored about the axis. Three right-running lines leave the wall at 0.1, 1.2 and 3.2 throat radii past the throat; three left-running lines leave the axis at 1.5, 4 and 8.5. A line that passes into the uniform core ahead of the exit plane carries on straight at its last slope, as a Mach line does in uniform flow. The start points are spread down the bell because lines that all leave the throat run together there at small sizes. The mark is one raised level of lines, with no shading and no lettering.
+**A sunk mark thins the shell.** The jacket ring's margin (S8) is taken again with the mark's depth off every station under it, and a mark that leaves it negative is left out. The run also says where a mark breaks a rule of NASA-STD-6002D: a sunk mark deeper than a tenth of its wall, or a code wider than 5 percent of the circumference.
+
+**On the part** the mark is fused or cut last, touching its one face. A letter lost there would change neither the part's topology nor its size by enough to see, so the exact part's surface is measured in the middle of every letter, cell and bare patch. On the shipped engine with both lines, both flanges and twelve ports, 127 such places stand at their height within a nanometer. The mark adds 180 mm^3 and 1260 faces. An independent reader makes out the code on the print mesh ([validation/partMark](../validation/partMark/README.md)).
+
+![The mark on the engine's part, the place it takes on the shell, and a cut across its code](../featureShowcase/partMark.png)
+
+What is left: a coupon in the part's alloy, which would show the least stroke and height that read as printed; and a volute's shell as a face to mark.
+
+**The NOVA mark** is the nozzle's characteristic net: the bell's wall and six Mach lines traced through the solved net, mirrored about the axis. Three right-running lines leave the wall at 0.1, 1.2 and 3.2 throat radii past the throat; three left-running lines leave the axis at 1.5, 4 and 8.5. A line that passes into the uniform core ahead of the exit plane carries on straight at its last slope, as a Mach line does in uniform flow. The start points are spread down the bell because lines that all leave the throat run together there at small sizes. The mark is one raised level of lines, with no shading and no lettering.
 
 ![The NOVA mark: the reference nozzle's bell and six Mach lines traced through its characteristic net](images/characteristicLatticeMark.svg)
 

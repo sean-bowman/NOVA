@@ -72,6 +72,7 @@ sectionModelIds = {
     'Instrument ports': ['instrumentPorts'],
     'Blends': ['blends'],
     'Structural margins': ['margins'],
+    'Part mark': ['partMark'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],
     'Datums': ['fusedPart', 'datums'],

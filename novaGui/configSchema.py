@@ -296,6 +296,9 @@ def _coolingOn(config: dict) -> bool:
 def _fusedPartOn(config: dict) -> bool:
     return _coolingOn(config) and config.get('fusedPart') in (True, 'on')
 
+def _markOn(config: dict) -> bool:
+    return _coolingOn(config) and config.get('partMark') in (True, 'raised', 'sunk')
+
 def _datumsOn(config: dict) -> bool:
     return _fusedPartOn(config) and config.get('printDatums') in (True, 'on')
 
@@ -1433,6 +1436,32 @@ groups = [
     ]),
 
     Group('Program Options', [
+        Field('partMark', 'Part mark', 'choice', choices = [('None', 'off'), ('Raised', 'raised'), ('Sunk', 'sunk')], default = 'off',
+              showWhen = _coolingOn, fold = 'Part mark',
+              help = 'Mark the fused part with what it was made from: the NOVA mark, a Data Matrix code, the NOVA version, the '
+                     'run\'s identity, the date and a serial. The identity is a hash of this configuration, which is written '
+                     'beside the part. A sunk mark is left out where it would leave the jacket\'s ring too thin.'),
+        Field('markFace', 'Face', 'choice',
+              choices = [('Shell', 'shell'), ('Injector flange rim', 'injectorFlange'), ('Extension flange rim', 'extensionFlange')],
+              default = 'shell', showWhen = _markOn, fold = 'Part mark', help = 'What the mark is wrapped onto.'),
+        Field('markSerial', 'Serial', 'text', default = None, showWhen = _markOn, fold = 'Part mark',
+              help = 'The part\'s serial, up to 12 capital letters, digits, dots, dashes and slashes. I and O are refused, '
+                     'since on a part they read as 1 and 0. Blank is none.'),
+        Field('markDate', 'Date', 'text', default = None, showWhen = _markOn, fold = 'Part mark',
+              help = 'Year-month-day, as 2027-03-15. Blank is the day of the run.'),
+        Field('markCode', 'Data Matrix code', 'bool', default = True, showWhen = _markOn, fold = 'Part mark',
+              help = 'Put the mark\'s text beside it in a code a reader scans.'),
+        Field('markStroke', 'Stroke', 'float', default = 0.5e-3, unit = 'm', showWhen = _markOn, fold = 'Part mark',
+              help = 'Width of a line. Everything else in the mark scales with it: the whole mark is 37 strokes high and about '
+                     '180 long. 0.5 mm is about the least a powder bed holds, which a coupon should confirm.'),
+        Field('markDepth', 'Height or depth', 'float', default = 0.4e-3, unit = 'm', showWhen = _markOn, fold = 'Part mark',
+              help = 'How far a raised mark stands off its face, or a sunk one goes into it.'),
+        Field('markPosition', 'Position', 'float', default = None, unit = 'm', showWhen = _markOn, fold = 'Part mark',
+              help = 'Axial position of its middle from the throat, positive toward the exit. Blank finds the middle of the '
+                     'largest clear patch of the face.'),
+        Field('markClocking', 'Clocking', 'float', default = None, unit = 'deg', showWhen = _markOn, fold = 'Part mark',
+              help = 'Angle of its middle about the nozzle\'s axis, on the instrument ports\' convention. Blank finds it with '
+                     'the position.'),
         Field('filename', 'Output name', 'text', default = 'novaRun',
               help = 'Base name for the output folder: <name>Outputs/ beside the export location.'),
         Field('plotsEnabled', 'Plots', 'bool', default = True, hidden = True,

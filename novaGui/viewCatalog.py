@@ -144,6 +144,7 @@ def availableViews(nozzle) -> set:
         'volute':       lambda: (getattr(nozzle, 'inletVolute', None) is not None
                                  or getattr(nozzle, 'outletVolute', None) is not None
                                  or bool(getattr(nozzle, 'interfaceFlanges', None)) or bool(getattr(nozzle, 'placedPorts', None))
+                                 or getattr(nozzle, 'placedMark', None) is not None
                                  or (getattr(nozzle, 'extensionRingSolution', None) is not None and has('xChannel'))),
         # A run that fused its part and checked how it prints
         'printOverhangs': lambda: (getattr(nozzle, 'fusedPartReport', None) or {}).get('print') is not None,
