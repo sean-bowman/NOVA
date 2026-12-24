@@ -349,6 +349,23 @@ def testARoofAndASkirtAskForABuildAlongTheAxis(shape, tmp_path, monkeypatch):
     assert nozzle.outletVolutePrintability == shape.get('outletVolutePrintability', 'off')
     assert nozzle.outletVoluteSkirt == ('on' if 'outletVoluteSkirt' in shape else 'off')
 
+def testATaperedRoofAsksForALimitItsTableCovers(tmp_path, monkeypatch):
+
+    from NOVA import Nozzle
+    from NOVA.errors import InvalidInputError
+    monkeypatch.setattr(Nozzle, '_getOutputRoot', lambda self: str(tmp_path))
+
+    nozzle = Nozzle()
+    unnamed = shippedConfig()
+    del unnamed['voluteRoofWall']
+    nozzle.setInputs(inputsPath = unnamed)
+    assert nozzle.voluteRoofWall == 'uniform'
+    nozzle.setInputs(inputsPath = shippedConfig(voluteRoofWall = 'uniform', printOverhangAngle = 25.0))
+    with pytest.raises(InvalidInputError, match = 'overhang limits from 30 to 60'):
+        Nozzle().setInputs(inputsPath = shippedConfig(voluteRoofWall = 'tapered', printOverhangAngle = 25.0))
+    with pytest.raises(InvalidInputError, match = 'uniform'):
+        Nozzle().setInputs(inputsPath = shippedConfig(voluteRoofWall = 'thick'))
+
 def testAScrollOverThePlateIsLeftWithoutASkirt(tmp_path):
 
     # The single-pass reference takes its coolant in at the jacket's aft end, over the plate at a

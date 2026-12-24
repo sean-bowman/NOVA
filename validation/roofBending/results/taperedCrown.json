@@ -1,0 +1,215 @@
+{
+ "rings": [
+  {
+   "wall": 0.2,
+   "size": 0.06666666666666667,
+   "collapse": 0.21015625000000002,
+   "exact": 0.2105267997881227
+  },
+  {
+   "wall": 0.2,
+   "size": 0.03333333333333333,
+   "collapse": 0.21015625000000002,
+   "exact": 0.2105267997881227
+  },
+  {
+   "wall": 0.5,
+   "size": 0.16666666666666666,
+   "collapse": 0.46796875,
+   "exact": 0.4681907786264989
+  },
+  {
+   "wall": 0.5,
+   "size": 0.08333333333333333,
+   "collapse": 0.46796875,
+   "exact": 0.4681907786264989
+  }
+ ],
+ "between": [
+  {
+   "side": 0.1,
+   "limit": 45.0,
+   "shellAngle": 60.0,
+   "force": -1.3946834032570323,
+   "moment": 0.4125191801310145,
+   "readForce": -1.3946118340817342,
+   "readMoment": 0.41239466999486757
+  },
+  {
+   "side": 0.2,
+   "limit": 45.0,
+   "shellAngle": 61.0,
+   "force": -1.3713561493917876,
+   "moment": 0.318946450868391,
+   "readForce": -1.3713877203226321,
+   "readMoment": 0.319007515297401
+  },
+  {
+   "side": 0.3,
+   "limit": 45.0,
+   "shellAngle": 50.0,
+   "force": -1.3324325722882369,
+   "moment": 0.19860591016283363,
+   "readForce": -1.3325675829941541,
+   "readMoment": 0.19884464887893896
+  },
+  {
+   "side": 0.15,
+   "limit": 37.0,
+   "shellAngle": 63.0,
+   "force": -1.2371125977822859,
+   "moment": 0.18306457454571917,
+   "readForce": -1.2371192660195065,
+   "readMoment": 0.18306002548831155
+  },
+  {
+   "side": 0.22,
+   "limit": 52.0,
+   "shellAngle": 66.0,
+   "force": -1.5414169818677999,
+   "moment": 0.5330054958576502,
+   "readForce": -1.5414472920184197,
+   "readMoment": 0.5331353193337409
+  },
+  {
+   "side": 0.4,
+   "limit": 45.0,
+   "shellAngle": 45.0,
+   "force": -1.3162356868510383,
+   "moment": 0.12191201590617241,
+   "readForce": -1.3164388764617996,
+   "readMoment": 0.1222920994299817
+  },
+  {
+   "side": 0.6,
+   "limit": 33.0,
+   "shellAngle": 48.0,
+   "force": -1.1582378752361868,
+   "moment": -0.12312928081065558,
+   "readForce": -1.1583010520019428,
+   "readMoment": -0.12301667976351886
+  }
+ ],
+ "collapse": [
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 6.0,
+   "crown": "tapered",
+   "side": 0.30668596601068676,
+   "shellAngle": 65.02681255340576,
+   "metal": 3.7361043170987243,
+   "stressOverPressure": 5.999999577971924,
+   "collapseCoarse": 0.24335937500000002,
+   "collapse": 0.24140625000000002,
+   "collapseOverDesign": 1.4484375
+  },
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 6.0,
+   "crown": "uniform",
+   "side": 0.7342588508591055,
+   "shellAngle": 45.0,
+   "metal": 6.738076493510525,
+   "stressOverPressure": 4.172318501000832,
+   "collapseCoarse": 0.42187499999999994,
+   "collapse": 0.41562499999999997,
+   "collapseOverDesign": 2.49375
+  },
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 10.3,
+   "crown": "tapered",
+   "side": 0.1854666282790601,
+   "shellAngle": 62.08258390426636,
+   "metal": 2.188302036183444,
+   "stressOverPressure": 10.299999442343713,
+   "collapseCoarse": 0.140625,
+   "collapse": 0.13984375000000002,
+   "collapseOverDesign": 1.4403906250000003
+  },
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 10.3,
+   "crown": "uniform",
+   "side": 0.49906943942065063,
+   "shellAngle": 45.0,
+   "metal": 4.185876592145921,
+   "stressOverPressure": 7.291358884145215,
+   "collapseCoarse": 0.27578125000000003,
+   "collapse": 0.26796875,
+   "collapseOverDesign": 2.760078125
+  },
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 20.0,
+   "crown": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "metal": 1.1695953817058848,
+   "stressOverPressure": 19.999999111279006,
+   "collapseCoarse": 0.06875,
+   "collapse": 0.06875,
+   "collapseOverDesign": 1.375
+  },
+  {
+   "limit": 45.0,
+   "allowableOverPressure": 20.0,
+   "crown": "uniform",
+   "side": 0.32422720868162624,
+   "shellAngle": 45.0,
+   "metal": 2.5291533253857876,
+   "stressOverPressure": 15.193312824327267,
+   "collapseCoarse": 0.146875,
+   "collapse": 0.14414062500000002,
+   "collapseOverDesign": 2.8828125000000004
+  },
+  {
+   "limit": 35.0,
+   "allowableOverPressure": 10.3,
+   "crown": "tapered",
+   "side": 0.14544278509837885,
+   "shellAngle": 53.39790026346843,
+   "metal": 1.4347046055133967,
+   "stressOverPressure": 10.299999813392677,
+   "collapseCoarse": 0.13828125000000002,
+   "collapse": 0.13789062500000002,
+   "collapseOverDesign": 1.4202734375000003
+  },
+  {
+   "limit": 35.0,
+   "allowableOverPressure": 10.3,
+   "crown": "uniform",
+   "side": 0.37658042691519666,
+   "shellAngle": 35.0,
+   "metal": 2.8916017186619145,
+   "stressOverPressure": 8.236171562170512,
+   "collapseCoarse": 0.24921875000000002,
+   "collapse": 0.24492187500000004,
+   "collapseOverDesign": 2.5226953125000007
+  },
+  {
+   "limit": 55.0,
+   "allowableOverPressure": 10.3,
+   "crown": "tapered",
+   "side": 0.27272650074786037,
+   "shellAngle": 68.73981634775797,
+   "metal": 3.6988755090472356,
+   "stressOverPressure": 10.299999661721795,
+   "collapseCoarse": 0.14414062500000002,
+   "collapse": 0.142578125,
+   "collapseOverDesign": 1.4685546875000002
+  },
+  {
+   "limit": 55.0,
+   "allowableOverPressure": 10.3,
+   "crown": "uniform",
+   "side": 0.6599931433990469,
+   "shellAngle": 55.0,
+   "metal": 6.3372995109088714,
+   "stressOverPressure": 6.261514535141278,
+   "collapseCoarse": 0.29609375000000004,
+   "collapse": 0.286328125,
+   "collapseOverDesign": 2.9491796875
+  }
+ ]
+}

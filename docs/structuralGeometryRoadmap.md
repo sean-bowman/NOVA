@@ -229,7 +229,7 @@ Each body's check lands with that body.
 
 The route itself puts no bending in a line. Cut a pressurized line anywhere, and the pressure on the piece beyond the cut sums to one force along the line through the middle of the section, whatever the route. A turn costs the factor at the bend's inner side and nothing more.
 
-A roof costs far more than its hoop wall. Pressure bends a teardrop toward a circle, so at the hoop wall, about a tenth of the bore's radius, a roofed section carries about 190 times its pressure in membrane and bending, against 10 for the plain ring: a margin of about -0.94 on yield. Sized to the frame analysis, both of the shipped engine's roofed walls are half the bore's radius, 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's, each with +0.36 on yield as `voluteFOS` sets. A plane-strain finite-element solution of the roofed section, its solver held to Lame within 0.04 percent, finds the frame read at the apex 18 to 44 percent over its greatest stress across a flat, at walls of a tenth to half the radius ([validation/roofBending](../validation/roofBending/README.md)). The roofed walls ask the outlet flare for 20 mm (`outletVoluteFlareLength`) to keep the volute 4.8 mm clear of the wall. A pointed-arch crown does not win the metal back (S11); a crown thickened toward its apex may (S13).
+A roof costs far more than its hoop wall. Pressure bends a teardrop toward a circle, so at the hoop wall, about a tenth of the bore's radius, a roofed section carries about 190 times its pressure in membrane and bending, against 10 for the plain ring: a margin of about -0.94 on yield. Sized to the frame analysis, one wall all round both of the shipped engine's scrolls would be half the bore's radius, 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's. A plane-strain finite-element solution of the roofed section, its solver held to Lame within 0.04 percent, finds the frame read at the apex 18 to 44 percent over its greatest stress across a flat, at walls of a tenth to half the radius ([validation/roofBending](../validation/roofBending/README.md)). A pointed-arch crown does not win the metal back (S11); a wall that thickens toward its apex does, and the shipped engine carries one (S13).
 
 Under a uniform 2 mm shell the jacket's ring is at -0.41 on yield on the chamber's barrel, 134 mm forward of the throat. The shipped engine's shell is sized to the check instead (S12).
 
@@ -296,15 +296,32 @@ The shipped engine's shell is sized to a margin of 0.02, which leaves room for t
 | Sized as shipped, 2.00 to 4.05 mm | +0.02 on yield | 100.8 kg |
 | Uniform, 3.96 mm | 0.00 on yield | 122.2 kg |
 
-A sized shell closes the margin for 2.5 kg, where a uniform one takes 24.1 kg. The slack adds 0.14 kg.
+The masses are with uniform roofed walls on the volutes; the tapered ones the engine ships with take 9.3 kg off each (S13). A sized shell closes the margin for 2.5 kg, where a uniform one takes 24.1 kg. The slack adds 0.14 kg.
 
 What is left: the ring check is the one load the shell is sized to. The closeout's local bending over a rectangular channel is not checked (S8).
 
 ### S13. Crown thickened toward its apex
 
-The flat roof's bending sits at its apex. At a wall of half the bore's radius the frame analysis finds a moment of 0.50 p R^2 there, 0.16 at the tangent point and 0.06 at the side that faces the jacket, so a uniform wall sized to the apex is far thicker than the rest of the ring needs. The bore keeps its flat roof. The shell's flats stand steeper than the limit, which a face toward the build direction allows, so the wall grows from the hoop wall at the tangent point to its greatest at the apex.
+`voluteRoofWall` set to `tapered` thickens a roofed scroll's wall toward the roof's apex and leaves it thin round the arc ([roofCrown.py](../src/NOVA/roofCrown.py)). It is off by default, and the shipped engine has it on.
 
-A first frame estimate, the wall growing as the square of the distance along the flat toward the apex, holds the shipped outlet volute's allowable with sides of 0.15 of the bore's radius against the uniform 0.50, in about 40 percent less metal. That would let the outlet volute stand nearer the wall and its flare come back toward 5 mm. Two things stand against it. The apex wall comes to about 1.5 radii, where thin-ring theory no longer holds, so the section has to be sized on the plane-strain solution in `validation/roofBending` rather than on the frame. Stiffening the apex also moves the greatest stress to the tangent point, which the taper's shape has to answer.
+The roof's bending sits at its apex, so a uniform wall sized to the apex is far thicker than the rest of the ring needs. The bore keeps its roof at the overhang limit. The shell is the same shape on a circle one side wall larger, with its flats steeper, which prints wherever the limit does.
+
+The apex comes to about one radius thick, where no ring theory holds. A plane-strain finite-element solution supplies the force and the moment across the roof's axis there, tabulated over the side wall, the shell's angle and the overhang limit, and statics gives the stress on every other cut. The side wall and the angle are the pair that holds the pressure in the least metal.
+
+| Shipped engine | Uniform | Tapered |
+| --- | --- | --- |
+| Inlet manifold's wall round the arc | 8.0 mm | 3.0 mm |
+| Outlet volute's wall round the arc | 13.6 mm | 5.0 mm |
+| Metal in a section, over the bore's radius squared | 4.19 | 2.19 |
+| Outlet crown's height over the bore's center, over the bore's radius | 2.12 | 2.55 |
+| Outlet flare that stands the volute 4.8 mm off the wall | 20 mm | 8 mm |
+| The fused part's mass | 100.8 kg | 91.5 kg |
+| Margin on yield, as `voluteFOS` sets | +0.36 | +0.36 |
+| Collapse over the coolant's pressure, plane strain | 4.1 | 2.2 |
+
+![The two walls, and the stress each carries](../featureShowcase/roofCrown.png)
+
+What is left: the bore's apex is a sharp inner corner, and no check reads the fatigue there. A fillet along it belongs with S3.
 
 ---
 

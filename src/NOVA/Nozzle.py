@@ -530,6 +530,7 @@ class Nozzle:
         self.maxVoluteBore                            = 0.15     # [m]
         self.minVoluteWallThickness                   = 1.0e-3   # [m]
         self.voluteFOS                                = 1.5      # []
+        self.voluteRoofWall                           = 'uniform' # 'uniform' , 'tapered' wall under a volute's roof
 
         self.inletVoluteCrossSection                  = None     # 'circle' , 'squarc'
         self.inletVoluteAlignment                     = None     # 'n' , 's' , 'o' , 'i' , 'no' , 'ni' , 'so' , 'si' , 'c'  (outward is 'i')

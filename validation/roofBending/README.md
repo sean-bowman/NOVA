@@ -1,6 +1,6 @@
-# Roofed Volute Section: Frame Analysis Against a Plane-Strain Solution
+# Roofed Volute Section: NOVA's Sizing Against a Plane-Strain Solution
 
-Cross-checked, not validated. The thin-ring frame analysis NOVA sizes a roofed volute's wall with (`NOVA.structuralMargins.roofFrame`) is compared with a two-dimensional elastic finite-element solution of the same section. No test of a pressurized roofed section was found.
+Cross-checked, not validated. The thin-ring frame analysis NOVA sizes a roofed volute's uniform wall with (`NOVA.structuralMargins.roofFrame`) is compared with a two-dimensional elastic finite-element solution of the same section. A wall that thickens toward the roof's apex is sized on such a solution (`NOVA.roofCrown`), and both walls are taken to plastic collapse. No test of a pressurized roofed section was found.
 
 ## Contents
 
@@ -8,6 +8,7 @@ Cross-checked, not validated. The thin-ring frame analysis NOVA sizes a roofed v
 - [Why a roof needs its own check](#why-a-roof-needs-its-own-check)
 - [What the model solves](#what-the-model-solves)
 - [Results](#results)
+- [A tapered crown](#a-tapered-crown)
 - [A pointed arch](#a-pointed-arch)
 - [Limits](#limits)
 - [Files](#files)
@@ -16,7 +17,9 @@ Cross-checked, not validated. The thin-ring frame analysis NOVA sizes a roofed v
 
 Read at the apex, where NOVA reads it, the frame analysis is 18 to 44 percent over the greatest stress the finite-element solution finds across a flat, at walls from a tenth to half the bore's radius. The sizing therefore errs to the safe side by that much. Along a flat, away from where its bending changes sign, the frame follows the solution within 5 percent at a wall a tenth of the radius and by up to 30 percent at half the radius, where thin-ring theory no longer holds. The solver reproduces Lame's thick cylinder within 0.02 percent before any roof is read.
 
-At the hoop wall alone, about a tenth of the radius, a roofed section carries about 190 times its pressure in membrane and bending, against 10 for the plain ring. The shipped engine's roofed walls are sized to half the radius.
+At the hoop wall alone, about a tenth of the radius, a roofed section carries about 190 times its pressure in membrane and bending, against 10 for the plain ring. A uniform wall for the shipped engine comes to half the radius.
+
+A wall that thickens toward the apex holds the same pressure at the same allowable in 48 percent less metal, with 0.19 of the radius round the arc. It collapses at 1.38 to 1.47 times its design pressure, the allowable taken for the yield, against 2.5 to 2.9 times for the uniform wall.
 
 ## Why a roof needs its own check
 
@@ -83,7 +86,36 @@ Mid-flat the bending changes sign, so the stress there is small and the two diff
 
 ### The shipped design point
 
-NOVA sizes a roofed circular wall so that the frame's membrane stress plus two thirds of its bending stress, with the mean radial stress, is the volute's allowable. The 1.5 credit on bending is the rectangular section's shape factor, as ASME BPVC VIII-2 5.2.2.4 allows membrane and bending together against membrane alone. On the shipped engine the coolant's pressure over the allowable puts both roofed walls at half the bore's radius: 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's.
+NOVA sizes a roofed circular wall so that the frame's membrane stress plus two thirds of its bending stress, with the mean radial stress, is the volute's allowable. The 1.5 credit on bending is the rectangular section's shape factor, as ASME BPVC VIII-2 5.2.2.4 allows membrane and bending together against membrane alone. On the shipped engine the coolant's pressure over the allowable would put a uniform wall at half the bore's radius: 8.0 mm on the inlet manifold's throat and 13.6 mm on the outlet volute's. Its walls taper instead.
+
+## A tapered crown
+
+The bending sits at the apex, so a uniform wall sized to the apex is thicker than the rest of the ring needs. The tapered wall keeps the bore and draws the shell as the same shape, on a circle one side wall larger, with its flats steeper than the bore's (`NOVA.roofCrown`). The wall is the side wall round the arc and grows along the flats to the apex.
+
+The apex is about as thick as the bore's radius, where no ring theory holds. `taperedCrown.py` solves the section in plane strain and records two numbers for it: the force and the moment across the roof's axis at the apex. The stress on any other cut through the wall follows from those by statics. `src/NOVA/assets/roofCrown.json` tabulates them over side walls of 0.04 to 1 radius, shell angles from the overhang limit to 75 degrees and limits of 30 to 60 degrees, and NOVA reads it.
+
+**The statics.** On the uniform walls above, the stress on the cuts agrees with the stress read off the solution within 1 percent from a twentieth of the flat outward, at walls to 0.35 of the radius, and within 3 percent at 0.5. At the station nearest the corner the two differ by up to 8 percent.
+
+**The table between its points.** Seven sections off the table's points, solved afresh on meshes half as coarse, give the apex's force within 0.02 percent and its moment within 0.4 percent of what NOVA reads.
+
+**The collapse.** The largest pressure an elastic, perfectly plastic section holds, by von Mises, in plane strain with small displacements. On a thick cylinder the solver finds 0.2102 and 0.4680 times the yield at walls of 0.2 and 0.5 radius, against the exact 2 ln(b/a) / sqrt(3) of 0.2105 and 0.4682. Each section below is sized to its allowable, and its collapse is over the design pressure with that allowable as the yield:
+
+| Overhang limit | Allowable over pressure | Wall | Side wall over radius | Shell angle | Metal over radius squared | Collapse over design |
+| --- | --- | --- | --- | --- | --- | --- |
+| 45 | 6.0 | Tapered | 0.307 | 65.0 | 3.74 | 1.45 |
+| 45 | 6.0 | Uniform | 0.734 | 45 | 6.74 | 2.49 |
+| 45 | 10.3 | Tapered | 0.186 | 62.1 | 2.19 | 1.44 |
+| 45 | 10.3 | Uniform | 0.499 | 45 | 4.19 | 2.76 |
+| 45 | 20.0 | Tapered | 0.095 | 59.0 | 1.17 | 1.38 |
+| 45 | 20.0 | Uniform | 0.324 | 45 | 2.53 | 2.88 |
+| 35 | 10.3 | Tapered | 0.145 | 53.4 | 1.43 | 1.42 |
+| 35 | 10.3 | Uniform | 0.377 | 35 | 2.89 | 2.52 |
+| 55 | 10.3 | Tapered | 0.273 | 68.7 | 3.70 | 1.47 |
+| 55 | 10.3 | Uniform | 0.660 | 55 | 6.34 | 2.95 |
+
+An allowable of 10.3 times the pressure is about the shipped outlet volute's. The two meshes agree within 4 percent, and the finer gives the lower pressure, which the table lists. The shipped walls are sized to the yield over 1.5 (`voluteFOS`), so their collapse stands about 2.2 times over the coolant's pressure.
+
+![The two walls, and the stress each carries](../../featureShowcase/roofCrown.png)
 
 ## A pointed arch
 
@@ -114,8 +146,8 @@ On the finer mesh the arch carries 16 percent more than the flat roof at k = 8 a
 ## Limits
 
 - **Plane strain.** The scroll's own curvature, the taper of its sections and the jacket and skirt it stands on are left out. The first two change the section by a few percent over its own size; the jacket and skirt stiffen it.
-- **Elastic.** The check is a first-yield check on a net section, with the shape factor's credit. A limit analysis of the roofed ring would find its collapse pressure, which is higher.
-- **One overhang limit.** Every case is at 45 degrees. A flatter limit lengthens the flats.
+- **No fatigue at the apex.** The bore's apex is a sharp inner corner. A net section check and a collapse pressure both leave its stress concentration out, and a scroll cycled many times would crack there first.
+- **The frame at one overhang limit.** Every frame comparison is at 45 degrees. A flatter limit lengthens the flats. The tapered wall's table and collapse cover limits from 30 to 60 and 35 to 55 degrees.
 
 ## Files
 
@@ -123,7 +155,9 @@ On the finer mesh the arch carries 16 percent more than the flat roof at k = 8 a
 | --- | --- |
 | `roofSection.py` | The mesh, the solver, the readings and the cases |
 | `results/roofSection.json` | Every case's readings |
+| `taperedCrown.py` | The tapered wall: the table NOVA reads, the check of it between its points, and the collapse of both walls |
+| `results/taperedCrown.json` | The check's and the collapse's numbers |
 | `pointedArch.py` | The pointed arch: its geometry, its frame analysis and its finite-element cases on `roofSection.py`'s solver |
 | `results/pointedArch.json` | The arch's sized walls and largest stresses |
 
-`python validation/roofBending/roofSection.py validation/roofBending/results/roofSection.json` reruns every case in about three minutes, and `python pointedArch.py results/pointedArch.json`, run from this folder, reruns the arch's in about five. They need the `gmsh` and `scipy` modules.
+`python validation/roofBending/roofSection.py validation/roofBending/results/roofSection.json` reruns every case in about three minutes, and `python pointedArch.py results/pointedArch.json`, run from this folder, reruns the arch's in about five. `python taperedCrown.py table ../../src/NOVA/assets/roofCrown.json` rewrites the table in about three, and `python taperedCrown.py check results/taperedCrown.json` reruns the tapered wall's checks in under one. They need the `gmsh` and `scipy` modules, and the last `pint`.

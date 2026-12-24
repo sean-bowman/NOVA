@@ -81,7 +81,7 @@ import numpy as np
 from . import progress
 from .exports import py2cad
 from .geometryTools import DCM, intersection, offsetSweptSurface, parallelOffset
-from .structuralMargins import roofWallRatio
+from .roofCrown import roofShape
 from .voluteSections import (VOLUTEPRINTABILITY, anchorOffset,
                              characteristicLengthFromArea, checkFamily,
                              checkScrollType, resolveScrollAreas,
@@ -478,6 +478,7 @@ class Volute:
                  wallHoopStress:                float = None,
                  pressureDifferential:          float = None,
                  roofOverhang:                  float = None,
+                 roofWall:                      str = 'uniform',
                  alignWallBy:                   str   = 'inner',
                  progressbar:                   str   = 'on',
                  export:                        str   = 'off',
@@ -520,6 +521,8 @@ class Volute:
         self.wallHoopStress       = wallHoopStress       # [Pa]
         self.pressureDifferential = pressureDifferential # [Pa]
         self.roofOverhang         = roofOverhang         # [deg] limit of the roof a circular section is drawn with, None for no roof
+        self.roofWall             = roofWall             # 'uniform' , 'tapered' wall under a roof
+        self.roofShellAngle       = None                 # [deg] the shell's flats where a stress-sized wall carries a roof
         self.alignWallBy          = alignWallBy          # 'inner' , 'outer'
 
         # -- Program options -- #
@@ -1092,10 +1095,12 @@ class Volute:
                 self.pressureDifferential, self.hydraulicDiameter, bendRadius,
                 self.minWallThickness))
             # A roof's flats carry the pressure in bending, which the hoop wall does not cover, so a
-            # stress-sized wall under a roof is thickened to the stress the roofed ring carries. The
-            # stress depends on the wall over the radius alone, so one ratio serves every section.
+            # stress-sized wall under a roof is thickened to the stress the roofed ring carries, all
+            # round or toward the apex alone by steeper flats on the shell. The stress depends on the
+            # section's shape alone, so one ratio and one angle serve every section.
             if self.wallHoopStress is not None and self.roofOverhang is not None:
-                ratio = roofWallRatio(self.pressureDifferential, self.wallHoopStress, self.roofOverhang)
+                ratio, self.roofShellAngle = roofShape(self.roofWall, self.pressureDifferential, self.wallHoopStress,
+                                                       self.roofOverhang)
                 self.wallThickness = np.maximum(self.wallThickness, ratio*radiusDistribution)
 
         # move cross sections to correct radius

@@ -142,10 +142,11 @@
             "name": "Volute and roof margins",
             "status": "crossCheck",
             "reference": "A plane-strain finite-element solution of the roofed section written for the purpose, its solver held to Lame's thick cylinder (validation/roofBending); the scroll's wall by the mean stress at a bend's inner side (KTA 3201.2, eq. A 4-9)",
-            "result": "Read at the apex, the roof's frame analysis is 18 to 44 percent over the solution's greatest stress across a flat at walls of a tenth to half the bore's radius, so a roofed wall sized by it errs to the safe side by that much. Along a flat, away from where the bending changes sign, it follows the solution within 5 percent at a tenth of the radius and by up to 30 percent at half. The solver reproduces Lame within 0.04 percent. The scroll's wall stress is a closed form held to the thick cylinder.",
+            "result": "Read at the apex, the roof's frame analysis is 18 to 44 percent over the solution's greatest stress across a flat at walls of a tenth to half the bore's radius, so a roofed wall sized by it errs to the safe side by that much. Along a flat, away from where the bending changes sign, it follows the solution within 5 percent at a tenth of the radius and by up to 30 percent at half. The solver reproduces Lame within 0.04 percent. The scroll's wall stress is a closed form held to the thick cylinder. A wall that thickens toward the apex is sized on the solution itself, tabulated: its cuts reproduce stresses read off the solution within 1 percent away from the corner. By plastic analysis a sized section collapses at 1.38 to 1.47 times its design pressure with a tapered wall and 2.5 to 2.9 times with a uniform one, the allowable stress taken for the yield.",
             "gap": "A roofed scroll printed and taken to burst, or a limit analysis of the roofed ring in three dimensions with the jacket and skirt it stands on.",
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The roof's frame analysis is cross-checked, not validated."},
+                {"path": "src/NOVA/roofCrown.py", "quote": "Cross-checked, not validated."},
                 {"path": "validation/roofBending/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
