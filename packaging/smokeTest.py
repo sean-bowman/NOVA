@@ -9,6 +9,7 @@ as the window would:
     it names what runs, the standalone build at the checkout's version, in its health route and as
     the first line of its log
     its update check reaches GitHub, so the frozen TLS stack works; this check needs the network
+    the build carries every data file NOVA reads, as the checkout has it
     the Design form's schema loads, with the shipped configuration behind it
     a small part fuses in the geometry kernels the build carries, NOVA.exe started again on it
     every validation model's passages, read from the bundled records, match the checkout's
@@ -33,6 +34,7 @@ Date:   11/21/2026
 '''
 
 # Standard library imports
+import filecmp
 import json
 import os
 import shutil
@@ -116,6 +118,27 @@ def _waitForServer(client: Client, process: subprocess.Popen, timeoutSec: float 
             pass
         time.sleep(0.5)
     return {}
+
+def _assetsAmiss(exe: str) -> list:
+
+    '''
+
+    The files of NOVA's assets folder that the build lacks or carries with other contents. The shipped
+    nozzle reads only some of them: a flange's bolts, a port's thread or a mark's letters are first read
+    by the user who asks for one.
+
+    '''
+
+    source = os.path.join(root, 'src', 'NOVA', 'assets')
+    built = os.path.join(os.path.dirname(exe), '_internal', 'NOVA', 'assets')
+    amiss = []
+    for folder, _, names in os.walk(source):
+        for name in names:
+            relative = os.path.relpath(os.path.join(folder, name), source)
+            copy = os.path.join(built, relative)
+            if not os.path.isfile(copy) or not filecmp.cmp(os.path.join(source, relative), copy, shallow = False):
+                amiss.append(relative.replace(os.sep, '/'))
+    return amiss
 
 def _runShippedNozzle(client: Client) -> dict:
 
@@ -237,6 +260,8 @@ def main(argv: list) -> int:
 
     exe = os.path.abspath(argv[0] if argv else os.path.join(root, 'dist', 'NOVA', 'NOVA.exe'))
     _check(os.path.isfile(exe), f'the build is at {exe}')
+    amiss = _assetsAmiss(exe)
+    _check(amiss == [], f'the build carries every data file NOVA reads {amiss or ""}')
     port = _freePort()
     client = Client(port)
     store = tempfile.mkdtemp(prefix = 'novaSmokeStore')
