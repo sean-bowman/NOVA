@@ -1,0 +1,1486 @@
+{
+ "rows": [
+  {
+   "kind": "plain",
+   "side": 0.15,
+   "stress": 7.201226326587409,
+   "lame": 7.201550387596903
+  },
+  {
+   "kind": "plain",
+   "side": 0.4,
+   "stress": 3.0830246853036165,
+   "lame": 3.083333333333334
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 235.42344815677743,
+   "sized": 91.6601530064647,
+   "factor": 2.5684383064489675
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 182.4059066032745,
+   "sized": 91.6601530064647,
+   "factor": 1.9900240248389025
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 158.42518059484087,
+   "sized": 91.6601530064647,
+   "factor": 1.728397514061179
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 133.00741773717215,
+   "sized": 91.6601530064647,
+   "factor": 1.4510931236149178
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 114.21879712703412,
+   "sized": 91.6601530064647,
+   "factor": 1.2461117877359247
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 85.24440355739299,
+   "sized": 91.6601530064647,
+   "factor": 0.9300050322999219
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 63.20411956175445,
+   "sized": 91.6601530064647,
+   "factor": 0.6895484841411592
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 130.27342377785845,
+   "sized": 44.54492154588437,
+   "factor": 2.924540424741073
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 99.67614602060263,
+   "sized": 44.54492154588437,
+   "factor": 2.2376545420094467
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 82.94825219530998,
+   "sized": 44.54492154588437,
+   "factor": 1.8621259015995235
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 67.52582378294,
+   "sized": 44.54492154588437,
+   "factor": 1.5159039782657087
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 58.255757177700815,
+   "sized": 44.54492154588437,
+   "factor": 1.307797952179427
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 44.321832134725454,
+   "sized": 44.54492154588437,
+   "factor": 0.9949918104372657
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 33.17481833998734,
+   "sized": 44.54492154588437,
+   "factor": 0.744749731028597
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 63.62017966550034,
+   "sized": 18.774559670223983,
+   "factor": 3.388637644929722
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 49.014622731521456,
+   "sized": 18.774559670223983,
+   "factor": 2.6106935977442665
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 41.0209546658638,
+   "sized": 18.774559670223983,
+   "factor": 2.1849223303448273
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 32.730434893000535,
+   "sized": 18.774559670223983,
+   "factor": 1.7433396824166398
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 27.728128746232947,
+   "sized": 18.774559670223983,
+   "factor": 1.4768990183140815
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 20.712016367872195,
+   "sized": 18.774559670223983,
+   "factor": 1.1031958528817576
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 16.295796039220804,
+   "sized": 18.774559670223983,
+   "factor": 0.8679722094929108
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 34.41455393435141,
+   "sized": 8.936023738973818,
+   "factor": 3.851215589799167
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 26.547352505627842,
+   "sized": 8.936023738973818,
+   "factor": 2.970823856459053
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 22.272977778912626,
+   "sized": 8.936023738973818,
+   "factor": 2.4924931300003887
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 17.892654330141532,
+   "sized": 8.936023738973818,
+   "factor": 2.002306042686975
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 15.258805412356178,
+   "sized": 8.936023738973818,
+   "factor": 1.7075609754488463
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 11.638954922190244,
+   "sized": 8.936023738973818,
+   "factor": 1.302475828418829
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 35.0,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 9.359649592886134,
+   "sized": 8.936023738973818,
+   "factor": 1.0474065273645932
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 299.3770157733419,
+   "sized": 154.65807673292727,
+   "factor": 1.9357347646985412
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 243.01851575198742,
+   "sized": 154.65807673292727,
+   "factor": 1.571327672538216
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 214.50596449213126,
+   "sized": 154.65807673292727,
+   "factor": 1.3869690417950358
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 185.58421642886816,
+   "sized": 154.65807673292727,
+   "factor": 1.1999645951200206
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 163.15919483961153,
+   "sized": 154.65807673292727,
+   "factor": 1.0549671784769734
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 128.5178749340107,
+   "sized": 154.65807673292727,
+   "factor": 0.8309806875197536
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 98.8792394694572,
+   "sized": 154.65807673292727,
+   "factor": 0.6393409355542921
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 165.22290633509084,
+   "sized": 73.73471922586899,
+   "factor": 2.240774876065769
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 125.01068308133746,
+   "sized": 73.73471922586899,
+   "factor": 1.695411393625798
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 106.80222167584404,
+   "sized": 73.73471922586899,
+   "factor": 1.448465835323527
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 90.64330776174381,
+   "sized": 73.73471922586899,
+   "factor": 1.2293165107753288
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 79.2084860095327,
+   "sized": 73.73471922586899,
+   "factor": 1.0742359480192245
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 62.01670394424096,
+   "sized": 73.73471922586899,
+   "factor": 0.8410787291976709
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 48.663655127310314,
+   "sized": 73.73471922586899,
+   "factor": 0.6599829176570218
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 81.6208683412606,
+   "sized": 30.136784430175545,
+   "factor": 2.7083469548773347
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 61.065270877222915,
+   "sized": 30.136784430175545,
+   "factor": 2.0262702883483183
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 50.18473541991939,
+   "sized": 30.136784430175545,
+   "factor": 1.665231920684614
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 39.79381213685416,
+   "sized": 30.136784430175545,
+   "factor": 1.3204398839913778
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 34.150594502081425,
+   "sized": 30.136784430175545,
+   "factor": 1.1331864081652623
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 26.448793357410196,
+   "sized": 30.136784430175545,
+   "factor": 0.8776249310436512
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 21.178447167247587,
+   "sized": 30.136784430175545,
+   "factor": 0.7027440905753004
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 44.26278968262107,
+   "sized": 13.871800068910442,
+   "factor": 3.1908468592928387
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 33.2871701655861,
+   "sized": 13.871800068910442,
+   "factor": 2.3996287432219767
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 27.50999193470517,
+   "sized": 13.871800068910442,
+   "factor": 1.9831594888943593
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 21.80223305593944,
+   "sized": 13.871800068910442,
+   "factor": 1.5716945852472837
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 18.364642339611695,
+   "sized": 13.871800068910442,
+   "factor": 1.3238831477084676
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 13.975021326085752,
+   "sized": 13.871800068910442,
+   "factor": 1.0074410859919074
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 45.0,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 11.201457820313767,
+   "sized": 13.871800068910442,
+   "factor": 0.8074985052169644
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 324.9924010787274,
+   "sized": 254.6007131704765,
+   "factor": 1.2764787538561126
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 272.5090247403673,
+   "sized": 254.6007131704765,
+   "factor": 1.070338811493822
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 245.08032200122028,
+   "sized": 254.6007131704765,
+   "factor": 0.9626065809058377
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 214.8150306559005,
+   "sized": 254.6007131704765,
+   "factor": 0.8437330280063429
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 192.1780211948544,
+   "sized": 254.6007131704765,
+   "factor": 0.7548212210473076
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 156.4700816321809,
+   "sized": 254.6007131704765,
+   "factor": 0.6145704765854724
+  },
+  {
+   "kind": "uniform",
+   "side": 0.1,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 124.69810941315609,
+   "sized": 254.6007131704765,
+   "factor": 0.48977910493777865
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 172.44786717447818,
+   "sized": 120.03914571623947,
+   "factor": 1.4365969213253789
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 136.75105450148533,
+   "sized": 120.03914571623947,
+   "factor": 1.1392204908284764
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 120.09642070183932,
+   "sized": 120.03914571623947,
+   "factor": 1.0004771358981115
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 103.71856913632985,
+   "sized": 120.03914571623947,
+   "factor": 0.86403954741156
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 91.70231988697407,
+   "sized": 120.03914571623947,
+   "factor": 0.7639367919507623
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 72.50729145935594,
+   "sized": 120.03914571623947,
+   "factor": 0.6040303854773835
+  },
+  {
+   "kind": "uniform",
+   "side": 0.15,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 58.665021992696,
+   "sized": 120.03914571623947,
+   "factor": 0.4887157572028565
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 85.59079499110301,
+   "sized": 48.15834644280806,
+   "factor": 1.7772785262207667
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 62.73898557145942,
+   "sized": 48.15834644280806,
+   "factor": 1.3027645300481205
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 52.347120822732904,
+   "sized": 48.15834644280806,
+   "factor": 1.0869791986088924
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 43.30869901229895,
+   "sized": 48.15834644280806,
+   "factor": 0.8992978831557588
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 37.6969964542686,
+   "sized": 48.15834644280806,
+   "factor": 0.7827718191910272
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 30.066716901696488,
+   "sized": 48.15834644280806,
+   "factor": 0.6243303419357048
+  },
+  {
+   "kind": "uniform",
+   "side": 0.25,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 24.457379894471536,
+   "sized": 48.15834644280806,
+   "factor": 0.5078533982373472
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 47.223015105889175,
+   "sized": 21.69887801898942,
+   "factor": 2.176288334565627
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 34.842112019127086,
+   "sized": 21.69887801898942,
+   "factor": 1.6057103039445442
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 28.443883353143683,
+   "sized": 21.69887801898942,
+   "factor": 1.310845810933242
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 22.38942697234232,
+   "sized": 21.69887801898942,
+   "factor": 1.031824177856043
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 18.8893293462795,
+   "sized": 21.69887801898942,
+   "factor": 0.8705210163285314
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 14.672336664339273,
+   "sized": 21.69887801898942,
+   "factor": 0.6761795080602332
+  },
+  {
+   "kind": "uniform",
+   "side": 0.4,
+   "shellAngle": 55.0,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 12.064779825905138,
+   "sized": 21.69887801898942,
+   "factor": 0.5560093851556216
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 94.01332789345537,
+   "sized": 19.499999506115547,
+   "factor": 4.821196424336889
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 72.57977757637283,
+   "sized": 19.499999506115547,
+   "factor": 3.7220399699810516
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 60.19328068159931,
+   "sized": 19.499999506115547,
+   "factor": 3.0868349849302112
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 48.85934241742271,
+   "sized": 19.499999506115547,
+   "factor": 2.5056073669181145
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 42.78326912404841,
+   "sized": 19.499999506115547,
+   "factor": 2.1940138568019356
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 34.85552321382647,
+   "sized": 19.499999506115547,
+   "factor": 1.7874627741859768
+  },
+  {
+   "kind": "tapered",
+   "side": 0.07253260480028101,
+   "shellAngle": 49.69471613566081,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 29.041586573886526,
+   "sized": 19.499999506115547,
+   "factor": 1.4893121697145977
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 53.21418983372591,
+   "sized": 9.499999817670236,
+   "factor": 5.601493774215258
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 40.843073971501084,
+   "sized": 9.499999817670236,
+   "factor": 4.299271026882753
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 34.13680043826174,
+   "sized": 9.499999817670236,
+   "factor": 3.593347483519572
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 27.397062236481986,
+   "sized": 9.499999817670236,
+   "factor": 2.8839013434003196
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 23.267574170519268,
+   "sized": 9.499999817670236,
+   "factor": 2.4492183807457555
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 17.96789221624579,
+   "sized": 9.499999817670236,
+   "factor": 1.8913571116943668
+  },
+  {
+   "kind": "tapered",
+   "side": 0.1504021544511269,
+   "shellAngle": 53.53752772013347,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 14.850811941147846,
+   "sized": 9.499999817670236,
+   "factor": 1.5632433922288047
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.04,
+   "stress": 29.610983037386617,
+   "sized": 4.4999997403895975,
+   "factor": 6.580218832373306
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.07,
+   "stress": 22.840197453343706,
+   "sized": 4.4999997403895975,
+   "factor": 5.075599726893821
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.1,
+   "stress": 19.177445556897823,
+   "sized": 4.4999997403895975,
+   "factor": 4.261654814059499
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.15,
+   "stress": 15.452419492848458,
+   "sized": 4.4999997403895975,
+   "factor": 3.4338711965149202
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.2,
+   "stress": 13.228745468374116,
+   "sized": 4.4999997403895975,
+   "factor": 2.939721384790304
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.3,
+   "stress": 10.224798790812606,
+   "sized": 4.4999997403895975,
+   "factor": 2.272177640154124
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2965732852030089,
+   "shellAngle": 58.528267542521164,
+   "limit": 35.0,
+   "rounding": 0.4,
+   "stress": 8.372711024971544,
+   "sized": 4.4999997403895975,
+   "factor": 1.8606025573340716
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 98.35846762347649,
+   "sized": 19.499999111279006,
+   "factor": 5.044024210574702
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 73.08390442711121,
+   "sized": 19.499999111279006,
+   "factor": 3.7478927055354943
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 60.01327161554322,
+   "sized": 19.499999111279006,
+   "factor": 3.077603812855094
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 49.36854181147797,
+   "sized": 19.499999111279006,
+   "factor": 2.531720208280557
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 43.70078580509113,
+   "sized": 19.499999111279006,
+   "factor": 2.241066040860183
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 37.43351778950908,
+   "sized": 19.499999111279006,
+   "factor": 1.9196676664388737
+  },
+  {
+   "kind": "tapered",
+   "side": 0.09484802124483953,
+   "shellAngle": 58.98920774459839,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 32.28788670382112,
+   "sized": 19.499999111279006,
+   "factor": 1.6557891371977276
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 55.60920669288447,
+   "sized": 9.499999297301695,
+   "factor": 5.853601137494744
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 41.609223187778824,
+   "sized": 9.499999297301695,
+   "factor": 4.379918554267386
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 34.1027478547381,
+   "sized": 9.499999297301695,
+   "factor": 3.5897631976061697
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 26.944208631447836,
+   "sized": 9.499999297301695,
+   "factor": 2.836232697311973
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 22.704262386252434,
+   "sized": 9.499999297301695,
+   "factor": 2.3899225332259943
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 18.196515591212798,
+   "sized": 9.499999297301695,
+   "factor": 1.9154228354923344
+  },
+  {
+   "kind": "tapered",
+   "side": 0.19018978304866035,
+   "shellAngle": 62.268054485321045,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 15.435407341804382,
+   "sized": 9.499999297301695,
+   "factor": 1.6247798403720444
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.04,
+   "stress": 31.415339998532687,
+   "sized": 4.4999996134381055,
+   "factor": 6.981187266043036
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.07,
+   "stress": 23.60505930762644,
+   "sized": 4.4999996134381055,
+   "factor": 5.245569185636356
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.1,
+   "stress": 19.506664778267567,
+   "sized": 4.4999996134381055,
+   "factor": 4.334814767542617
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.15,
+   "stress": 15.47008387464869,
+   "sized": 4.4999996134381055,
+   "factor": 3.437796711904422
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.2,
+   "stress": 13.070163492268065,
+   "sized": 4.4999996134381055,
+   "factor": 2.9044810255621676
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.3,
+   "stress": 10.03316396283877,
+   "sized": 4.4999996134381055,
+   "factor": 2.2295921832698107
+  },
+  {
+   "kind": "tapered",
+   "side": 0.36266302400140515,
+   "shellAngle": 66.14099740982056,
+   "limit": 45.0,
+   "rounding": 0.4,
+   "stress": 8.186854786014333,
+   "sized": 4.4999996134381055,
+   "factor": 1.8193012198415244
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 80.96232408220266,
+   "sized": 19.499997319339865,
+   "factor": 4.15191462626024
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 58.91814376181184,
+   "sized": 19.499997319339865,
+   "factor": 3.0214436851936144
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 48.086370327270814,
+   "sized": 19.499997319339865,
+   "factor": 2.465968048086823
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 39.62916945632935,
+   "sized": 19.499997319339865,
+   "factor": 2.032265379699597
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 34.93236773687066,
+   "sized": 19.499997319339865,
+   "factor": 1.7914037199494972
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 29.5462007639039,
+   "sized": 19.499997319339865,
+   "factor": 1.5151899910570927
+  },
+  {
+   "kind": "tapered",
+   "side": 0.15553063046915463,
+   "shellAngle": 66.60823663075766,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 25.734064917038353,
+   "sized": 19.499997319339865,
+   "factor": 1.3196958181894525
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 46.65493420328399,
+   "sized": 9.49999990896929,
+   "factor": 4.911045752667365
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 34.28386763327785,
+   "sized": 9.49999990896929,
+   "factor": 3.608828206504426
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 27.86231351583588,
+   "sized": 9.49999990896929,
+   "factor": 2.93287513503343
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 21.798003796938154,
+   "sized": 9.49999990896929,
+   "factor": 2.2945267374537424
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 18.481364208606074,
+   "sized": 9.49999990896929,
+   "factor": 1.9454067774418773
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 14.851911280529535,
+   "sized": 9.49999990896929,
+   "factor": 1.563359097141392
+  },
+  {
+   "kind": "tapered",
+   "side": 0.2796718444183426,
+   "shellAngle": 68.82553259531656,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 12.649666060814589,
+   "sized": 9.49999990896929,
+   "factor": 1.3315438086343123
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.04,
+   "stress": 25.72347591971164,
+   "sized": 4.49999986040043,
+   "factor": 5.716328159490798
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.07,
+   "stress": 19.062861394147674,
+   "sized": 4.49999986040043,
+   "factor": 4.2361915523373765
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.1,
+   "stress": 15.637151958078121,
+   "sized": 4.49999986040043,
+   "factor": 3.474922765150188
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.15,
+   "stress": 12.395969680299887,
+   "sized": 4.49999986040043,
+   "factor": 2.7546600144109425
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.2,
+   "stress": 10.45139250217398,
+   "sized": 4.49999986040043,
+   "factor": 2.3225317391996474
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.3,
+   "stress": 8.03891127054655,
+   "sized": 4.49999986040043,
+   "factor": 1.786424782206818
+  },
+  {
+   "kind": "tapered",
+   "side": 0.5702805926181149,
+   "shellAngle": 66.94526354471843,
+   "limit": 55.0,
+   "rounding": 0.4,
+   "stress": 6.631024607661606,
+   "sized": 4.49999986040043,
+   "factor": 1.4735610696377996
+  }
+ ]
+}

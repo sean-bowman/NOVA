@@ -1,0 +1,356 @@
+# -- Blends Between Bodies: Factors, the Rolling Ball, the Roof's Apex and Wiring -- #
+
+'''
+
+The fillets where one body of the fused part meets another (`NOVA.blends`).
+
+The stress factors are held to the finite elements in validation/blends. The geometry is held to corners whose fillet is
+known in closed form: two flat faces, a cylinder on a plane. A fillet is then held to what it promises, on a whole
+engine: its buried sides stay in metal, it seals no hollow and both kernels take it.
+
+'''
+
+# Standard library imports
+import json
+import math
+import os
+import sys
+from dataclasses import replace
+
+# Third-party imports
+import numpy as np
+import pytest
+
+repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(repositoryRoot, 'src'))
+sys.path.insert(0, repositoryRoot)
+
+# Local imports
+from NOVA import Nozzle, blends, extensionRings, figures, fusedPart, printPreparation   # noqa: E402
+from NOVA.errors import InvalidInputError                                               # noqa: E402
+from NOVA.structuralMargins import SafetyFactors                                        # noqa: E402
+from novaGui.analysis import resultRows                                                 # noqa: E402
+
+settings = blends.BlendSettings()
+
+def held(name: str) -> dict:
+
+    with open(os.path.join(repositoryRoot, 'validation', 'blends', 'results', f'{name}.json'), encoding = 'utf-8') as handle:
+        return json.load(handle)
+
+def shippedConfig(**changes) -> dict:
+
+    with open(os.path.join(repositoryRoot, 'src', 'NOVA', 'assets', 'NOVANozzle.json'), encoding = 'utf-8') as handle:
+        return json.load(handle) | changes
+
+def box(low: tuple, high: tuple) -> np.ndarray:
+
+    return np.array([low, (high[0], low[1]), high, (low[0], high[1])], dtype = float)
+
+@pytest.fixture(scope = 'module')
+def engine(tmp_path_factory, request):
+
+    '''The shipped engine with a line on its inlet, a flange on its aft end and its joints blended.'''
+
+    folder = str(tmp_path_factory.mktemp('blends'))
+    original, Nozzle._getOutputRoot = Nozzle._getOutputRoot, lambda self: folder
+    request.addfinalizer(lambda: setattr(Nozzle, '_getOutputRoot', original))
+    nozzle = Nozzle()
+    nozzle.generateNozzle(configPath = shippedConfig(
+        filename = 'blends', divergingSectionType = 'cone', blends = True, inletLineFitting = 'flange', extensionFlange = True, firingCycles = 200,
+        plotsEnabled = False, fusedPart = False, export = False, plumeAmbientPressure = None))
+    return nozzle
+
+@pytest.fixture(scope = 'module')
+def part(engine):
+
+    '''The engine's metal and passages fused by the mesh kernel.'''
+
+    return fusedPart.checkedMesh(fusedPart.partBodies(engine))
+
+class TestTheFactors:
+
+    def testTheElementsRepeatThePublishedBar(self):
+
+        '''A flat bar with shoulder fillets, against Pilkey's Table 6-1, which fits Peterson's charts.'''
+
+        for row in held('jointFactors')['bars']:
+            assert row['tension'] == pytest.approx(row['pilkeyTension'], rel = 0.05)
+            assert row['bending'] == pytest.approx(row['pilkeyBending'], rel = 0.02)
+
+    def testTheElementsRepeatAThickCylinder(self):
+
+        for row in held('apexFactors')['rows']:
+            if row['kind'] == 'plain':
+                assert row['stress'] == pytest.approx(row['lame'], rel = 1e-3)
+
+    def testTheTableIsTheElements(self):
+
+        for row in held('jointFactors')['walls']:
+            if row['entry'] != 5.0:
+                continue
+            for angle, found in row['corners'].items():
+                assert blends.stressFactor(row['radius'], float(angle)) == pytest.approx(max(found.values()), abs = 1e-3)
+
+    def testTheApexTableIsTheElements(self):
+
+        for row in held('apexFactors')['rows']:
+            if row['kind'] == 'plain':
+                continue
+            found = blends.apexFactor(row['rounding'], row['side'], row['limit'], row['shellAngle'])
+            assert found == pytest.approx(row['factor'], rel = 0.02)
+
+    def testALargerFilletLeavesLess(self):
+
+        for angle in (40.0, 72.0, 90.0, 118.0, 146.0):
+            factors = [blends.stressFactor(ratio, angle) for ratio in (0.05, 0.1, 0.3, 0.6, 1.0)]
+            assert all(np.diff(factors) < 0.0)
+
+    def testTheLeastRadiusLeavesTheFactorAskedFor(self):
+
+        for factor in (1.5, 2.0, 2.4):
+            for angle in (60.0, 75.0, 90.0):
+                ratio = blends.radiusOver(factor, angle)
+                assert 0.05 < ratio < 1.0
+                assert blends.stressFactor(ratio, angle) == pytest.approx(factor, abs = 1e-3)
+
+    def testAFilletIsHeldToTheTable(self):
+
+        assert blends.radiusOver(9.0, 90.0) == 0.05
+        assert blends.radiusOver(1.0, 90.0) == 1.0
+
+    def testTheLifeFallsWithTheFactor(self):
+
+        factors = SafetyFactors()
+        lives = [blends.designCycles('GRCop-42', factor, 300.0, factors) for factor in (2.0, 3.0, 5.0, 8.0)]
+        assert all(np.diff(lives) <= 0.0) and lives[-1] < lives[0]
+        assert blends.designCycles('Inconel 718', 2.0, 300.0, factors) is None
+
+class TestARollingBall:
+
+    def testItRestsInASquareCorner(self):
+
+        '''Between a disk and the shaft it stands on: the ball stands its reach off both, and its face closes the corner.'''
+
+        shaft, disk = box((-50.0, 0.0), (50.0, 20.0)), box((0.0, 0.0), (10.0, 40.0))
+        blend = blends.cornerBlend('disk', shaft, disk, np.array([0.0, 20.0]), 4.0, replace(settings, radius = 3.0))
+        reach = 3.0 * math.cos(blends.entryAngle)
+        axial, radial = blend.pieces[1]
+        middle = len(axial) // 2
+        center = np.array([-reach, 20.0 + reach])
+        assert math.dist(center, (axial[middle], radial[middle])) == pytest.approx(3.0, abs = 1e-6)
+        assert blend.openAngle[0] == pytest.approx(90.0)
+        assert blend.factor == pytest.approx(blends.stressFactor(0.75, 90.0))
+        assert blend.limit == 'given'
+
+    def testItsSidesStayInTheMetal(self):
+
+        shaft, disk = box((-50.0, 0.0), (50.0, 20.0)), box((0.0, 0.0), (10.0, 40.0))
+        blend = blends.cornerBlend('disk', shaft, disk, np.array([10.0, 20.0]), 4.0, settings)
+        off = blends._onPolygons([blends._closed(shaft), blends._closed(disk)])
+        for axial, radial in (blend.pieces[0], blend.pieces[2]):
+            share = np.linspace(0.0, 1.0, 30)[:, None]
+            points = np.column_stack([axial, radial])
+            assert off(points[0] + share * (points[1] - points[0]))[0].max() < blends.sealedTo
+
+    def testAFilletOfTheRoomThereIs(self):
+
+        shaft, disk = box((-50.0, 0.0), (50.0, 20.0)), box((0.0, 0.0), (10.0, 40.0))
+        blend = blends.cornerBlend('disk', shaft, disk, np.array([0.0, 20.0]), 10.0, settings, most = 1.5)
+        assert (blend.limit, float(blend.radius[0])) == ('room', 1.5)
+        assert blend.factor > settings.factor
+
+    def testACornerUnderAnotherBodyTakesNone(self):
+
+        shaft, disk = box((-50.0, 0.0), (50.0, 20.0)), box((0.0, 0.0), (10.0, 40.0))
+        over = blends.Meridional(None, blends._closed(box((-20.0, 10.0), (5.0, 60.0))))
+        assert blends.cornerBlend('disk', shaft, disk, np.array([0.0, 20.0]), 4.0, settings, clear = (over,)) is None
+
+    def testNoCornerIsRefused(self):
+
+        apart = box((-50.0, 0.0), (-40.0, 20.0)), box((40.0, 0.0), (50.0, 20.0))
+        with pytest.raises(blends.BlendError, match = 'rests in the corner'):
+            blends.cornerBlend('gap', *apart, np.array([0.0, 20.0]), 4.0, settings)
+
+    def testRoundATubeOnAPlate(self):
+
+        '''A tube square to a wide disk's face: the same fillet at every bearing, on a circle.'''
+
+        disk = blends.Meridional(None, blends._closed(box((-10.0, 0.0), (0.0, 400.0))))
+        origin = np.array([-5.0, 0.0, 200.0])
+        axes = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0]))
+        blend = blends.loopBlend('tube', origin, axes, np.array([[0.0, 12.0], [40.0, 12.0]]), [disk], 5.0, settings)
+        reach = blend.radius * math.cos(blends.entryAngle)
+        assert blend.openAngle == pytest.approx(90.0, abs = 0.05)
+        assert float(np.ptp(blend.radius)) < 0.02
+        assert blend.length == pytest.approx(2.0 * math.pi * (12.0 + reach[0]), rel = 2e-3)
+        assert blend.factor == pytest.approx(2.0, abs = 0.02)
+
+    def testARingOnAShaft(self):
+
+        '''A scroll of one round section about a shaft: both sides alike, with the ball in the closed form's place.'''
+
+        turn, bore = np.linspace(0.0, 2.0 * math.pi, 61), np.linspace(0.0, 2.0 * math.pi, 73)
+        circle = np.column_stack([10.0 * np.cos(bore), 58.0 + 10.0 * np.sin(bore)])
+        scroll = blends.Meridional(turn, np.broadcast_to(circle, (len(turn), *circle.shape)))
+        shaft = blends._closed(box((-60.0, 0.0), (60.0, 50.0)))
+        given = replace(settings, radius = 2.0)
+        aft, forward = blends.ringBlends('scroll', scroll, [shaft], np.full(len(turn), 3.0), given)
+        # The centers stand 2 cos 5 deg over the shaft and 10 + 2 cos 5 deg from the section's own center
+        reach = 2.0 * math.cos(blends.entryAngle)
+        place = math.sqrt((10.0 + reach)**2 - (8.0 - reach)**2)
+        for blend, side in ((aft, -1.0), (forward, 1.0)):
+            low = np.hypot(*blend.grid[2, :, 1:].T)
+            assert np.ptp(low) < 0.01
+            face = blend.face()[..., 0]
+            assert side * face.mean() > 0.0
+            assert np.abs(face - side * place).max() <= 2.0
+            assert blend.length == pytest.approx(2.0 * math.pi * (50.0 + reach), rel = 2e-3)
+
+    def testAFilletThatHangsStopsWhereAHoleWould(self):
+
+        shaft, disk = box((-50.0, 0.0), (50.0, 20.0)), box((0.0, 0.0), (10.0, 60.0))
+        # The build runs up the axis, so the corner under the disk faces the plate and the one over it does not
+        under = blends.cornerBlend('disk', shaft, disk, np.array([0.0, 20.0]), 19.0, replace(settings, up = np.array([1.0, 0.0, 0.0])))
+        over = blends.cornerBlend('disk', shaft, disk, np.array([10.0, 20.0]), 19.0, replace(settings, up = np.array([1.0, 0.0, 0.0])))
+        assert (under.limit, float(under.radius[0])) == ('printing', settings.hanging)
+        assert over.limit == 'stress' and over.radius[0] > settings.hanging
+
+class TestTheRoofsApex:
+
+    def testTheArcIsTangentToBothFlats(self):
+
+        turn = np.linspace(0.0, 2.0 * math.pi, 241)
+        for limit in (35.0, 45.0, 55.0):
+            axial, radial, apex = printPreparation.roofSection(np.cos(turn), 5.0 + np.sin(turn), -1.0, limit, 0.3)
+            center = -(1.0 - 0.3) / math.cos(math.radians(limit))
+            arc = np.hypot(axial - center, radial - 5.0) < 0.3 + 1e-9
+            assert np.allclose(np.hypot(axial - center, radial - 5.0)[arc], 0.3, atol = 1e-4)
+            assert axial[apex] == pytest.approx(center - 0.3, abs = 2e-3)
+            sharp = printPreparation.roofSection(np.cos(turn), 5.0 + np.sin(turn), -1.0, limit)[0]
+            assert sharp.min() < axial.min() and len(sharp) == len(axial)
+
+    def testAnApexNoWiderThanItsFlats(self):
+
+        turn = np.linspace(0.0, 2.0 * math.pi, 241)
+        axial, radial, _ = printPreparation.roofSection(np.cos(turn), 5.0 + np.sin(turn), -1.0, 45.0, 5.0)
+        assert np.hypot(axial, radial - 5.0).max() < 1.05
+
+    def testItsRadiusMeetsTheFactorOrThePrinter(self):
+
+        bore, wall = np.array([4.0, 8.0]), np.array([0.8, 1.6])
+        radius, factor, limit = blends.roundedApex(bore, wall, 45.0, 62.3, settings)
+        assert limit == 'stress' and factor == pytest.approx(2.0, abs = 0.01)
+        assert radius[1] == pytest.approx(2.0 * radius[0])
+        radius, factor, limit = blends.roundedApex(4.0 * bore, 4.0 * wall, 45.0, 62.3, settings)
+        assert limit == 'printing' and radius.max() == settings.hanging and factor > 2.0
+
+class TestARingsFeet:
+
+    def testTheyAreRoundedAndTheMarginsStand(self):
+
+        from testExtensionRings import bell
+
+        sharp, rounded = extensionRings.stiffenExtension(**bell()), extensionRings.stiffenExtension(**bell(), blends = settings)
+        assert sharp.fillets == []
+        # Both feet of each ring but the last, whose aft face is the exit
+        assert len(rounded.fillets) == 2 * len(rounded.rings) - 1
+        assert all(radius >= 1e-3 - 1e-12 and factor <= 2.0 + 1e-6 for radius, factor in rounded.fillets)
+        assert [margin.value for margin in rounded.margins] == [margin.value for margin in sharp.margins]
+        ends = [(piece[0][-1], piece[1][-1]) for piece in rounded.outline]
+        starts = [(piece[0][0], piece[1][0]) for piece in rounded.outline]
+        assert np.allclose(ends, starts[1:] + starts[:1], atol = 1e-9)
+
+class TestAnEngine:
+
+    def testEveryJointIsBlended(self, engine):
+
+        names = {blend.name for blend in engine.jointBlends}
+        assert {'inlet volute aft blend', 'inlet volute forward blend', 'outlet volute aft blend', 'outlet volute forward blend',
+                'inlet line blend', 'inlet fitting neck blend', 'inlet flange blend', 'extension flange blend',
+                'inlet volute roof apex', 'outlet volute roof apex'} == names
+
+    def testNoneLeavesMoreThanAskedUnlessThePrinterStopsIt(self, engine):
+
+        for blend in engine.jointBlends:
+            assert blend.radius.min() >= blends.leastRadius - 1e-9
+            if blend.limit in ('stress', 'least'):
+                assert blend.factor <= 1.02 * engine.blendStressFactor
+            else:
+                assert blend.limit == 'printing' and blend.radius.max() <= 500.0 * engine.printUnsupportedHole + 1e-9
+
+    def testTheFilletsTouchBothBodies(self, engine):
+
+        '''
+
+        Each end of a volute fillet's face lies on the jacket or the volute, or as far past an edge of theirs as the
+        ball's arc reaches there, and what follows it goes into the metal.
+
+        '''
+
+        named = {body.name: body for body in fusedPart.partBodies(engine, finished = False).metal}
+        ground = blends._onPolygons([blends._outlineOf(body) for body in named.values()
+                                     if isinstance(body, fusedPart.Revolved) and body.frame is None])
+        scroll = blends.Meridional(*blends._sections(named['outlet volute shell'])[:2])
+        for blend in engine.jointBlends:
+            if not blend.name.startswith('outlet volute ') or blend.grid is None:
+                continue
+            onGround = lambda points: ground(np.column_stack([points[:, 0], np.hypot(*points[:, 1:].T)]))[0]
+            reach = 1.3 * float(blend.radius.max()) * math.sin(blends.entryAngle)
+            for values in (onGround(blend.grid[2]), scroll.distance(blend.grid[-3])[0]):
+                assert np.median(np.abs(values)) < 1e-3 and np.abs(values).max() < reach
+            for points in (blend.grid[1], blend.grid[-2]):
+                assert np.minimum(onGround(points), scroll.distance(points)[0]).max() < 0.0
+
+    def testThePartIsOneBodyWithNoHollow(self, engine, part):
+
+        assert len(part.metalSurfaces) == 1 and len(part.surfaces()) == 1
+        assert max(part.filled, default = 0.0) < 0.1
+
+    def testTheyAddTheMetalTheyAreSaidTo(self, engine, part):
+
+        bodies = fusedPart.partBodies(engine)
+        bodies.metal = [body for body in bodies.metal if not body.name.endswith(' blend')]
+        added = part.volume - fusedPart.checkedMesh(bodies).volume
+        said = sum(blend.volume for blend in engine.jointBlends if blend.body is not None)
+        assert added == pytest.approx(said, rel = 0.25)
+
+    def testTheLifeHasAMargin(self, engine):
+
+        margins = [margin for margin in engine.structuralMargins if margin.model == 'blends']
+        assert len(margins) == 1 and margins[0].quantity == 'cycles' and margins[0].stress == 200.0
+        lives = [blend.cycles for blend in engine.jointBlends if blend.cycles is not None]
+        assert margins[0].value == pytest.approx(min(lives) / 200.0 - 1.0)
+
+    def testTheResultsAndTheViewCarryThem(self, engine):
+
+        rows = dict(resultRows(engine)[1])['Blends']
+        assert {'Inlet volute aft', 'Inlet line', 'Outlet volute roof apex'} <= {label for label, _ in rows}
+        shown = len(figures.volutesFigure(engine).data)
+        kept, engine.jointBlends = engine.jointBlends, []
+        try:
+            assert shown - len(figures.volutesFigure(engine).data) == sum(blend.body is not None for blend in kept)
+        finally:
+            engine.jointBlends = kept
+
+class TestTheWiring:
+
+    @pytest.mark.parametrize('changes', [{'blends': 'yes'}, {'blendStressFactor': 1.0}, {'blendStressFactor': 9.0},
+                                         {'blendRadius': 0.0}, {'blendRadius': 0.5}])
+    def testWhatItRefuses(self, changes):
+
+        with pytest.raises(InvalidInputError):
+            Nozzle().setInputs(inputsPath = shippedConfig(**changes))
+
+    def testOffByDefault(self):
+
+        nozzle = Nozzle()
+        nozzle.setInputs(inputsPath = shippedConfig())
+        assert nozzle.blends == 'off' and not nozzle.blendsRequested()
+
+    def testAJacketWithNothingOnItAsksForNone(self):
+
+        nozzle = Nozzle()
+        nozzle.setInputs(inputsPath = shippedConfig(blends = True, makeInletVolute = False, makeOutletVolute = False))
+        assert not nozzle.blendsRequested()
+        assert 'blends' not in [key for key, _ in nozzle.progressPlan()]

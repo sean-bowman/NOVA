@@ -104,6 +104,7 @@ from typing import Any
 
 import numpy as np
 
+from .blends import roundedApex, settingsFor
 from .feedLines import buildFeedLine, linesClear
 from .geometryTools import DCM
 from .printPreparation import SkirtMissesJacket, axialUp, roofedSweep, skirtedSweep
@@ -651,7 +652,13 @@ class RegenVoluteState:
     outletVoluteSkirt:                     Any = None
     # The build orientation and overhang limit a volute's roof and skirt are drawn to
     printTilt:                             Any = None
+    printClocking:                         Any = None
     printOverhangAngle:                    Any = None
+    printUnsupportedHole:                  Any = None
+    # What the joints' fillets are sized to, a roofed bore's apex among them (blends)
+    blends:                                Any = 'off'
+    blendStressFactor:                     Any = None
+    blendRadius:                           Any = None
 
     # The line from each throat to its fitting (feedLines), and what its wall and loss are read from
     inletLineFitting:                      Any = None
@@ -1360,6 +1367,13 @@ def solveRegenVolutes(state):
             return None
         return float(state.printOverhangAngle or 45.0)
 
+    def crossSectionOf(side: str) -> str:
+
+        '''A scroll's section; a multi-pass jacket's inlet manifold is always a circle.'''
+
+        manifold = side == 'inlet' and state.coolantCircuitSolution is not None
+        return 'circle' if manifold else getattr(state, f'{side}VoluteCrossSection')
+
     def safetyFactors() -> SafetyFactors:
 
         return SafetyFactors(float(state.yieldFOS), float(state.ultimateFOS), state.pressureFOS)
@@ -1386,9 +1400,7 @@ def solveRegenVolutes(state):
 
         '''
 
-        volute = getattr(state, f'{side}Volute')
-        manifold = side == 'inlet' and state.coolantCircuitSolution is not None
-        crossSection = 'circle' if manifold else getattr(state, f'{side}VoluteCrossSection')
+        volute, crossSection = getattr(state, f'{side}Volute'), crossSectionOf(side)
         temperature, pressure = ((state.coolantInitialTemperature, state.coolantInitialPressure) if side == 'inlet'
                                  else (state.coolantExitTemperature, state.coolantExitPressure))
         yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
@@ -1396,7 +1408,7 @@ def solveRegenVolutes(state):
         if getattr(state, f'{side}VolutePrintability') == 'roof' and roofAngle is None:
             warnings.warn(f'The {side} volute\'s roof is not checked: the check is drawn for a circular section, '
                           f'not {crossSection!r}.', stacklevel = 2)
-        body = 'inlet manifold' if manifold else f'{side} volute'
+        body = 'inlet manifold' if side == 'inlet' and state.coolantCircuitSolution is not None else f'{side} volute'
         margins = voluteMargins(body, volute, float(pressure), yieldStrength, ultimate, safetyFactors(), roofAngle)
         state.structuralMargins = [*(state.structuralMargins or []), *margins]
         least = worst(margins)
@@ -1436,13 +1448,21 @@ def solveRegenVolutes(state):
         the area law and the velocity are the section's own, and the roof adds void above the crown
         that neither counts. Its flat faces carry the pressure in bending, so a circular section's
         wall was sized to the roofed ring's stress (`roofCrown.roofShape`). Where the wall tapers, the
-        shell's flats stand steeper than the bore's, and it thickens toward the apex.
+        shell's flats stand steeper than the bore's, and it thickens toward the apex. With the joints
+        blended, the bore's apex is rounded (`blends.roundedApex`).
 
         '''
 
         if getattr(state, f'{side.lower()}VolutePrintability') == 'roof':
-            steeper = getattr(state, f'{side.lower()}Volute').roofShellAngle
-            reshape(side, 'Volute', lambda grids, up, limit: roofedSweep(*grids, up, limit))
+            volute = getattr(state, f'{side.lower()}Volute')
+            steeper, rounding, limit = volute.roofShellAngle, None, roofLimit(side.lower(), crossSectionOf(side.lower()))
+            if state.blends == 'on' and limit is not None:
+                bore = 500.0*np.asarray(volute.hydraulicDiameter, dtype = float)
+                wall = np.broadcast_to(1e3*np.asarray(volute.wallThickness, dtype = float), bore.shape)
+                radius, factor, setBy = roundedApex(bore, wall, limit, steeper, settingsFor(state))
+                volute.roofRounding = {'radius': radius, 'factor': factor, 'limit': setBy}
+                rounding = 1e-3*radius
+            reshape(side, 'Volute', lambda grids, up, limit: roofedSweep(*grids, up, limit, rounding))
             reshape(side, 'VoluteShell', lambda grids, up, limit: roofedSweep(*grids, up, steeper or limit))
 
     def lineFrom(side: str) -> None:

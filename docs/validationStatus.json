@@ -149,6 +149,17 @@
                 {"path": "validation/interfaceFlange/README.md", "quote": "Cross-checked here; validated against a worked example in the tests."}
             ]
         },
+        "blends": {
+            "name": "Blends between bodies",
+            "status": "crossCheck",
+            "reference": "Pilkey's formulas for a flat bar with shoulder fillets, fitted to Peterson's charts (Table 6-1); Lame's thick cylinder; a plane-strain finite-element solution of a wall on a thick body and of a roofed bore, written for the purpose",
+            "result": "The solution comes within 1.7 percent of the published bar at a width ratio of 2 and up to 5 percent under it at 3, and within 0.02 percent of the thick cylinder. The stress factors a fillet is sized by are that solution's, tabulated over the corner's angle and the fillet's radius. The rolled geometry is held to closed forms for a disk, a tube and a ring.",
+            "gap": "Strain measured on a filleted joint, a line on its volute for one, where pressure bends both shells and the table's straight wall does not apply as it stands. Thermal strain and the printed surface are not counted.",
+            "sources": [
+                {"path": "src/NOVA/blends.py", "quote": "**Cross-checked, not validated.**"},
+                {"path": "validation/blends/README.md", "quote": "The factors are cross-checked against published formulas, not validated against a measured joint."}
+            ]
+        },
         "extensionRings": {
             "name": "Extension stiffening rings",
             "status": "compared",

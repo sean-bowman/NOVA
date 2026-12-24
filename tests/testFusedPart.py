@@ -151,6 +151,34 @@ class TestAgainstClosedForms:
             build(crossedChannels(), tmp_path)
         assert raised.value.check == 'topology'
 
+    def testMetalThatLosesAPieceIsJoinedAgainWithItsSeamsElsewhere(self, monkeypatch):
+
+        # Two rings through each other, the first join made to lose one of them and say nothing
+        ring = torus(outerRadius, 8.0, 40.0)
+        bodies = replace(throughChannels(), metal = [annulus(), ring, replace(torus(outerRadius, 6.0, 48.0), name = 'second')])
+        mesh, whole, seams = fusedPart.MeshPart(bodies), fusedPart.ExactPart._fuse, []
+
+        def dropped(self, metal, trims):
+
+            seams.append(len(metal))
+            whole(self, metal[:2] if len(seams) == 1 else metal, trims)
+
+        monkeypatch.setattr(fusedPart.ExactPart, '_fuse', dropped)
+        exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        assert len(seams) == 2
+        assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
+
+    def testTurningARingsSeamLeavesTheRing(self):
+
+        ring = torus(outerRadius, 8.0, 40.0)
+        turned = [fusedPart.turnedSeam(ring, attempt, place) for attempt, place in ((1, 0), (1, 1), (1, 2))]
+        assert fusedPart.turnedSeam(ring, 0, 3) is ring and fusedPart.turnedSeam(annulus(), 1, 0).name == 'annulus'
+        for body in turned:
+            np.testing.assert_array_equal(body.grid[:, 0], body.grid[:, -1])
+            assert np.ptp(body.grid[0, 0] - ring.grid[0, 0]) > 1.0
+        # Each body of one attempt at a place of its own round the axis
+        assert len({tuple(np.round(body.grid[0, 0], 6)) for body in turned}) == 3
+
     def testMovingASeamLeavesTheSurface(self):
 
         body = torus(50.0, 5.0, 10.0)

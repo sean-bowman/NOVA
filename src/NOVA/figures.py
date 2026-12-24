@@ -1611,7 +1611,7 @@ def volutesFigure(nozzle):
     '''
 
     The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
-    lines, the flanges at the jacket's ends and the ringed extension past it, in one 3D assembly.
+    lines, the flanges at the jacket's ends, the fillets between them and the ringed extension past it, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1690,6 +1690,12 @@ def volutesFigure(nozzle):
         rims = np.vstack([np.vstack([rim, np.full((1, 3), np.nan)]) for rim in rims])
         figure.add_trace(go.Scatter3d(x = np.where(np.isfinite(rims[:, 0]), flange.printedFace, np.nan), y = rims[:, 1], z = rims[:, 2],
                                       mode = 'lines', line = dict(color = _color('text'), width = 3), hoverinfo = 'skip'))
+    # The fillets where one body meets another, out of the export frame they are drawn in
+    for blend in getattr(nozzle, 'jointBlends', None) or []:
+        face = blend.face()
+        if face is not None:
+            x, y, z = -1e-3 * face[..., 0], -1e-3 * face[..., 1], 1e-3 * face[..., 2]
+            figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('green')), opacity = 1, showscale = False))
     if ringed is not None:
         x, y, z = outlineSurface(ringed.outline)
         figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('orange')), opacity = 0.6, showscale = False))

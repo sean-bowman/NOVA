@@ -69,6 +69,7 @@ sectionModelIds = {
     'Feed and drain lines': ['feedLines', 'lineMargins'],
     'Interface flanges': ['interfaceFlange'],
     'Extension rings': ['extensionRings'],
+    'Blends': ['blends'],
     'Structural margins': ['margins'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],
