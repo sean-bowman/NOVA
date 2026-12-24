@@ -523,6 +523,7 @@ class Volute:
         self.roofOverhang         = roofOverhang         # [deg] limit of the roof a circular section is drawn with, None for no roof
         self.roofWall             = roofWall             # 'uniform' , 'tapered' wall under a roof
         self.roofShellAngle       = None                 # [deg] the shell's flats where a stress-sized wall carries a roof
+        self.roofRounding         = None                 # The bore's apex rounded: radius [mm] by section, stress factor, what set it
         self.alignWallBy          = alignWallBy          # 'inner' , 'outer'
 
         # -- Program options -- #

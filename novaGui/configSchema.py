@@ -364,6 +364,15 @@ def _anyFlange(config: dict) -> bool:
 def _extensionRingsOn(config: dict) -> bool:
     return _radiativeExtensionOn(config) and config.get('extensionRings') in (True, 'on')
 
+def _hasJoints(config: dict) -> bool:
+    return _anyVolute(config) or _anyFlange(config) or _extensionRingsOn(config)
+
+def _blendsOn(config: dict) -> bool:
+    return _hasJoints(config) and config.get('blends') in (True, 'on')
+
+def _blendsSized(config: dict) -> bool:
+    return _blendsOn(config) and config.get('blendRadius') is None
+
 def _factorsRead(config: dict) -> bool:
     return _anyLine(config) or _shellSized(config) or _anyFlange(config) or _extensionRingsOn(config)
 
@@ -1395,6 +1404,18 @@ groups = [
               help = 'How many bolts. Blank takes the count that holds the load and clamps the seal with the least metal.'),
         Field('flangeThickness', 'Ring thickness', 'float', default = None, unit = 'm', showWhen = _anyFlange,
               help = 'Blank takes the least that carries the bolts\' moment and keeps the ring from turning under them.'),
+    ]),
+
+    Group('Blends', [
+        Field('blends', 'Blend the joints', 'bool', default = False, showWhen = _hasJoints,
+              help = 'Roll a fillet into every corner where one body stands on another: the volutes and flanges on the jacket, '
+                     'the lines on the volutes, the fittings on the lines and an extension\'s rings on its shell. A roofed '
+                     'bore\'s apex is rounded too. It adds about half a minute to a run.'),
+        Field('blendStressFactor', 'Stress factor', 'float', default = 2.0, showWhen = _blendsSized,
+              help = 'The most a fillet may leave of its corner\'s stress concentration. A lower one asks for larger radii. A '
+                     'fillet that hangs over the plate stops at half the largest hole that prints unsupported.'),
+        Field('blendRadius', 'Radius', 'float', default = None, unit = 'm', showWhen = _blendsOn,
+              help = 'One radius for every fillet. Blank sizes each from its walls and the stress factor.'),
     ]),
 
     Group('Program Options', [

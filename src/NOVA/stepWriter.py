@@ -399,8 +399,32 @@ def _interpolate(parameters: np.ndarray, values: np.ndarray, degree: int, closed
     return make_interp_spline(parameters, values, k = degree,
                               bc_type = ([(1, tangent)], [(1, tangent)]))
 
+def _cornered(parameters: np.ndarray, values: np.ndarray, corners: tuple):
+
+    '''
+
+    A cubic through points round a section that breaks at some of them: a spline of its own between each two breaks,
+    joined on one knot vector with a knot of multiplicity three at each. Two points are a straight line.
+
+    '''
+
+    marks = [0, *corners, len(parameters) - 1]
+    knots, net = [np.full(4, parameters[0])], [values[:1]]
+    for start, stop in zip(marks[:-1], marks[1:]):
+        if stop - start < 3:
+            if stop - start != 1:
+                raise ValueError('a side of a section is a straight line or a curve through four points or more')
+            share = np.array([1.0, 2.0, 3.0])[:, None] / 3.0
+            net.append(values[start] + share * (values[stop] - values[start]))
+        else:
+            side = make_interp_spline(parameters[start:stop + 1], values[start:stop + 1], k = 3)
+            knots.append(side.t[4:-4])
+            net.append(side.c[1:])
+        knots.append(np.full(4 if stop == marks[-1] else 3, parameters[stop]))
+    return BSpline(np.concatenate(knots), np.vstack(net), 3)
+
 def fitSweptSurface(grid: np.ndarray, sectionDegree: int = 3, sweepDegree: int = 3,
-                    closedSweep: bool = False) -> dict:
+                    closedSweep: bool = False, corners: tuple = ()) -> dict:
 
     '''
 
@@ -420,6 +444,10 @@ def fitSweptSurface(grid: np.ndarray, sectionDegree: int = 3, sweepDegree: int =
         the degree asked is fitted at degree one.
     closedSweep : bool
         Whether grid[:, 0] and grid[:, -1] coincide too, which makes the surface a ring
+    corners : tuple
+        Points round the section the surface breaks at, besides its first, each between two sides that are
+        cubics of their own, or straight where they have no point between their ends. The section's degree
+        is then 3
 
     Returns:
     --------
@@ -448,7 +476,10 @@ def fitSweptSurface(grid: np.ndarray, sectionDegree: int = 3, sweepDegree: int =
     alongParameters = _averagedChordParameters(grid, axis = 1)
 
     # -- Pass one: round each section -- #
-    sections = [_interpolate(aroundParameters, grid[:, j, :], aroundDegree, closed = True)
+    if corners:
+        aroundDegree = 3
+    sections = [_cornered(aroundParameters, grid[:, j, :], tuple(corners)) if corners else
+                _interpolate(aroundParameters, grid[:, j, :], aroundDegree, closed = True)
                 for j in range(grid.shape[1])]
     aroundKnots = sections[0].t
     intermediate = np.stack([section.c for section in sections], axis = 1)

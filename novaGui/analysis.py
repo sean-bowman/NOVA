@@ -49,6 +49,10 @@ import re
 import numpy as np
 
 columnSeparator = '  |  '
+
+# What set a fillet's radius (blends.Blend.limit), in words
+filletLimits = {'stress': 'its stress factor', 'printing': 'what prints unsupported', 'room': 'the room beside it',
+                'least': 'the least drawn', 'given': 'blendRadius'}
 _leadingNumber = re.compile(r'^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+(\S.*)$')
 
 def _cell(value) -> str:
@@ -462,6 +466,23 @@ def resultRows(nozzle) -> tuple:
         row(rings, 'Side load, peak', 1e-3*found['sideLoad_N'], '{:.2f}', 'kN')
         row(rings, 'Force at the joint, sudden', 1e-3*found['jointForce_N'], '{:.2f}', 'kN')
         row(rings, 'Moment at the joint, sudden', 1e-3*found['jointMoment_Nm'], '{:.2f}', 'kN m')
+        if found['filletRadius_mm']:
+            row(rings, 'Fillets at their feet', f'{min(found["filletRadius_mm"]):.1f} to {max(found["filletRadius_mm"]):.1f}', '{}', 'mm')
+            row(rings, 'Greatest stress factor there', found['filletFactor'], '{:.2f}')
+
+    # The fillets between the jacket's bodies, each with what it leaves of its corner's stress concentration
+    blended = getattr(nozzle, 'jointBlends', None)
+    if blended:
+        fillets = section('Blends')
+        for blend in blended:
+            found = blend.summary()
+            small, large = found['radius_mm']
+            size = f'{large:.1f} mm' if large - small < 0.05 else f'{small:.1f} to {large:.1f} mm'
+            row(fillets, blend.name[:1].upper() + blend.name[1:].removesuffix(' blend'),
+                f'{size}, stress factor {found["stressFactor"]:.2f}, set by {filletLimits[found["limit"]]}')
+        lives = [blend.cycles for blend in blended if blend.cycles is not None]
+        if lives:
+            row(fillets, 'Firings with the walls at their allowable stress', min(lives), '{:.0f}')
 
     # What each body holds against what it carries, every check with its factor of safety
     margins = getattr(nozzle, 'structuralMargins', None)

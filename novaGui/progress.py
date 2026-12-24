@@ -37,6 +37,7 @@ nominalStageTimes = {
     'contour':     70.0,
     'cooling':     3.4,
     'volutes':     0.06,
+    'blends':      32.0,
     'extension':   1.9,
     'performance': 0.1,
     'plume':       7.4,

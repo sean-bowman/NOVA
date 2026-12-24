@@ -114,7 +114,7 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterator
 
 # Third-party imports
@@ -131,6 +131,8 @@ chordTolerance = 0.02           # [mm] how far a chord of the mesh may stray fro
 finestChord = 0.005             # [mm] the closest the mesh is refined to while the two kernels differ
 volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kernels
 areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
+metalTolerance = 1.0e-3         # [-] of the joined metal's volume, before the passages are cut
+seamAttempts = 3                # [-] times the exact kernel joins the metal, its seams elsewhere each time
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
 largestFilled = 1.0             # [mm^3] of a hollow shut in where bodies cross, that is filled with metal
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
@@ -193,6 +195,9 @@ class Swept:
         True where the sweep closes on itself round the axis; otherwise its two ends are capped flat.
     openEnds : tuple
         Ends of a tube, 0 and 1, that run on out through the part's surface.
+    corners : tuple
+        Points round the section, besides its first, where a smooth side ends and the next starts; the
+        section is then a cubic on each side of its own, or straight between two points next to each other.
 
     '''
 
@@ -201,6 +206,7 @@ class Swept:
     sectionDegree: int = 3
     ring:          bool = False
     openEnds:      tuple = ()
+    corners:       tuple = ()
 
 @dataclass
 class PartBodies:
@@ -289,7 +295,7 @@ def jacketSection(nozzle) -> tuple:
               if getattr(nozzle, key, None) is not None}
     return outline, spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key]), others
 
-def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
+def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodies:
 
     '''
 
@@ -304,6 +310,8 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
         A generated nozzle with a cooling jacket.
     name : str
         The part's name.
+    finished : bool
+        False leaves out what is drawn on the other bodies, the blends between them and the datums.
 
     Raises:
     -------
@@ -425,8 +433,12 @@ def partBodies(nozzle, name: str = 'nozzle') -> PartBodies:
             trims += [Swept(f'{flange.end} flange {label} {k + 1}', np.stack(exportFrame(*hole), axis = -1))
                       for k, hole in enumerate(holes)]
 
+    # -- The fillets where one body meets another -- #
+    if finished:
+        metal += [blend.body for blend in getattr(nozzle, 'jointBlends', None) or [] if blend.body is not None]
+
     # -- The datums, on the end face that stands on the plate and on the shell -- #
-    if getattr(nozzle, 'printDatums', 'off') == 'on':
+    if finished and getattr(nozzle, 'printDatums', 'off') == 'on':
         datums = _partDatums(nozzle, outline[2], joined, plain, metal, printing)
         metal.append(Revolved(datumFeatures.bandName, datums['band']))
         trims.append(Swept(datumFeatures.flatName, datums['cut'], 1))
@@ -683,7 +695,8 @@ def sweptFit(body: Swept) -> dict:
             if off > 1e-6 or np.ptp(share) > 1e-9:
                 keep.append(i)
         grid = grid[keep + [len(grid) - 1]]
-    fit = stepWriter.fitSweptSurface(grid, sectionDegree = body.sectionDegree, sweepDegree = 3, closedSweep = body.ring)
+    fit = stepWriter.fitSweptSurface(grid, sectionDegree = body.sectionDegree, sweepDegree = 3, closedSweep = body.ring,
+                                     corners = body.corners)
     for end in body.openEnds:
         fit = _extended(fit, grid, end)
     return fit
@@ -788,6 +801,14 @@ def sweptMesh(body: Swept, aroundCount: int | None = None, chord: float = chordT
     # A section with corners is fitted at degree one, so its own points are its mesh
     if fit['aroundDegree'] == 1:
         u = np.asarray(fit['aroundParameters'])[:-1]
+    elif body.corners:
+        # Each side to the tolerance on its own, a straight one from corner to corner
+        marks, across = np.asarray(fit['aroundParameters'])[[0, *body.corners, -1]], np.linspace(*fit['alongKnots'][[0, -1]], 25)
+        sides = []
+        for start, stop in zip(marks[:-1], marks[1:]):
+            fine = np.linspace(start, stop, 401)
+            sides.append(_adaptiveParameters(evaluate(fine, across).transpose(1, 0, 2), fine, 2, chord)[:-1])
+        u = np.concatenate(sides)
     else:
         u = np.linspace(0.0, 1.0, (aroundCount or _segments(sectionRadius(body), chord)) + 1)[:-1]
     if fit['alongDegree'] == 1:
@@ -1173,6 +1194,23 @@ def reseamed(body: Swept, attempt: int, place: int) -> Swept:
     order = np.concatenate([np.arange(start, count), np.arange(0, start), [start]])
     return Swept(body.name, body.grid[order], body.sectionDegree, body.ring, body.openEnds)
 
+def turnedSeam(body, attempt: int, place: int):
+
+    '''
+
+    The same ring with the seams across it moved round the axis.
+
+    Each attempt moves each body, by its place in the part, to a different share of the way round, so two bodies that
+    started in one plane no longer do. Other bodies stay.
+
+    '''
+
+    if attempt == 0 or not isinstance(body, Swept) or not body.ring:
+        return body
+    count = body.grid.shape[1] - 1
+    turned = np.roll(body.grid[:, :-1], -int(count * ((attempt * (place + 1) * 0.381966) % 1.0)), axis = 1)
+    return replace(body, grid = np.concatenate([turned, turned[:, :1]], axis = 1))
+
 def wedgeStart(bodies: PartBodies) -> float | None:
 
     '''
@@ -1214,9 +1252,8 @@ class ExactPart:
 
     '''
 
-    def __init__(self, bodies: PartBodies, report = lambda step: None):
+    def __init__(self, bodies: PartBodies, report = lambda step: None, mesh: MeshPart | None = None):
 
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
 
         self.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0))
@@ -1224,13 +1261,37 @@ class ExactPart:
         self.bodyVolumes, self.bodyAreas = {}, {}
 
         report('Building the exact bodies')
-        metal = [self._measured(body) for body in bodies.metal]
         self.pitch = [self._measured(body) for body in bodies.pitch]
         self.bores = [self._measured(body) for body in bodies.bores]
         self.supports = [self._measured(body) for body in bodies.supports]
         trims = [self._measured(body) for body in bodies.trims]
 
-        report('Fusing the metal')
+        # The boolean can drop a piece of a body where two seams cross at a small angle, and say nothing. The metal is
+        # held to the mesh kernel's size and fused again with its seams elsewhere where it is not
+        for attempt in range(1 if mesh is None else seamAttempts):
+            if attempt == 0:
+                metal = [self._measured(body) for body in bodies.metal]
+                report('Fusing the metal')
+            else:
+                metal = [self._measured(turnedSeam(body, attempt, place)) for place, body in enumerate(bodies.metal)]
+            try:
+                self._fuse(metal, trims)
+            except FusedPartError:
+                if mesh is None or attempt == seamAttempts - 1:
+                    raise
+                continue
+            if mesh is None:
+                break
+            lost = sum(self.bodyVolumes[body.name] - mesh.bodyVolumes[body.name] for body in bodies.metal)
+            if abs((mesh.metal.volume() + lost) / sizesOf(self.shape)[0] - 1.0) < metalTolerance:
+                break
+
+    def _fuse(self, metal: list, trims: list) -> None:
+
+        '''The metal bodies joined, less the bolt holes and the datums' cuts.'''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+
         self.shape = self._boolean(BRepAlgoAPI_Fuse(), metal[:1], metal[1:])
         self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
         self.shape, self.filled = _withoutSpecks(self.shape)
@@ -1427,6 +1488,16 @@ class ExactPart:
             sides = [(start, stop, _splineSurface(fit | {'net': fit['net'][row:row + 2], 'aroundKnots': (start, stop),
                                                          'aroundMultiplicities': (2, 2)}))
                      for row, (start, stop) in enumerate(zip(around, around[1:]))]
+        elif body.corners:
+            # The knots of full multiplicity part the net into the sides
+            before = np.cumsum([0, *fit['aroundMultiplicities']])
+            breaks = [k for k, times in enumerate(fit['aroundMultiplicities']) if times >= 3]
+            sides = []
+            for a, b in zip(breaks[:-1], breaks[1:]):
+                first = 0 if a == 0 else before[a] - 1
+                times = [4, *fit['aroundMultiplicities'][a + 1:b], 4]
+                sides.append((around[a], around[b], _splineSurface(fit | {
+                    'net': fit['net'][first:first + sum(times) - 4], 'aroundKnots': around[a:b + 1], 'aroundMultiplicities': times})))
         else:
             sides = [(around[0], around[-1], surface)]
         middle = 0.5 * (along[0] + along[-1])
@@ -1830,7 +1901,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
     # What the bodies make is known from the meshes in seconds, before the exact kernel spends a minute on them
     mesh = checkedMesh(bodies, report)
     datums = None if bodies.datums is None else datumFeatures.measured(mesh, bodies.datums)
-    exact = ExactPart(bodies, report)
+    exact = ExactPart(bodies, report, mesh)
     mesh = refinedUntil(mesh, lambda each: each.metalSurfaces == exact.metalSurfaces)
     if mesh.metalSurfaces != exact.metalSurfaces:
         raise FusedPartError(

@@ -253,7 +253,7 @@ def uprightRotation(up: np.ndarray) -> np.ndarray:
 # -- Pointed roofs -- #
 #----------------------------------------------------------------------#
 
-def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle: float) -> tuple:
+def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle: float, rounding: float = 0.0) -> tuple:
 
     '''
 
@@ -264,7 +264,8 @@ def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle:
     limit either side of the build direction, meeting at an apex: the convex hull of the section
     and the apex. A circle of radius R gains a roof of R^2 (1 - pi / 4) at a 45 degree limit and
     becomes the squircle's teardrop, its apex R sqrt(2) from the centre. The points keep their
-    number: those on the crown move onto the two lines, the middle one to the apex.
+    number: those on the crown move onto the two lines, the middle one to the apex. A rounded apex is
+    the arc tangent to both lines, and the crown's points spread along it.
 
     Parameters:
     -----------
@@ -274,6 +275,8 @@ def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle:
         +1 where the build direction is NOVA's own axial direction, -1 where it is the reverse.
     overhangAngle : float
         The limit [deg].
+    rounding : float
+        The apex's radius [the outline's unit], 0 for a sharp one.
 
     Returns:
     --------
@@ -309,6 +312,15 @@ def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle:
         return axial, radial, None
     middle = len(crown) // 2
     begin, end = np.array([x[start], r[start]]), np.array([x[stop], r[stop]])
+    if rounding > 0.0 and len(crown) >= 3:
+        # Tangent to both lines, so no longer than the shorter of them allows
+        rounding = min(rounding, 0.98 * min(math.dist(begin, apex), math.dist(end, apex)) / math.tan(limit))
+        turn = np.linspace(limit, -limit, len(crown)) * (1.0 if begin[1] > end[1] else -1.0)
+        x[crown] = apex[0] + up * rounding * (np.cos(turn) - 1.0 / math.cos(limit))
+        r[crown] = apex[1] + rounding * np.sin(turn)
+        if closed:
+            x, r = np.append(x, x[0]), np.append(r, r[0])
+        return x, r, crown[middle]
     for j, index in enumerate(crown):
         if j < middle:
             point = begin + (j + 1) / (middle + 1) * (apex - begin)
@@ -321,7 +333,7 @@ def roofSection(axial: np.ndarray, radial: np.ndarray, up: float, overhangAngle:
         x, r = np.append(x, x[0]), np.append(r, r[0])
     return x, r, crown[middle]
 
-def roofedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float) -> tuple:
+def roofedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float, rounding = None) -> tuple:
 
     '''
 
@@ -336,15 +348,18 @@ def roofedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhang
         +1 where the build direction is NOVA's own axial direction, -1 where it is the reverse.
     overhangAngle : float
         The limit [deg].
+    rounding : array_like | None
+        The apex's radius in each section [m], None for a sharp one.
 
     '''
 
     x, y, z = (np.array(values, dtype = float) for values in (x, y, z))
+    rounding = np.zeros(x.shape[0]) if rounding is None else np.broadcast_to(np.asarray(rounding, dtype = float), x.shape[:1])
     for row in range(x.shape[0]):
         radius = np.hypot(y[row], z[row])
         # The section's meridional plane, at the clocking of its centre
         clocking = math.atan2(float(z[row].mean()), float(y[row].mean()))
-        axial, radius, _ = roofSection(x[row], radius, up, overhangAngle)
+        axial, radius, _ = roofSection(x[row], radius, up, overhangAngle, float(rounding[row]))
         x[row], y[row], z[row] = axial, radius * math.cos(clocking), radius * math.sin(clocking)
     return x, y, z
 

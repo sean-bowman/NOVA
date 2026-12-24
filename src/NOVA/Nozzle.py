@@ -589,6 +589,10 @@ class Nozzle:
         self.extensionRingHeight: float | None             = None     # [m] off the shell, None for the least metal
         self.extensionStartPressure                        = 101325.0 # [Pa] outside while the engine starts and stops
         self.extensionSideLoad: float | None               = None     # [N] None for Schmucker's estimate
+        # The fillets where one body meets another (blends)
+        self.blends                                        = 'off'    # 'on' , 'off'
+        self.blendStressFactor                             = 2.0      # [-] the most a fillet leaves of its corner's stress concentration
+        self.blendRadius: float | None                     = None     # [m] of every fillet, None to size each
         # Factors of safety of the structural margins (structuralMargins)
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
@@ -617,6 +621,7 @@ class Nozzle:
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.interfaceFlanges: dict                   = {}       # of interfaceFlanges.InterfaceFlange by 'injector' and 'extension'
         self.extensionRingSolution: Any               = None     # extensionRings.ExtensionRings
+        self.jointBlends: list                        = []       # of blends.Blend, on the jacket's own bodies
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
         self.hotWallLife: Any                         = None     # wallLife.HotWallLife, None where the alloy has no fatigue curve
@@ -1474,6 +1479,19 @@ class Nozzle:
         self.interfaceFlanges = checkInterfaceFlanges(self)
         self.keepMargins({'interfaceFlange'}, [margin for flange in self.interfaceFlanges.values() for margin in flange.margins])
 
+    def generateBlends(self) -> None:
+
+        '''The fillets where one of the jacket's bodies meets another (`blends.checkBlends`).'''
+
+        from .blends import checkBlends
+
+        print('Rolling the fillets between the bodies')
+        self.jointBlends, margins, summary, warning = checkBlends(self)
+        self.keepMargins({'blends'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
     def generateExtensionRings(self) -> None:
 
         '''The rings round the radiation-cooled extension, with their margins (`extensionRings.checkExtensionRings`).'''
@@ -2007,6 +2025,12 @@ class Nozzle:
 
         return self.makeInletVolute == 'on' or self.makeOutletVolute == 'on'
 
+    def blendsRequested(self) -> bool:
+
+        '''Whether the run rolls fillets into the joints between the jacket's bodies.'''
+
+        return self.blends == 'on' and (self.volutesRequested() or 'on' in (self.injectorFlange, self.extensionFlange))
+
     def extensionRequested(self) -> bool:
 
         '''
@@ -2046,6 +2070,8 @@ class Nozzle:
             stages.append(('cooling', 'Cooling channels'))
             if self.volutesRequested():
                 stages.append(('volutes', 'Volutes'))
+            if self.blendsRequested():
+                stages.append(('blends', 'Blends'))
         if self.extensionRequested():
             stages.append(('extension', 'Extension'))
         stages.append(('performance', 'Friction and performance'))
@@ -2093,7 +2119,7 @@ class Nozzle:
         # Read inputs
         self.setInputs(inputsPath = configPath)
         self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
-        self.interfaceFlanges, self.extensionRingSolution = {}, None
+        self.interfaceFlanges, self.extensionRingSolution, self.jointBlends = {}, None, []
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())
@@ -2152,6 +2178,11 @@ class Nozzle:
 
             # The flanges stand clear of the volutes and their lines, so they come after both
             self.generateInterfaceFlanges()
+
+            # The fillets are rolled into the corners of every body the jacket carries, so they come last
+            if self.blendsRequested():
+                with progress.stage('blends', 'Blends'):
+                    self.generateBlends()
 
         elif self.volutesRequested():
             print('No volute is built: a volute is grown onto the cooling channels, and the channels are off.')

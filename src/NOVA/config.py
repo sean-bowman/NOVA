@@ -120,6 +120,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
         - Flanges to the injector and an extension (injectorFlange, extensionFlange, flangeSeal, etc.)
         - Rings round a radiation-cooled extension (extensionRings, extensionRingCount, etc.)
+        - Fillets where one body meets another (blends, blendStressFactor, blendRadius)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
         - Firings the hot wall is to stand (firingCycles)
 
@@ -164,7 +165,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         for key in ('plotsEnabled', 'export', 'fusedPart', 'printDatums',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
                     'inletVoluteSkirt', 'outletVoluteSkirt',
-                    'injectorFlange', 'extensionFlange', 'extensionRings',
+                    'injectorFlange', 'extensionFlange', 'extensionRings', 'blends',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
                 inputsPath[key] = 'on' if inputsPath[key] else 'off'
@@ -485,6 +486,10 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.extensionRingHeight            = valueOr('extensionRingHeight', None)
         nozzle.extensionStartPressure         = valueOr('extensionStartPressure', 101325.0)
         nozzle.extensionSideLoad              = valueOr('extensionSideLoad', None)
+        # The fillets where one body meets another (blends), sized to a stress factor where no radius is set
+        nozzle.blends                         = nameOr('blends', 'off')
+        nozzle.blendStressFactor              = valueOr('blendStressFactor', 2.0)
+        nozzle.blendRadius                    = valueOr('blendRadius', None)
         # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
         # on pressure is the standard's for the line's bore
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
@@ -871,6 +876,18 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 raise InvalidInputError(
                     message = f'{key} is a length [m] and must be positive, or null.',
                     parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m], or null')
+
+    if nozzle.blends not in ('on', 'off'):
+        raise InvalidInputError(
+            message = "blends is 'on' or 'off'.", parameterName = 'blends', value = nozzle.blends, validRange = 'on, off')
+    if not 1.3 <= nozzle.blendStressFactor <= 4.0:
+        raise InvalidInputError(
+            message = 'blendStressFactor is the most a fillet may leave of its corner\'s stress concentration.',
+            parameterName = 'blendStressFactor', value = nozzle.blendStressFactor, validRange = '1.3 to 4 [-]')
+    if nozzle.blendRadius is not None and not 0.0005 <= nozzle.blendRadius <= 0.02:
+        raise InvalidInputError(
+            message = 'blendRadius is one radius for every fillet [m], or null to size each.',
+            parameterName = 'blendRadius', value = nozzle.blendRadius, validRange = '0.0005 to 0.02 [m], or null')
 
     # Rings hold up a radiation-cooled extension whose alloy has its strength on record against temperature
     if nozzle.extensionRings not in ('on', 'off'):

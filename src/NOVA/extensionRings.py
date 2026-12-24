@@ -115,6 +115,7 @@ import numpy as np
 from scipy.linalg import LinAlgError, solveh_banded
 
 # Local imports
+from .blends import leastRadius, radiusOver, settingsFor, stressFactor
 from .errors import InvalidInputError
 from .materials import shellCurves
 from .structuralMargins import Margin, SafetyFactors, strainFactor, worst
@@ -412,6 +413,8 @@ class ExtensionRings:
         Of structuralMargins.Margin.
     neededThickness : float | None
         Of the shell for rings to hold it, where this one is too thin for any [m].
+    fillets : list
+        The (radius [m], stress factor [-]) of each fillet at the rings' feet.
 
     '''
 
@@ -430,6 +433,7 @@ class ExtensionRings:
     outline:         list
     margins:         list = field(default_factory = list)
     neededThickness: float | None = None
+    fillets:         list = field(default_factory = list)
 
     def stepOutline(self) -> list:
 
@@ -447,6 +451,8 @@ class ExtensionRings:
                     ('axial_mm', 1e3 * ring.axial), ('width_mm', 1e3 * ring.width), ('height_mm', 1e3 * ring.height),
                     ('mass_kg', ring.mass), ('temperature_K', ring.temperature), ('edgeTemperature_K', ring.edgeTemperature))}
                           for ring in self.rings],
+                'filletRadius_mm': [1e3 * float(radius) for radius, _ in self.fillets],
+                'filletFactor': max((float(factor) for _, factor in self.fillets), default = None),
                 'ringMass_kg': float(self.ringMass), 'shellMass_kg': self.shellMass, 'pressure_Pa': float(np.max(self.pressure)),
                 'sideLoad_N': self.sideForce, 'jointForce_N': self.jointForce, 'jointMoment_Nm': self.jointMoment}
 
@@ -765,9 +771,53 @@ def _sizeRings(shell: _Shell, blades: list, width: float | None, height: float |
 # -- The extension -- #
 #----------------------------------------------------------------------#
 
-def _outline(shell: _Shell, rings: list) -> list:
+def _rootFillet(corner: tuple, slope: float, side: float, thickness: float, room: float, settings) -> tuple:
 
-    '''The closed half section of the shell with its rings: (axial, radial) pieces that run smooth from corner to corner.'''
+    '''
+
+    The arc between the shell's outside and one side of a ring, tangent to both.
+
+    Parameters:
+    -----------
+    corner : tuple
+        Where the two meet, (axial, radial) [m].
+    slope : float
+        Of the shell's outside there [-].
+    side : float
+        -1 for the ring's forward side, +1 for its aft one.
+    thickness : float
+        Of the shell, the wall that carries the stress there [m].
+    room : float
+        The most of the shell or the ring either end of the arc may take [m].
+    settings : blends.BlendSettings
+        What it is sized to.
+
+    Returns:
+    --------
+    tuple
+        The arc from the shell to the ring, (axial, radial), its radius [m] and the stress factor it leaves [-].
+
+    '''
+
+    shell, ring = np.array([side, side * slope]) / math.hypot(1.0, slope), np.array([0.0, 1.0])
+    opened = math.acos(float(shell @ ring))
+    radius = 1e-3 * (settings.radius or max(leastRadius, 1e3 * thickness * radiusOver(settings.factor, math.degrees(opened))))
+    radius = min(radius, room * math.tan(0.5 * opened))
+    middle = (shell + ring) / np.linalg.norm(shell + ring)
+    center = np.array(corner) + radius / math.sin(0.5 * opened) * middle
+    ends = [np.array(corner) + radius / math.tan(0.5 * opened) * way - center for way in (shell, ring)]
+    first, last = (math.atan2(end[1], end[0]) for end in ends)
+    turn = first + np.linspace(0.0, 1.0, 9) * (math.remainder(last - first, 2.0 * math.pi))
+    return (center[0] + radius * np.cos(turn), center[1] + radius * np.sin(turn)), radius, stressFactor(radius / thickness, math.degrees(opened))
+
+def _outline(shell: _Shell, rings: list, settings = None) -> tuple:
+
+    '''
+
+    The closed half section of the shell with its rings: (axial, radial) pieces that run smooth from corner to corner,
+    and the (radius [m], stress factor) of the fillets at the rings' feet, where `settings` asks for them.
+
+    '''
 
     # The ends are cut square to the axis, so the outer face is drawn over the same stations, the wall's thickness out
     axial = shell.axial
@@ -780,29 +830,43 @@ def _outline(shell: _Shell, rings: list) -> list:
     def edge(first: tuple, second: tuple) -> tuple:
         return tuple(np.array(pair) for pair in zip(first, second))
 
-    pieces, start = [], float(axial[0])
+    pieces, fillets, start = [], [], float(axial[0])
+    grade = np.gradient(outer, axial)
     for ring in rings:
         front, back = ring.axial - 0.5 * ring.width, min(ring.axial + 0.5 * ring.width, float(axial[-1]))
         if back > axial[-1] - 1e-9:
             back = float(axial[-1])
-        pieces.append(face(outer, start, front))
-        foot, tip = float(pieces[-1][1][-1]), float(np.interp(ring.axial, axial, outer)) + ring.height
-        pieces += [edge((front, foot), (front, tip)), edge((front, tip), (back, tip))]
+        foot, tip = float(np.interp(front, axial, outer)), float(np.interp(ring.axial, axial, outer)) + ring.height
+        if settings is None:
+            pieces += [face(outer, start, front), edge((front, foot), (front, tip))]
+        else:
+            arc, *found = _rootFillet((front, foot), float(np.interp(front, axial, grade)), -1.0, shell.thickness, 0.45 * ring.height, settings)
+            before = face(outer, start, float(arc[0][0]))
+            pieces += [(before[0], np.append(before[1][:-1], arc[1][0])), arc, edge((front, float(arc[1][-1])), (front, tip))]
+            fillets.append(tuple(found))
+        pieces.append(edge((front, tip), (back, tip)))
         start = back
         # The last ring's aft face is the exit, drawn below down to the bore
         if back < axial[-1]:
-            pieces.append(edge((back, tip), (back, float(np.interp(back, axial, outer)))))
+            foot = float(np.interp(back, axial, outer))
+            if settings is None:
+                pieces.append(edge((back, tip), (back, foot)))
+                continue
+            arc, *found = _rootFillet((back, foot), float(np.interp(back, axial, grade)), 1.0, shell.thickness, 0.45 * ring.height, settings)
+            pieces += [edge((back, tip), (back, float(arc[1][-1]))), (arc[0][::-1], arc[1][::-1])]
+            fillets.append(tuple(found))
+            start = float(arc[0][0])
     if start < axial[-1]:
         pieces.append(face(outer, start, float(axial[-1])))
     inside = tuple(values[::-1] for values in face(shell.radius, float(axial[0]), float(axial[-1])))
     last, first = (float(pieces[-1][0][-1]), float(pieces[-1][1][-1])), (float(pieces[0][0][0]), float(pieces[0][1][0]))
     return [*pieces, edge(last, (float(inside[0][0]), float(inside[1][0]))), inside,
-            edge((float(inside[0][-1]), float(inside[1][-1])), first)]
+            edge((float(inside[0][-1]), float(inside[1][-1])), first)], fillets
 
 def stiffenExtension(axial, radius, thickness: float, temperature, pressure, machNumber, material: str, ambient: float = 101325.0,
                      count: int | None = None, width: float | None = None, height: float | None = None,
                      sideForce: float | None = None, conductivity: float = 45.0, emissivity: float = 0.7, sink: float = 4.0,
-                     factors: SafetyFactors = SafetyFactors()) -> ExtensionRings:
+                     factors: SafetyFactors = SafetyFactors(), blends = None) -> ExtensionRings:
 
     '''
 
@@ -829,6 +893,8 @@ def stiffenExtension(axial, radius, thickness: float, temperature, pressure, mac
     conductivity, emissivity, sink : float
         Of the rings [W/m-K], [-], and what they radiate to [K].
     factors : SafetyFactors
+    blends : blends.BlendSettings | None
+        What the fillets at the rings' feet are sized to, None for sharp corners. They add metal the margins leave out.
 
     Returns:
     --------
@@ -877,11 +943,12 @@ def stiffenExtension(axial, radius, thickness: float, temperature, pressure, mac
     span = 0.5 * (shell.radius[1:] + shell.radius[:-1]) + 0.5 * shell.thickness
     shellMass = 2.0 * math.pi * float(np.sum(span * np.diff(shell.along))) * shell.thickness * curves['density']
     greatest = int(np.argmax(shell.force))
+    outline, fillets = _outline(shell, rings, blends)
     return ExtensionRings(rings = rings, axial = shell.axial, radius = shell.radius, thickness = shell.thickness,
                           pressure = shell.pressure, ambient = ambient, sideForce = float(shell.force[greatest]),
                           sideAxial = float(shell.axial[greatest]), jointForce = suddenness * float(np.max(shell.force)),
                           jointMoment = float(shell.moment[0]), shellMass = shellMass, ringMass = sum(ring.mass for ring in rings),
-                          outline = _outline(shell, rings), margins = margins, neededThickness = needed)
+                          outline = outline, margins = margins, neededThickness = needed, fillets = fillets)
 
 def checkExtensionRings(nozzle) -> tuple | None:
 
@@ -916,7 +983,8 @@ def checkExtensionRings(nozzle) -> tuple | None:
         height = nozzle.extensionRingHeight, sideForce = nozzle.extensionSideLoad,
         conductivity = nozzle.extensionThermalConductivity,
         emissivity = nozzle.extensionOuterEmissivity * nozzle.extensionOuterViewFactor, sink = nozzle.extensionSinkTemperature,
-        factors = SafetyFactors(onYield = nozzle.yieldFOS, onUltimate = nozzle.ultimateFOS))
+        factors = SafetyFactors(onYield = nozzle.yieldFOS, onUltimate = nozzle.ultimateFOS),
+        blends = settingsFor(nozzle) if nozzle.blends == 'on' else None)
 
     if found.neededThickness is not None or not found.rings and found.ambient > 0.0:
         thick = ('' if found.neededThickness is None else

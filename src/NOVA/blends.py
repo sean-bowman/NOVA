@@ -1,0 +1,1383 @@
+# -- NOVA: Blends Between Bodies -- #
+
+'''
+
+The fillets where one body of the fused part stands on another.
+
+A union leaves a sharp corner wherever two bodies meet: a volute or a flange on the jacket, a line on its volute, a
+fitting on its line, a ring on an extension. The corner concentrates the walls' stress. Each fillet here is a body of
+its own that both kernels fuse with the metal before the passages are cut, so neither has to find an edge and round it.
+
+**The shape** is what a ball leaves as it rolls along the corner. Volute sections lie in planes through the nozzle's
+axis, so the ball beside a volute is stood in the plane of each section, touching the section and the jacket's outline.
+Beside a line it is stood in half planes through the line's axis, touching the line and the bodies in space. A fillet's
+section is the ball's arc, closed through one point buried in the metal past the corner. The arc runs into each surface
+at 5 degrees rather than tangent to it, which gives the kernels a crossing they can find.
+
+**The size** leaves no more than a set share of stress concentration, `blendStressFactor`. The factor is the greatest
+stress on the fillet over the nominal stress of a wall that stands on a thick body, pulled or bent, whichever is more.
+It depends on the fillet's radius over the wall's thickness and on how far the corner is open, and is read from a table
+of finite-element solutions (`assets/blendFactors.json`). The wall is the thicker of the two that meet, and one ratio
+holds round the whole corner. No fillet is drawn under 1 mm. One that faces the plate past the overhang limit stops at
+half the largest hole that prints without support, where its ceiling is as wide as the hole's.
+
+**A roofed bore's apex** is an inner corner that its wall's sizing leaves out (`roofCrown`). It is rounded to the same
+factor, over the stress the crown was sized to, and stops at the same radius.
+
+**The life** the engine's `firingCycles` is held against is the shortest of any fillet with its walls at their allowable
+stress on every firing. The strain is the factor's times the walls' elastic one, by Neuber's rule past twice the yield,
+with NASA-STD-5012C's 1.15 on strain and 4 on cycles.
+
+----------------------------------------------------------------------
+                            Validation status
+----------------------------------------------------------------------
+
+**Cross-checked, not validated.** The factors are plane-strain solutions written for the purpose (validation/blends):
+
+- on a flat bar with shoulder fillets they come within 1.7 percent of Pilkey's fit to Peterson's charts where the bar is
+  twice as wide past the shoulder, and up to 5 percent under it, pulled, where it is three times as wide;
+- on a plain ring under pressure they repeat Lame's thick cylinder within 0.02 percent;
+- the 5 degree crossing costs under 1 percent of the factor at a fillet of 0.2 of the wall, pulled, and 6 at one as large
+  as the wall.
+
+The geometry is held to closed forms by tests/testBlends.py: a disk on a shaft, a tube on a plate and a round ring on a
+shaft. No strain measured on a filleted joint of a printed engine was found. The table's wall is straight and its load is
+even along the corner, so the crotch of a line on its volute, where the pressure bends both shells, can carry more than
+the factor times the wall's nominal stress. Thermal strain and the surface a printer leaves are not counted.
+
+----------------------------------------------------------------------
+
+Lengths are millimeters in the export frame, whose X runs from the exit forward.
+
+Author: Sean Bowman
+
+'''
+
+# Standard library imports
+import json
+import math
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+# Third-party imports
+import numpy as np
+
+# Local imports
+from .printPreparation import buildDirection
+
+__all__ = ['Blend', 'BlendSettings', 'apexFactor', 'buildBlends', 'checkBlends', 'designCycles', 'radiusOver', 'roundedApex',
+           'stressFactor']
+
+tablePath = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'blendFactors.json')
+
+entryAngle = math.radians(5.0)      # [rad] at which a fillet runs into each surface
+arcPoints = 13                      # [-] across a fillet's face
+runOn = 0.12                        # [-] of the radius, how far the face goes on past each crossing, straight
+loopStations = 97                   # [-] round a line, the last on the first
+settledTo = 1e-3                    # [mm] how near a contact is found
+longestStep = 2.0                   # [mm] the ball moves from one place along a scroll to the next, in the section's plane
+sealedTo = 0.01                     # [mm] how far a fillet's buried sides may stand off the metal they run through
+leastRadius = 1.0                   # [mm] of a sized fillet; a printed corner is about this round without one
+seamShare = 0.21                    # [-] of the way round, from a scroll's own seam to the seam of the fillet beside it
+nutRoom = 1.8                       # [-] of a bolt hole's radius, from its center to the outside of a nut's washer
+
+@lru_cache(maxsize = 1)
+def _tables() -> dict:
+
+    '''The stress factors validation/blends solves for, by joint, with their axes.'''
+
+    with open(tablePath, encoding = 'utf-8') as handle:
+        held = json.load(handle)
+    return {name: {key: np.asarray(values, dtype = float) for key, values in table.items()} for name, table in held.items()}
+
+#----------------------------------------------------------------------#
+# -- What a fillet leaves -- #
+#----------------------------------------------------------------------#
+
+def stressFactor(radiusOverWall: float, openAngle: float) -> float:
+
+    '''
+
+    The greatest stress on a joint's fillet over the wall's nominal stress, pulled or bent, whichever is more.
+
+    Parameters:
+    -----------
+    radiusOverWall : float
+        The fillet's radius over the thickness of the wall that carries the stress [-], held to the table's 0.05 to 1.
+    openAngle : float
+        Of the air at the corner [deg], held to the table's 30 to 150.
+
+    '''
+
+    table = _tables()['joint']
+    radii = np.log(table['radiusOverWall'])
+    column = [np.interp(math.log(max(radiusOverWall, 1e-9)), radii, row) for row in table['factor']]
+    return float(np.interp(openAngle, table['openAngles_deg'], column))
+
+def radiusOver(factor: float, openAngle: float) -> float:
+
+    '''The least fillet radius over the wall's thickness that leaves no more than a stress factor (`stressFactor`).'''
+
+    radii = _tables()['joint']['radiusOverWall']
+    return _least(lambda ratio: stressFactor(ratio, openAngle), factor, float(radii[0]), float(radii[-1]))
+
+def _least(factorAt, factor: float, low: float, high: float) -> float:
+
+    '''The least radius between two that leaves no more than a factor, one of the two where none between does.'''
+
+    if factorAt(low) <= factor:
+        return low
+    if factorAt(high) > factor:
+        return high
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        low, high = (middle, high) if factorAt(middle) > factor else (low, middle)
+    return high
+
+def apexFactor(rounding: float, side: float, overhangAngle: float, shellAngle: float | None = None) -> float:
+
+    '''
+
+    The greatest stress at a roofed bore's rounded apex over the one its wall was sized to.
+
+    Parameters:
+    -----------
+    rounding : float
+        The apex's radius over the bore's [-], held to the table's 0.04 to 0.4.
+    side : float
+        The side wall over the bore's radius [-].
+    overhangAngle : float
+        Of the bore's flats [deg].
+    shellAngle : float | None
+        Of the shell's, where the wall thickens toward the apex (`roofCrown`) [deg].
+
+    '''
+
+    # The crown is sized by its pressure over the allowable stress, so its table is too
+    if shellAngle is None or shellAngle <= overhangAngle + 1e-6:
+        table, across, at = _tables()['apexUniform'], 'sideWallOverRadius', side
+    else:
+        from .roofCrown import crownStressRatio
+
+        table, across = _tables()['apexTapered'], 'pressureOverAllowable'
+        at = 1.0 / (crownStressRatio(side, shellAngle, overhangAngle) + 0.5)
+    byLimit = []
+    for plane in table['factor']:
+        column = [np.interp(math.log(max(rounding, 1e-9)), np.log(table['rounding']), row) for row in plane]
+        byLimit.append(np.interp(math.log(max(at, 1e-9)), np.log(table[across]), column))
+    return float(np.interp(overhangAngle, table['overhangAngle_deg'], byLimit))
+
+def roundedApex(radius: np.ndarray, wall: np.ndarray, overhangAngle: float, shellAngle: float | None, settings) -> tuple:
+
+    '''
+
+    How far the apex of a scroll's roofed bore is rounded.
+
+    Parameters:
+    -----------
+    radius, wall : numpy.ndarray
+        The bore's radius and the side wall at each section [mm].
+    overhangAngle, shellAngle : float
+        As `apexFactor` takes them.
+    settings : BlendSettings
+        What it is sized to.
+
+    Returns:
+    --------
+    tuple
+        The apex's radius at each section [mm], the greatest factor left and what set the radius.
+
+    '''
+
+    sides, reach = np.unique(np.round(wall / radius, 4)), _tables()['apexUniform']['rounding']
+    if settings.radius is not None:
+        rounded, limit = np.minimum(settings.radius, reach[-1] * radius), 'given'
+    else:
+        share = max(_least(lambda rounding: apexFactor(rounding, side, overhangAngle, shellAngle), settings.factor,
+                           float(reach[0]), float(reach[-1])) for side in (sides[0], sides[-1]))
+        rounded, limit = np.minimum(share * radius, settings.hanging), 'stress'
+        # A crown is a ceiling: its flat part is no wider than a hole that prints unsupported
+        if share * radius.max() > settings.hanging:
+            limit = 'printing'
+    factor = max(apexFactor(r / bore, side, overhangAngle, shellAngle)
+                 for r, bore, side in zip(rounded, radius, wall / radius))
+    return rounded, factor, limit
+
+def designCycles(material: str, factor: float, temperature: float, factors) -> float | None:
+
+    '''
+
+    How often a joint can be loaded until its walls stand at their allowable stress, within the standard's factors on
+    fatigue; None for an alloy with no fatigue curve on record.
+
+    The strain on the fillet is the factor's times the walls' elastic one. Past twice the yield, where the metal
+    yields on every cycle, it follows Neuber's rule with a stress that stays at the yield.
+
+    Parameters:
+    -----------
+    material : str
+        The jacket's alloy.
+    factor : float
+        Of stress at the fillet [-].
+    temperature : float
+        Of the metal there [K].
+    factors : structuralMargins.SafetyFactors
+
+    '''
+
+    from .materials import fatigueLife, wallMaterialCurves
+    from .structuralMargins import strengths
+    from .wallLife import fatigueFactor, lifeFactor
+
+    yieldStrength, _ = strengths(material, temperature)
+    modulus, stress = float(wallMaterialCurves(material)['elasticModulus']), factor * yieldStrength / factors.onYield
+    strain = stress / modulus * max(1.0, stress / (2.0 * yieldStrength))
+    cycles = fatigueLife(material, fatigueFactor * strain, temperature, temperature)
+    return None if cycles is None else cycles / lifeFactor
+
+#----------------------------------------------------------------------#
+# -- Distances -- #
+#----------------------------------------------------------------------#
+
+def _closed(points: np.ndarray) -> np.ndarray:
+
+    '''A polygon counterclockwise, its first point repeated last and no other.'''
+
+    points = np.asarray(points, dtype = float)
+    points = np.vstack([points[:1], points[1:][np.linalg.norm(np.diff(points, axis = 0), axis = 1) > 1e-9]])
+    if np.linalg.norm(points[-1] - points[0]) > 1e-9:
+        points = np.vstack([points, points[:1]])
+    points[-1] = points[0]
+    turned = points[:-1, 0] @ points[1:, 1] - points[1:, 0] @ points[:-1, 1]
+    return points if turned > 0.0 else points[::-1]
+
+def _thinned(line: np.ndarray, tolerance: float = 0.002) -> np.ndarray:
+
+    '''A line's points without those that stand within a tolerance [mm] of the chord between the ones kept.'''
+
+    kept, waiting = {0, len(line) - 1}, [(0, len(line) - 1)]
+    while waiting:
+        first, last = waiting.pop()
+        if last - first < 2:
+            continue
+        apart, _ = _toEdges(line[first + 1:last], line[[first, last]])
+        k = first + 1 + int(np.argmax(apart))
+        if apart.max() > tolerance:
+            kept.add(k)
+            waiting += [(first, k), (k, last)]
+    return line[sorted(kept)]
+
+def _toEdges(points: np.ndarray, corners: np.ndarray) -> tuple:
+
+    '''
+
+    The distance from points to a line of edges, and the nearest point on it.
+
+    Parameters:
+    -----------
+    points : numpy.ndarray
+        (n, 2).
+    corners : numpy.ndarray
+        The line's corners, (m, 2), or (n, m, 2) for a line of its own for each point.
+
+    '''
+
+    corners = np.broadcast_to(corners, (len(points), *corners.shape[-2:]))
+    start, edge = corners[:, :-1], np.diff(corners, axis = 1)
+    away = points[:, None] - start
+    share = np.clip(np.sum(away * edge, axis = -1) / np.maximum(np.sum(edge * edge, axis = -1), 1e-30), 0.0, 1.0)
+    nearest = start + share[..., None] * edge
+    distance = np.linalg.norm(points[:, None] - nearest, axis = -1)
+    best = np.argmin(distance, axis = 1)
+    rows = np.arange(len(points))
+    return distance[rows, best], nearest[rows, best]
+
+def _toPolygon(points: np.ndarray, corners: np.ndarray) -> tuple:
+
+    '''`_toEdges` for a closed polygon, the distance negative inside it.'''
+
+    distance, nearest = _toEdges(points, corners)
+    corners = np.broadcast_to(corners, (len(points), *corners.shape[-2:]))
+    start, stop, level = corners[:, :-1], corners[:, 1:], points[:, None, 1]
+    crossed = (start[..., 1] > level) != (stop[..., 1] > level)
+    rise = np.where(crossed, stop[..., 1] - start[..., 1], 1.0)
+    at = start[..., 0] + (level - start[..., 1]) / rise * (stop[..., 0] - start[..., 0])
+    inside = np.sum(crossed & (points[:, None, 0] < at), axis = 1) % 2 == 1
+    return np.where(inside, -distance, distance), nearest
+
+@dataclass
+class Meridional:
+
+    '''
+
+    A body whose sections lie in planes through the nozzle's axis: a solid of revolution, or a ring swept round it.
+
+    Attributes:
+    -----------
+    angles : numpy.ndarray | None
+        Of its sections about the axis [rad], growing through one turn; None for a solid of revolution.
+    sections : numpy.ndarray
+        (axial, radial) corners of each closed section [mm], (sections, corners, 2), the last section the first
+        a turn on, or (corners, 2).
+
+    '''
+
+    angles:   np.ndarray | None
+    sections: np.ndarray
+
+    def at(self, angle: np.ndarray) -> np.ndarray:
+
+        '''The section at each angle [rad].'''
+
+        if self.angles is None:
+            return self.sections
+        angle = self.angles[0] + np.mod(np.asarray(angle) - self.angles[0], 2.0 * np.pi)
+        after = np.clip(np.searchsorted(self.angles, angle, side = 'right'), 1, len(self.angles) - 1)
+        share = (angle - self.angles[after - 1]) / (self.angles[after] - self.angles[after - 1])
+        return self.sections[after - 1] + share[:, None, None] * (self.sections[after] - self.sections[after - 1])
+
+    def distance(self, points: np.ndarray) -> tuple:
+
+        '''
+
+        How far points in space [mm] stand off it, negative inside, and the unit vectors from it to them.
+
+        In its own plane the distance is a polygon's. The ring's sections grow as it turns, so its surface leans out
+        of that plane a little, and the distance is the plane's over the size of its slope in space.
+
+        '''
+
+        axial, radius = points[:, 0], np.maximum(np.hypot(points[:, 1], points[:, 2]), 1e-9)
+        angle = np.arctan2(points[:, 2], points[:, 1])
+        flat = np.column_stack([axial, radius])
+        value, nearest = _toPolygon(flat, self.at(angle))
+        way = flat - nearest
+        size = np.linalg.norm(way, axis = 1)
+        way = np.where(size[:, None] > 1e-9, way / np.maximum(size, 1e-30)[:, None], 0.0) * np.sign(value)[:, None]
+        around = np.zeros(len(points))
+        if self.angles is not None:
+            step = 0.5 / radius
+            ahead, behind = (_toPolygon(flat, self.at(angle + side * step))[0] for side in (1.0, -1.0))
+            around = ahead - behind                         # over 2 step radius, a millimeter
+        slope = np.sqrt(1.0 + around**2)
+        out = np.column_stack([np.zeros(len(points)), points[:, 1] / radius, points[:, 2] / radius])
+        side = np.column_stack([np.zeros(len(points)), -out[:, 2], out[:, 1]])
+        ways = way[:, :1] * np.array([1.0, 0.0, 0.0]) + way[:, 1:] * out + around[:, None] * side
+        return value / slope, ways / slope[:, None]
+
+def _nearest(points: np.ndarray, bodies: list) -> tuple:
+
+    '''`Meridional.distance` to the nearest of several bodies.'''
+
+    found = [body.distance(points) for body in bodies]
+    values = np.stack([value for value, _ in found])
+    best, rows = np.argmin(values, axis = 0), np.arange(len(points))
+    return values[best, rows], np.stack([ways for _, ways in found])[best, rows]
+
+#----------------------------------------------------------------------#
+# -- The rolling ball -- #
+#----------------------------------------------------------------------#
+
+def _onPolygons(polygons: list):
+
+    '''A function of points in a plane: their distance to several closed polygons' union and the way off it.'''
+
+    def off(points: np.ndarray) -> tuple:
+
+        found = [_toPolygon(points, polygon) for polygon in polygons]
+        values = np.stack([value for value, _ in found])
+        best, rows = np.argmin(values, axis = 0), np.arange(len(points))
+        value, nearest = values[best, rows], np.stack([place for _, place in found])[best, rows]
+        way = points - nearest
+        return value, way / np.maximum(np.linalg.norm(way, axis = 1), 1e-30)[:, None] * np.sign(value)[:, None]
+
+    return off
+
+def _rolledOff(polygon: np.ndarray, low: np.ndarray, high: np.ndarray, reach: float) -> np.ndarray:
+
+    '''The centers of a ball that rolls round a closed polygon, inside a window, in order.'''
+
+    edge = np.diff(polygon, axis = 0)
+    length = np.linalg.norm(edge, axis = 1)
+    normal = np.column_stack([edge[:, 1], -edge[:, 0]]) / length[:, None]
+    centers = []
+    near = np.all((np.minimum(polygon[:-1], polygon[1:]) <= high) & (np.maximum(polygon[:-1], polygon[1:]) >= low), axis = 1)
+    for k in np.nonzero(near)[0]:
+        first, last = 0.0, 1.0
+        for axis in (0, 1):
+            if abs(edge[k, axis]) < 1e-12:
+                if not low[axis] <= polygon[k, axis] <= high[axis]:
+                    last = -1.0
+                continue
+            ends = sorted(((low[axis] - polygon[k, axis]) / edge[k, axis], (high[axis] - polygon[k, axis]) / edge[k, axis]))
+            first, last = max(first, ends[0]), min(last, ends[1])
+        if last <= first:
+            continue
+        count = max(2, int(math.ceil((last - first) * length[k] / (0.4 * reach))) + 1)
+        centers.append(polygon[k] + np.linspace(first, last, count)[:, None] * edge[k] + reach * normal[k])
+        after = (k + 1) % len(edge)
+        turn = math.atan2(normal[k, 0] * normal[after, 1] - normal[k, 1] * normal[after, 0], normal[k] @ normal[after])
+        if last == 1.0 and turn > 1e-6:
+            # Round the corner that ends the edge
+            angle = math.atan2(normal[k, 1], normal[k, 0]) + np.linspace(0.0, turn, max(3, int(turn / 0.3) + 2))[1:-1]
+            centers.append(polygon[k + 1] + reach * np.column_stack([np.cos(angle), np.sin(angle)]))
+    return np.vstack(centers) if centers else np.zeros((0, 2))
+
+def _settled(center: np.ndarray, first, second, reach: float) -> np.ndarray | None:
+
+    '''
+
+    A ball's center moved until it stands `reach` off two bodies, by Newton's method on their distances; None where it
+    does not settle.
+
+    '''
+
+    center = np.array(center, dtype = float)
+    for _ in range(12):
+        found = [off(center[None]) for off in (first, second)]
+        values = np.array([float(value[0]) for value, _ in found]) - reach
+        if np.abs(values).max() < 1e-9 * max(reach, 1.0):
+            return center
+        step = np.linalg.lstsq(np.array([way[0] for _, way in found]), -values, rcond = 1e-3)[0]
+        center = center + step * min(1.0, 0.4 * reach / max(float(np.linalg.norm(step)), 1e-30))
+    return center if np.abs(values).max() < settledTo else None
+
+def _between(free: np.ndarray, touching: np.ndarray, ground, wall, reach: float) -> np.ndarray:
+
+    '''
+
+    A ball's center where it first stands `reach` off the wall, on its way over the ground between two places.
+
+    It halves the way, for a ball that comes to rest in a corner of the wall's own, where the nearest face changes from
+    one step to the next and Newton's method does not settle.
+
+    '''
+
+    def resting(share: float) -> np.ndarray:
+
+        center = free + share * (touching - free)
+        value, way = ground(center[None])
+        return center + (reach - float(value[0])) * way[0]
+
+    low, high = 0.0, 1.0
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        low, high = (middle, high) if float(wall(resting(middle)[None])[0][0]) > reach else (low, middle)
+    return resting(low)
+
+def _contacts(ground: list, wall, low: np.ndarray, high: np.ndarray, reach: float) -> list:
+
+    '''
+
+    Where a ball that rolls round some bodies touches another, in a plane.
+
+    Parameters:
+    -----------
+    ground : list
+        Closed polygons whose union the ball rolls on.
+    wall : callable
+        The distance and the way off the body it runs into, at points of the plane.
+    low, high : numpy.ndarray
+        Corners of the window looked in.
+    reach : float
+        From the ball's center to each of them.
+
+    Returns:
+    --------
+    list
+        The ball's center at each contact.
+
+    '''
+
+    onGround, kept = _onPolygons(ground), []
+    for polygon in ground:
+        centers = _rolledOff(polygon, low, high, reach)
+        if len(centers) < 2:
+            continue
+        gap = wall(centers)[0] - reach
+        for k in np.nonzero((gap[1:] > 0.0) != (gap[:-1] > 0.0))[0]:
+            if onGround(centers[k:k + 2])[0].max() < 0.999 * reach:
+                continue                            # the ball would stand in another part of the ground there
+            near, touching = (centers[k], centers[k + 1]) if gap[k] > 0.0 else (centers[k + 1], centers[k])
+            center = _settled(near, onGround, wall, reach)
+            if center is None or np.linalg.norm(center - near) > reach:
+                center = _between(near, touching, onGround, wall, reach)
+            if all(np.linalg.norm(center - other) > 0.05 * reach for other in kept):
+                kept.append(center)
+    return kept
+
+def _carried(hint, first, second, reach: float) -> np.ndarray | None:
+
+    '''A contact found for a ball of another size, moved to where this one stands; None where it moves far.'''
+
+    center = _settled(hint, first, second, reach)
+    if center is None or np.linalg.norm(center - hint) > 0.8 * reach:
+        return None
+    return center
+
+def _ahead(places: list, hints: list | None) -> np.ndarray | None:
+
+    '''Where the ball should stand at the next station: where another size did, or on from the last two found.'''
+
+    if hints is not None:
+        return hints[len(places)]
+    if len(places) < 2:
+        return places[-1] if places else None
+    return 2.0 * places[-1] - places[-2]
+
+def _arc(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: float) -> tuple:
+
+    '''
+
+    A ball's arc between the two bodies it touches, from where it crosses one's face to where it crosses the other's.
+
+    Returns:
+    --------
+    tuple
+        Its points, the two unit vectors of its plane with the bearing of its ends in them [rad], and the angle the
+        corner is open [rad].
+
+    '''
+
+    turn = math.acos(float(np.clip(first @ second, -1.0, 1.0)))
+    across = second - (first @ second) * first
+    plane = np.stack([first, across / max(float(np.linalg.norm(across)), 1e-30)])
+    entry = min(entryAngle, turn / 3.0)
+    angle = np.linspace(entry, turn - entry, arcPoints)
+    return center + radius * np.column_stack([np.cos(angle), np.sin(angle)]) @ plane, (plane, angle[0], angle[-1]), math.pi - turn
+
+def _section(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: float, bodies: tuple) -> np.ndarray:
+
+    '''
+
+    The section of the fillet a ball leaves between two bodies it touches.
+
+    Its face is the ball's arc, run on straight past each crossing. From there it goes down to one point past the
+    corner the two bodies make, which both sides reach through metal, so nothing behind the ball is left open.
+
+    Parameters:
+    -----------
+    center : numpy.ndarray
+        The ball's, in a plane or in space.
+    first, second : numpy.ndarray
+        Unit vectors from the center to the two bodies.
+    radius : float
+        The ball's.
+    bodies : tuple
+        For each body, a function of points that gives their distance to it, negative inside, and the way off it.
+
+    Returns:
+    --------
+    numpy.ndarray
+        The section's points, the buried one first and last.
+
+    '''
+
+    arc, (plane, low, high), opened = _arc(center, first, second, radius)
+    turn = math.pi - opened
+
+    def depth(points: np.ndarray) -> np.ndarray:
+
+        '''How far points lie under the two bodies' common surface.'''
+
+        flat = points.reshape(-1, points.shape[-1])
+        return -np.minimum(bodies[0](flat)[0], bodies[1](flat)[0]).reshape(points.shape[:-1])
+
+    # Straight on from each end the way the arc leaves, or steeper where the body falls away, as past an edge
+    steeper = np.radians(np.array([0.0, 5.0, 10.0, 20.0, 30.0, 45.0, 60.0, 75.0, 90.0]))
+    ends = []
+    for start, bearing, side in ((arc[0], low, -1.0), (arc[-1], high, 1.0)):
+        # The tangent, turned down toward the metal
+        lean = np.stack([side * np.array([-math.sin(bearing), math.cos(bearing)]), np.array([math.cos(bearing), math.sin(bearing)])])
+        ways = np.column_stack([np.cos(steeper), np.sin(steeper)]) @ lean @ plane
+        places = start + radius * runOn * ways
+        under = depth(places)
+        ends.append(places[int(np.argmax(under > 0.4 * radius * runOn * math.sin(low))) if np.any(under > 0.0) else 0])
+
+    # The corner itself, from where the two faces would meet if they ran on straight
+    middle = (first + second) / max(float(np.linalg.norm(first + second)), 1e-30)
+    corner = center + middle * radius * math.cos(entryAngle) / max(math.cos(0.5 * turn), 0.2)
+    for _ in range(25):
+        found = [off(corner[None]) for off in bodies]
+        values = np.array([float(value[0]) for value, _ in found])
+        if np.abs(values).max() < settledTo:
+            break
+        step = np.linalg.lstsq(np.array([plane @ way[0] for _, way in found]), -values, rcond = 1e-2)[0]
+        corner = corner + (step * min(1.0, radius / max(float(np.linalg.norm(step)), 1e-30))) @ plane
+    share = np.linspace(0.0, 1.0, 14)[1:, None, None]
+
+    def sealed(places: np.ndarray) -> np.ndarray:
+
+        '''Whether a point is reached through metal from both ends, to within what the kernels fill.'''
+
+        return depth(np.stack([end + share * (places[None] - end) for end in ends])).min(axis = (0, 1)) > -sealedTo
+
+    straight = math.atan2(*(plane @ middle)[::-1])
+    turned = np.radians(np.array([0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 80.0, -80.0, 100.0, -100.0]))
+    for some, size in ((1, 0.5), (1, 0.25), *((len(turned), size) for size in (0.5, 0.25, 0.8, 0.12, 1.2, 0.06, 1.8))):
+        bearing = straight + turned[:some]
+        places = corner + size * radius * np.column_stack([np.cos(bearing), np.sin(bearing)]) @ plane
+        found = np.nonzero(sealed(places))[0]
+        if len(found):
+            deep = places[found[0]]
+            break
+    else:
+        # The faces do not run straight to their corner: any point both ends reach will do, the nearest first
+        way, far = np.meshgrid(np.linspace(0.02, 0.98, 40) * turn, radius * np.geomspace(1.05, 7.0, 40), indexing = 'ij')
+        places = center + np.column_stack([(far * np.cos(way)).ravel(), (far * np.sin(way)).ravel()]) @ plane
+        found = np.nonzero(sealed(places))[0]
+        if not len(found):
+            raise BlendError(f'the corner behind a ball of {radius:.1f} mm does not close')
+        deep = places[found[np.argmin(far.ravel()[found])]]
+    return np.vstack([deep, ends[0], arc, ends[1], deep])
+
+#----------------------------------------------------------------------#
+# -- Blends -- #
+#----------------------------------------------------------------------#
+
+@dataclass
+class Blend:
+
+    '''
+
+    One fillet between two bodies.
+
+    Attributes:
+    -----------
+    name : str
+        The two bodies it joins.
+    radius : numpy.ndarray
+        Of its face at each station along it [mm].
+    openAngle : numpy.ndarray
+        The angle the corner is open there [deg].
+    wall : numpy.ndarray
+        The thicker of the two walls that meet there [mm].
+    factor : float
+        The most it leaves of the stress concentration (`stressFactor`) [-].
+    limit : str
+        What set its radius: 'stress', 'printing', 'room' beside it, 'least' for the smallest drawn, or 'given'.
+    grid : numpy.ndarray | None
+        (points, stations, 3) sections [mm] in the export frame, the last station the first; None for one that is
+        a solid of revolution.
+    pieces, frame : list, tuple | None
+        A solid of revolution's outline and axis, as `fusedPart.Revolved` takes them. One with neither these nor a
+        grid is the rounded apex of a roofed bore, which the bore is drawn with.
+    length : float
+        Along the corner [mm].
+    cycles : float | None
+        Times the joint takes its walls' allowable stress before it cracks, within the standard's factors; None for an
+        alloy with no fatigue curve on record, and for a standard flange's hub, which stands far under it.
+    standard : bool
+        True for a corner of a standard fitting, whose walls are the standard's.
+
+    '''
+
+    name:      str
+    radius:    np.ndarray
+    openAngle: np.ndarray
+    wall:      np.ndarray
+    factor:    float
+    limit:     str
+    grid:      np.ndarray | None = None
+    pieces:    list | None = None
+    frame:     tuple | None = None
+    length:    float = 0.0
+    cycles:    float | None = None
+    standard:  bool = False
+
+    @property
+    def body(self):
+
+        '''It as a body of the fused part, None where the bore carries it.'''
+
+        from .fusedPart import Revolved, Swept
+
+        if self.grid is None:
+            return None if self.pieces is None else Revolved(self.name, self.pieces, self.frame)
+        # A scroll and the fillet beside it start at the same section, which would put their seams in one plane, where
+        # edge meets edge at the crossing angle and the exact kernel can lose the piece between them
+        turned = np.roll(self.grid[:, :-1], -int(seamShare * (self.grid.shape[1] - 1)), axis = 1)
+        return Swept(self.name, np.concatenate([turned, turned[:, :1]], axis = 1), ring = True, corners = (1, len(self.grid) - 2))
+
+    def face(self, count: int = 73) -> np.ndarray | None:
+
+        '''Its visible face as a (points, stations, 3) grid [mm], between the two crossings.'''
+
+        if self.grid is not None:
+            return self.grid[2:2 + arcPoints]
+        if self.pieces is None:
+            return None
+        axial, radial = (values[1:-1] for values in self.pieces[1])
+        angle = np.linspace(0.0, 2.0 * np.pi, count)
+        return _turned(axial, radial, angle, self.frame)
+
+    @property
+    def volume(self) -> float:
+
+        '''The metal it adds between two flat faces [mm^3].'''
+
+        half = 0.5 * np.radians(180.0 - self.openAngle)
+        return float(np.mean(self.radius**2 * (np.tan(np.minimum(half, 1.4)) - half)) * self.length)
+
+    def summary(self) -> dict:
+
+        '''The fillet in plain numbers, for a report.'''
+
+        return {'name': self.name, 'radius_mm': [float(self.radius.min()), float(self.radius.max())],
+                'open_deg': [float(self.openAngle.min()), float(self.openAngle.max())],
+                'wall_mm': [float(self.wall.min()), float(self.wall.max())], 'stressFactor': float(self.factor),
+                'limit': self.limit, 'length_mm': float(self.length), 'volume_mm3': self.volume,
+                'cycles': None if self.cycles is None else float(self.cycles)}
+
+@dataclass(frozen = True)
+class BlendSettings:
+
+    '''
+
+    What the fillets are sized to.
+
+    Attributes:
+    -----------
+    factor : float
+        The most a fillet may leave of its corner's stress concentration [-].
+    radius : float | None
+        Every fillet's radius [mm] in place of one sized to the factor.
+    up : numpy.ndarray
+        The build direction in the export frame.
+    overhangAngle : float
+        The shallowest angle to the plate a down-facing surface prints at without support [deg].
+    hanging : float
+        The largest radius of a fillet that faces down past that limit [mm], half the largest hole that prints
+        unsupported.
+
+    '''
+
+    factor:        float = 2.0
+    radius:        float | None = None
+    up:            np.ndarray = field(default_factory = lambda: buildDirection(0.0))
+    overhangAngle: float = 45.0
+    hanging:       float = 3.175
+
+    def hangs(self, grid: np.ndarray, centers: np.ndarray) -> bool:
+
+        '''Whether a fillet's face, about its ball's centers, faces the plate past the overhang limit.'''
+
+        outward = centers[None] - grid
+        outward = outward / np.linalg.norm(outward, axis = -1, keepdims = True)
+        return bool((outward @ self.up).min() < -math.cos(math.radians(self.overhangAngle)) - 0.01)
+
+class BlendError(ValueError):
+
+    '''A corner no fillet could be rolled into.'''
+
+def _turned(axial: np.ndarray, radial: np.ndarray, angle: np.ndarray, frame: tuple | None) -> np.ndarray:
+
+    '''A meridional curve turned about an axis: (points, angles, 3), as `fusedPart.Revolved` turns its outline.'''
+
+    axial, radial = np.asarray(axial, dtype = float)[:, None], np.asarray(radial, dtype = float)[:, None]
+    points = np.stack(np.broadcast_arrays(axial, radial * np.cos(angle), radial * np.sin(angle)), axis = -1)
+    if frame is None:
+        return points
+    from .fusedPart import turnedOnto
+
+    return np.asarray(frame[0]) + points @ turnedOnto(frame[1]).T
+
+def cornerBlend(name: str, first: np.ndarray, second: np.ndarray, near: np.ndarray, wall: float, settings: BlendSettings,
+                frame: tuple | None = None, clear: tuple = (), most: float | None = None) -> Blend | None:
+
+    '''
+
+    The fillet between two solids of revolution on one axis.
+
+    Parameters:
+    -----------
+    name : str
+        The corner's.
+    first, second : numpy.ndarray
+        Their closed (axial, radial) outlines [mm].
+    near : numpy.ndarray
+        A point of the plane by the corner.
+    wall : float
+        The wall that carries the stress there [mm].
+    settings : BlendSettings
+        What it is sized to.
+    frame : tuple | None
+        Of their axis, as `fusedPart.Revolved` takes it.
+    clear : tuple
+        `Meridional` bodies the ball has to stand clear of.
+    most : float | None
+        The largest radius there is room for [mm].
+
+    Returns:
+    --------
+    Blend | None
+        None where another body stands over the corner all the way round.
+
+    Raises:
+    -------
+    BlendError
+        Where the two make no corner there, or another body stands over part of it.
+
+    '''
+
+    offFirst, offSecond = _onPolygons([_closed(first)]), _onPolygons([_closed(second)])
+    turns = np.linspace(0.0, 2.0 * np.pi, 25)[:-1]
+
+    def draw(radius: np.ndarray, hints: list | None = None, every: int = 1) -> tuple:
+
+        reach = float(radius[0]) * math.cos(entryAngle)
+        center = None if hints is None else _carried(hints[0], offFirst, offSecond, reach)
+        if center is None:
+            found = _contacts([_closed(first)], offSecond, near - 8.0 * reach, near + 8.0 * reach, reach)
+            if not found:
+                raise BlendError(f'no ball of {radius[0]:.1f} mm rests in the corner of the {name}')
+            center = min(found, key = lambda place: float(np.linalg.norm(place - near)))
+        arc, _, opened = _arc(center, *(-off(center[None])[1][0] for off in (offFirst, offSecond)), float(radius[0]))
+        around = _turned(center[:1], center[1:], turns, frame)[0]
+        return _turned(*arc.T, turns, frame), around, np.array([opened]), [center]
+
+    (_, around, _, (center,)), radius, openAngle, factor, limit = _sized(settings, np.array([float(wall)]), draw, most)
+    if clear:
+        covered = _nearest(around, clear)[0] < float(radius[0])
+        if covered.all():
+            return None
+        if covered.any():
+            raise BlendError(f'another body stands over part of the corner of the {name}')
+    section = _section(center, *(-off(center[None])[1][0] for off in (offFirst, offSecond)), float(radius[0]), (offFirst, offSecond))
+    pieces = [(run[:, 0], run[:, 1]) for run in (section[:2], section[1:-1], section[-2:])]
+    return Blend(f'{name} blend', radius, openAngle, np.array([float(wall)]), factor, limit, pieces = pieces, frame = frame,
+                 length = 2.0 * math.pi * float(center[1]))
+
+def _sized(settings: BlendSettings, wall: np.ndarray, draw, most: float | None = None) -> tuple:
+
+    '''
+
+    A fillet at the radius its stress factor asks for, no larger than prints.
+
+    Parameters:
+    -----------
+    settings : BlendSettings
+        What it is sized to.
+    wall : numpy.ndarray
+        The thicker wall at each station [mm].
+    draw : callable
+        The fillet at a radius for each station, from the places a ball of another size stood at and at every so many
+        of the stations. It gives the face's points (points, stations, 3), the ball's centers there, the angle the
+        corner is open [rad] and the places the ball stands at in each section's own plane.
+    most : float | None
+        The largest there is room for [mm].
+
+    Returns:
+    --------
+    tuple
+        What `draw` gave last, the radii, the open angles [deg], the factor and what set the radius.
+
+    '''
+
+    if settings.radius is not None:
+        radius, limit = np.full(len(wall), float(settings.radius)), 'given'
+        drawn = draw(radius)
+    else:
+        # One ratio holds all the way round, so some of the stations find it
+        some = max(1, len(wall) // 24)
+
+        def asked(angles: np.ndarray) -> float:
+
+            return max(radiusOver(settings.factor, angle) for angle in np.unique(np.degrees(angles).round(1)))
+
+        limit, radius, hints = 'stress', np.maximum(leastRadius, 0.35 * wall), None
+        for _ in range(3):
+            drawn = draw(radius[::some], hints, some)
+            before, radius, hints = radius, np.maximum(leastRadius, wall * asked(drawn[2])), drawn[3]
+            if np.abs(radius / before - 1.0).max() < 0.1:
+                break
+        drawn = draw(radius)
+        for _ in range(4):
+            # A larger ball can stand in a corner open wider or less
+            fuller = np.maximum(leastRadius, wall * asked(drawn[2]))
+            if (fuller / radius).max() < 1.005:
+                break
+            radius = fuller
+            drawn = draw(radius, drawn[3])
+        limit = 'least' if np.all(radius <= leastRadius) else limit
+        for largest, name in ((most, 'room'), (settings.hanging, 'printing')):
+            if largest is not None and radius.max() > largest and (name == 'room' or settings.hangs(drawn[0], drawn[1])):
+                radius, limit = np.minimum(radius, largest), name
+                drawn = draw(radius, drawn[3])
+    openAngle = np.degrees(drawn[2])
+    factor = max(stressFactor(r / t, angle) for r, t, angle in zip(radius, wall, openAngle))
+    return drawn, radius, openAngle, factor, limit
+
+def _around(axial: np.ndarray, radial: np.ndarray, angle: np.ndarray) -> np.ndarray:
+
+    '''Points of meridional sections in space: (points, stations) or a scalar station's, and the stations' angles.'''
+
+    return np.stack([axial, radial * np.cos(angle), radial * np.sin(angle)], axis = -1)
+
+def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, settings: BlendSettings) -> list:
+
+    '''
+
+    The fillets along both sides of a scroll that stands on solids of revolution.
+
+    Parameters:
+    -----------
+    name : str
+        The scroll's.
+    scroll : Meridional
+        Its sections.
+    ground : list
+        The closed (axial, radial) outlines of what it stands on [mm].
+    wall : numpy.ndarray
+        The thicker wall at each of its sections [mm].
+    settings : BlendSettings
+        What they are sized to.
+
+    Returns:
+    --------
+    list
+        A `Blend` for its aft side and one for its forward side.
+
+    Raises:
+    -------
+    BlendError
+        Where a section does not meet the ground on both sides.
+
+    '''
+
+    onGround, blends, given = _onPolygons(ground), [], (scroll, wall)
+    for label, end in (('aft', -1.0), ('forward', 1.0)):
+        scroll, wall = given
+
+        def draw(radius: np.ndarray, hints: list | None = None, every: int = 1) -> tuple:
+
+            sections, centers, openAngle, angles = [], [], [], scroll.angles[:-1:every]
+            for k, size in enumerate(radius):
+                reach, polygon = size * math.cos(entryAngle), _closed(scroll.sections[k * every])
+                onScroll = _onPolygons([polygon])
+                hint = _ahead(centers, hints)
+                center = None if hint is None else _carried(hint, onGround, onScroll, reach)
+                if center is None:
+                    room = 4.0 * reach
+                    found = _contacts(ground, onScroll, polygon.min(axis = 0) - room, polygon.max(axis = 0) + room, reach)
+                    if len(found) < 2:
+                        raise BlendError(f'the {name} does not meet the jacket on both sides at '
+                                         f'{math.degrees(angles[k]):.0f} degrees round the axis')
+                    # The outermost at the first section, then the one next to the last found
+                    center = min(found, key = lambda place: float(np.linalg.norm(place - centers[-1]))) if centers else \
+                        max(found, key = lambda place: end * place[0])
+                arc, _, opened = _arc(center, *(-off(center[None])[1][0] for off in (onGround, onScroll)), size)
+                sections.append(arc)
+                centers.append(center)
+                openAngle.append(opened)
+            sections, centers = np.array(sections), np.array(centers)
+            return _around(sections[..., 0].T, sections[..., 1].T, angles), _around(*centers.T, angles), np.array(openAngle), centers
+
+        (_, centers, _, places), radius, openAngle, factor, limit = _sized(settings, wall[:-1], draw)
+        # The corner can run along a body faster than the scroll turns, where the two are nearly parallel. The ball is
+        # stood at more places there, so the fillet follows the corner instead of cutting across. Where the two close on
+        # each other all at once no place is close enough, and the fillet cuts across after all
+        whole = (scroll, wall, radius, openAngle, centers, places)
+        for tried in range(4):
+            ring = np.vstack([places, places[:1]])
+            parts = np.ceil(np.linalg.norm(np.diff(ring, axis = 0), axis = 1) / longestStep).astype(int)
+            if parts.max() <= 1:
+                break
+            if tried == 3:
+                scroll, wall, radius, openAngle, centers, places = whole
+                break
+            angles = np.concatenate([*(np.linspace(low, high, max(count, 1) + 1)[:-1]
+                                       for low, high, count in zip(scroll.angles[:-1], scroll.angles[1:], parts)), scroll.angles[-1:]])
+            radius = np.interp(angles[:-1], scroll.angles, np.append(radius, radius[0]))
+            wall, scroll = np.interp(angles, scroll.angles, wall), Meridional(angles, scroll.at(angles))
+            _, centers, opened, places = draw(radius)
+            openAngle = np.degrees(opened)
+        sections = []
+        for center, polygon, size in zip(places, scroll.sections, radius):
+            bodies = (onGround, _onPolygons([_closed(polygon)]))
+            sections.append(_section(center, *(-off(center[None])[1][0] for off in bodies), size, bodies))
+        sections = np.array(sections)
+        grid = _around(sections[..., 0].T, sections[..., 1].T, scroll.angles[:-1])
+        grid = np.concatenate([grid, grid[:, :1]], axis = 1)
+        blends.append(Blend(f'{name} {label} blend', radius, openAngle, wall[:-1], factor, limit, grid,
+                            length = _length(np.vstack([centers, centers[:1]]))))
+    return blends
+
+def _length(points: np.ndarray) -> float:
+
+    return float(np.linalg.norm(np.diff(points, axis = 0), axis = 1).sum())
+
+def loopBlend(name: str, origin: np.ndarray, axes: tuple, profile: np.ndarray, bodies: list, wall: float,
+              settings: BlendSettings) -> Blend:
+
+    '''
+
+    The fillet round a tube where it leaves other bodies.
+
+    A ball slides down the tube from outside, in each plane through the tube's axis, until it touches one of them.
+
+    Parameters:
+    -----------
+    name : str
+        The tube's.
+    origin, axes : numpy.ndarray, tuple
+        A point on its axis [mm] and three unit vectors, the first along it and out.
+    profile : numpy.ndarray
+        (distance along the axis, radius) of its surface [mm], from inside the bodies outward.
+    bodies : list
+        `Meridional` bodies it leaves.
+    wall : float
+        The thicker wall at the joint [mm].
+    settings : BlendSettings
+        What it is sized to.
+
+    Raises:
+    -------
+    BlendError
+        Where the ball meets nothing, or leaves the tube's drawn part.
+
+    '''
+
+    along, across, up = axes
+    tube = _closed(np.vstack([[profile[0, 0], 0.0], [profile[-1, 0], 0.0], profile[::-1]]))
+    onTube = _onPolygons([tube])
+    angles = np.linspace(0.0, 2.0 * np.pi, loopStations)[:-1]
+
+    def offTube(points: np.ndarray) -> tuple:
+
+        place = (points - origin) @ along
+        out = points - origin - place[:, None] * along
+        radius = np.linalg.norm(out, axis = 1)
+        value, way = onTube(np.column_stack([place, radius]))
+        return value, way[:, :1] * along + way[:, 1:] * out / np.maximum(radius, 1e-9)[:, None]
+
+    def outward(angle: float) -> np.ndarray:
+
+        return math.cos(angle) * across + math.sin(angle) * up
+
+    def draw(radius: np.ndarray, hints: list | None = None, every: int = 1) -> tuple:
+
+        arcs, centers, openAngle, places = [], [], [], []
+        for angle, size in zip(angles[::every], radius):
+            reach, out = size * math.cos(entryAngle), outward(angle)
+
+            def onBodies(points: np.ndarray) -> tuple:
+
+                value, ways = _nearest(origin + points[:, :1] * along + points[:, 1:] * out, bodies)
+                return value, np.column_stack([ways @ along, ways @ out])
+
+            hint = _ahead(places, hints)
+            place = None if hint is None else _carried(hint, onTube, onBodies, reach)
+            if place is not None:
+                # Nothing may stand in the ball's way farther out
+                farther = np.linspace(place[0] + 0.3 * reach, profile[-1, 0], 12)
+                way = np.column_stack([farther, np.interp(farther, *profile.T) + reach])
+                place = place if np.all(onBodies(way)[0] > reach) else None
+            if place is None:
+                low = np.array([profile[0, 0], 0.5 * profile[:, 1].min()])
+                high = np.array([profile[-1, 0], profile[:, 1].max() + 2.0 * reach])
+                found = [spot for spot in _contacts([tube], onBodies, low, high, reach) if spot[0] < profile[-1, 0] - 0.1 * reach]
+                if not found:
+                    raise BlendError(f'no ball of {size:.1f} mm rests between the {name} and the scroll '
+                                     f'{math.degrees(angle):.0f} degrees round it')
+                place = max(found, key = lambda spot: spot[0])
+            places.append(place)
+            center = origin + place[0] * along + place[1] * out
+            way = -onTube(place[None])[1][0]
+            arc, _, opened = _arc(center, way[0] * along + way[1] * out, -_nearest(center[None], bodies)[1][0], size)
+            arcs.append(arc)
+            centers.append(center)
+            openAngle.append(opened)
+        return np.array(arcs).transpose(1, 0, 2), np.array(centers), np.array(openAngle), places
+
+    walls = np.full(len(angles), float(wall))
+    (_, centers, _, places), radius, openAngle, factor, limit = _sized(settings, walls, draw)
+    both, sections = (offTube, lambda points: _nearest(points, bodies)), []
+    for center, size in zip(centers, radius):
+        sections.append(_section(center, *(-off(center[None])[1][0] for off in both), size, both))
+    grid = np.array(sections).transpose(1, 0, 2)
+    return Blend(f'{name} blend', radius, openAngle, walls, factor, limit, np.concatenate([grid, grid[:, :1]], axis = 1),
+                 length = _length(np.vstack([centers, centers[:1]])))
+
+#----------------------------------------------------------------------#
+# -- An engine's -- #
+#----------------------------------------------------------------------#
+
+def settingsFor(nozzle) -> BlendSettings:
+
+    '''What an engine's blends are sized to, lengths in millimeters.'''
+
+    radius = getattr(nozzle, 'blendRadius', None)
+    return BlendSettings(factor = float(nozzle.blendStressFactor), radius = None if radius is None else 1e3 * float(radius),
+                         up = buildDirection(float(nozzle.printTilt or 0.0), float(nozzle.printClocking or 0.0)),
+                         overhangAngle = float(nozzle.printOverhangAngle or 45.0),
+                         hanging = 0.5e3 * float(nozzle.printUnsupportedHole))
+
+def _outlineOf(body) -> np.ndarray:
+
+    return _closed(np.vstack([np.column_stack(piece) for piece in body.pieces]))
+
+def _sections(body, times: int = 2, step: float = 1.5) -> tuple:
+
+    '''
+
+    The meridional sections of a scroll as the kernels draw it, `times` as many as it was given by, and more where it
+    closes on itself so fast that a point of it moves farther than `step` [mm] from one to the next.
+
+    Returns:
+    --------
+    tuple
+        The angles they stand at round the axis, ascending [rad], their (axial, radial) points (sections, points, 2) and
+        how far along the scroll each is, 0 to 1.
+
+    '''
+
+    from scipy.interpolate import BSpline
+
+    from .fusedPart import sweptFit
+
+    fit = sweptFit(body)
+    given = np.asarray(fit['alongParameters'])
+    share = np.interp(np.arange((len(given) - 1) * times + 1) / times, np.arange(len(given)), given)
+    surface = BSpline(fit['alongKnotVector'], np.moveaxis(fit['net'], 1, 0), fit['alongDegree'])
+
+    def drawn(places: np.ndarray) -> tuple:
+
+        net = surface(places)
+        return (np.unwrap(np.arctan2(net[..., 2].mean(axis = 1), net[..., 1].mean(axis = 1))),
+                np.stack([net[..., 0], np.hypot(net[..., 1], net[..., 2])], axis = -1))
+
+    _, sections = drawn(share)
+    moved = np.linalg.norm(np.diff(sections, axis = 0), axis = -1).max(axis = 1)
+    parts = np.maximum(1, np.ceil(moved / step)).astype(int)
+    share = np.concatenate([*(np.linspace(low, high, count + 1)[:-1] for low, high, count in zip(share[:-1], share[1:], parts)),
+                            share[-1:]])
+    angles, sections = drawn(share)
+    share = (share - share[0]) / (share[-1] - share[0])
+    return (angles, sections, share) if angles[-1] > angles[0] else (angles[::-1], sections[::-1], share[::-1])
+
+def _meridional(blend: Blend) -> Meridional:
+
+    '''A fillet along a scroll as something another ball can touch.'''
+
+    angles = np.unwrap(np.arctan2(blend.grid[..., 2].mean(axis = 0), blend.grid[..., 1].mean(axis = 0)))
+    grid = np.stack([blend.grid[..., 0], np.hypot(blend.grid[..., 1], blend.grid[..., 2])], axis = -1)
+    return Meridional(angles, grid.transpose(1, 0, 2))
+
+def _tubeProfile(body, origin: np.ndarray, along: np.ndarray, low: float, high: float) -> np.ndarray:
+
+    '''(distance along an axis, radius) of a line's outside between two distances where it runs straight [mm].'''
+
+    from scipy.interpolate import BSpline
+
+    from .fusedPart import sweptFit
+
+    fit = sweptFit(body)
+    row = BSpline(fit['alongKnotVector'], fit['net'][0], fit['alongDegree'])(np.linspace(0.0, 1.0, 800))
+    place = (row - origin) @ along
+    radius = np.linalg.norm(row - origin - place[:, None] * along, axis = 1)
+    kept = (place > low) & (place < high)
+    return _thinned(np.column_stack([place, radius])[kept])
+
+def _lineBlends(side: str, line, bodies: list, tube, wall: float, settings: BlendSettings, refused: list) -> list:
+
+    '''
+
+    The fillets of one line: round it where it leaves the scroll, where its fitting's neck stands on it, and where a
+    flange's ring stands on its hub. A clamped hub's own shoulder is its clamp's seat and is left sharp. The scroll is
+    the first of the bodies the line leaves.
+
+    '''
+
+    from .exports import exportFrame
+
+    def direction(vector) -> np.ndarray:
+
+        return np.array(exportFrame(*vector, scale = 1.0))
+
+    path, found = line.path, []
+
+    def tried(blend, standard: bool = False) -> None:
+
+        try:
+            made = blend()
+        except BlendError as error:
+            refused.append(str(error))
+            return
+        if made is not None:
+            made.standard = standard
+            found.append(made)
+
+    if line.body is not None:
+        origin, along = np.array(exportFrame(*line.bodyOrigin)), direction(line.direction)
+        outline, frame = 1e3 * np.asarray(line.body['outline']), (origin, along)
+        start = float(outline[:, 0].min())
+        profile = _tubeProfile(tube, origin, along, start - 4e3 * line.wallThickness, start + 1e3 * line.wallThickness)
+        # As far back as the line runs straight at one thickness
+        same = np.abs(profile[:, 1] - profile[-1, 1]) < 0.02
+        profile = profile[len(same) - int(np.argmin(same[::-1])) if not same.all() else 0:]
+        radius = float(profile[-1, 1])
+        shell = np.array([[profile[0, 0], 0.0], [profile[-1, 0], 0.0], [profile[-1, 0], radius], [profile[0, 0], radius]])
+        tried(lambda: cornerBlend(f'{side} fitting neck', shell, outline, np.array([start, radius]), 1e3 * line.wallThickness,
+                                  settings, frame))
+        holes = line.body['holes']
+        if holes is not None:
+            # The hub and the ring apart, each drawn on through the other
+            back = max(range(len(outline)), key = lambda k: outline[k, 1] - 1e-6 * outline[k, 0])
+            ring, foot = outline[back], outline[back - 1]
+            hub = np.array([*outline[:back], [ring[0] + 5.0, foot[1]], [ring[0] + 5.0, outline[:, 1].min()], [start, outline[:, 1].min()]])
+            disk = np.array([[ring[0], outline[:, 1].min()], [ring[0] + 30.0, outline[:, 1].min()], [ring[0] + 30.0, ring[1]], ring])
+            room = 1e3 * (holes['circle'] - nutRoom * holes['radius']) - foot[1]
+            if room > leastRadius:
+                tried(lambda: cornerBlend(f'{side} flange', hub, disk, foot, float(foot[1] - outline[:, 1].min()), settings, frame,
+                                          most = room), standard = True)
+            else:
+                refused.append(f'the nuts on the {side} flange leave its corner no room')
+
+    foot, heading = (value[0] for value in path.at(np.array([0.0]))[:2])
+    origin, along, across = np.array(exportFrame(*foot)), direction(heading), direction(path.side)
+    profile, up = _tubeProfile(tube, origin, along, -1e9, 1e3 * path.rise), np.cross(along, across)
+    # Only what the ball can reach where the line leaves the scroll, the first of the bodies
+    angle = np.linspace(0.0, 2.0 * np.pi, 25)[:-1, None]
+    out = np.cos(angle) * across + np.sin(angle) * up
+    row = np.linspace(profile[0, 0], profile[-1, 0], 60)
+    row = np.column_stack([row, np.interp(row, *profile.T)])
+    points = (origin + row[:, None, :1] * along + row[:, None, 1:] * out).reshape(-1, 3)
+    apart = np.abs(bodies[0].distance(points)[0])
+    joint = points[apart < max(3.0, 2.0 * apart.min())]
+    reach = 8.0 * (settings.hanging if settings.radius is None else settings.radius)
+    near = [bodies[0], *(body for body in bodies[1:] if body.distance(joint)[0].min() < reach)]
+    tried(lambda: loopBlend(f'{side} line', origin, (along, across, up), profile, near, wall, settings))
+    return found
+
+def buildBlends(nozzle) -> tuple:
+
+    '''
+
+    Every fillet of an engine's fused part.
+
+    They are rolled in the order the bodies stand on one another: the corners of the jacket's own flanges, then the
+    scrolls on the jacket and those fillets, then the lines on the scrolls.
+
+    Parameters:
+    -----------
+    nozzle : Nozzle
+        A generated nozzle with a cooling jacket.
+
+    Returns:
+    --------
+    tuple
+        The fillets, and a sentence for each corner left without one.
+
+    '''
+
+    from .fusedPart import Revolved, jacketSection, partBodies
+    from .nozzleVolutes import shellAt
+    from .structuralMargins import SafetyFactors
+
+    settings, bodies, refused, blends = settingsFor(nozzle), partBodies(nozzle, finished = False), [], []
+    named = {body.name: body for body in bodies.metal}
+    ground = [_outlineOf(body) for body in bodies.metal if isinstance(body, Revolved) and body.frame is None]
+    factors = SafetyFactors(float(nozzle.yieldFOS), float(nozzle.ultimateFOS), nozzle.pressureFOS)
+    cold, warm = float(nozzle.coolantInitialTemperature), float(nozzle.coolantExitTemperature)
+    temperature = {}
+
+    scrolls = {}
+    for side in ('inlet', 'outlet'):
+        if f'{side} volute shell' in named:
+            angles, sections, share = _sections(named[f'{side} volute shell'])
+            scrolls[side] = (Meridional(angles, sections), share)
+
+    # -- The jacket's flanges, whose backs come down on the shell -- #
+    shell = None
+    for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
+        if shell is None:
+            shell = _closed(np.vstack([np.column_stack(piece) for piece in jacketSection(nozzle)[1]]))
+        path = [np.column_stack([-1e3 * np.asarray(axial), 1e3 * np.asarray(radial)]) for axial, radial in flange.path]
+        try:
+            found = cornerBlend(f'{end} flange', shell, np.vstack(path), path[-1][-1], 1e3 * flange.joint.ring.hubSmall, settings,
+                                clear = tuple(scroll for scroll, _ in scrolls.values()))
+        except BlendError as error:
+            refused.append(str(error))
+            continue
+        if found is not None:
+            blends.append(found)
+            temperature[found.name] = float(flange.temperature)
+            ground.append(_outlineOf(found))
+
+    # -- The scrolls, then what leaves them -- #
+    for side, (scroll, share) in scrolls.items():
+        volute, metal = getattr(nozzle, f'{side}Volute'), warm if side == 'outlet' else cold
+        wall = 1e3 * np.atleast_1d(np.asarray(volute.wallThickness, dtype = float))
+        middle = -1e-3 * float(np.mean([section[:, 0].mean() for section in scroll.sections]))
+        wall = np.maximum(np.interp(share, np.linspace(0.0, 1.0, len(wall)), wall), 1e3 * shellAt(nozzle, middle))
+        try:
+            rings = ringBlends(f'{side} volute', scroll, ground, wall, settings)
+        except BlendError as error:
+            refused.append(str(error))
+            rings = []
+        line, loops = getattr(nozzle, f'{side}Line', None), []
+        if line is not None:
+            around = [scroll, *(Meridional(None, outline) for outline in ground), *(_meridional(ring) for ring in rings)]
+            loops = _lineBlends(side, line, around, named[f'{side} line'], 1e3 * max(line.jointWall, line.scrollWall), settings, refused)
+        rounded = getattr(volute, 'roofRounding', None)
+        roof = []
+        if rounded is not None:
+            limit = float(nozzle.printOverhangAngle or 45.0)
+            bore = 500.0 * np.atleast_1d(np.asarray(volute.hydraulicDiameter, dtype = float))
+            walls = 1e3 * np.broadcast_to(np.asarray(volute.wallThickness, dtype = float), bore.shape)
+            apex = [section[np.argmax(section @ np.array([settings.up[0], 0.0])), 1] for section in scroll.sections]
+            roof = [Blend(f'{side} volute roof apex', rounded['radius'], np.full(len(bore), 180.0 - 2.0 * limit), walls,
+                          rounded['factor'], rounded['limit'], length = 2.0 * math.pi * float(np.mean(apex)))]
+        for made in (*rings, *loops, *roof):
+            blends.append(made)
+            temperature[made.name] = metal
+    for made in blends:
+        if not made.standard:
+            made.cycles = designCycles(nozzle.material, made.factor, max(temperature[made.name], 293.15), factors)
+    return blends, refused
+
+def checkBlends(nozzle) -> tuple:
+
+    '''
+
+    An engine's fillets, the margin on their life where the engine names its firings (`firingCycles`), and the run's
+    words on both.
+
+    The life is a bound: it has every wall at its allowable stress each time the engine fires.
+
+    Returns:
+    --------
+    tuple
+        The fillets, the margins, a line to print and a warning or None.
+
+    '''
+
+    from .fusedPart import FusedPartError
+    from .structuralMargins import Margin
+    from .wallLife import lifeFactor
+
+    try:
+        blends, refused = buildBlends(nozzle)
+    except FusedPartError as error:
+        return [], [], '  Blends: none', f'No joint is blended: {error}'
+    if not blends:
+        return [], [], '  Blends: none', 'No joint is blended: ' + ('; '.join(refused) or 'the jacket carries no other body') + '.'
+    radii = np.concatenate([blend.radius for blend in blends])
+    worst = max((blend for blend in blends if not blend.standard), key = lambda blend: blend.factor)
+    summary = (f'  Blends: {len(blends)} fillets of {radii.min():.1f} to {radii.max():.1f} mm, a stress factor of {worst.factor:.2f} '
+               f'at most, at the {worst.name.removesuffix(" blend")}')
+    warning, margins = None, []
+    if refused:
+        warning = 'Some joints are left without a fillet: ' + '; '.join(refused) + '.'
+    asked, shortest = getattr(nozzle, 'firingCycles', None), min((blend for blend in blends if blend.cycles is not None),
+                                                                 key = lambda blend: blend.cycles, default = None)
+    if asked is not None and shortest is not None:
+        margins = [Margin(shortest.name, 'life with its walls at their allowable stress', 'fatigue', float(asked),
+                          max(lifeFactor * shortest.cycles, 1e-9), lifeFactor, 'blends', 'cycles')]
+        if margins[0].value < 0.0:
+            short = (f'The {shortest.name} is good for {shortest.cycles:.0f} firings within the standard\'s factors if its walls stand '
+                     f'at their allowable stress, under the {float(asked):.0f} asked for; a lower blendStressFactor lengthens it.')
+            warning = short if warning is None else f'{warning} {short}'
+    return blends, margins, summary, warning
