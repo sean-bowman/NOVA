@@ -75,6 +75,7 @@ entryAngle = math.radians(5.0)      # [rad] at which a fillet runs into each sur
 arcPoints = 13                      # [-] across a fillet's face
 runOn = 0.12                        # [-] of the radius, how far the face goes on past each crossing, straight
 loopStations = 97                   # [-] round a line, the last on the first
+dropped = 4.0                       # [-] of the usual step round a tube, a step no fillet follows. Those drawn take up to 2.7
 settledTo = 1e-3                    # [mm] how near a contact is found
 longestStep = 2.0                   # [mm] the ball moves from one place along a scroll to the next, in the section's plane
 sealedTo = 0.01                     # [mm] how far a fillet's buried sides may stand off the metal they run through
@@ -1079,7 +1080,7 @@ def loopBlend(name: str, origin: np.ndarray, axes: tuple, profile: np.ndarray, b
                 high = np.array([profile[-1, 0], profile[:, 1].max() + 2.0 * reach])
                 found = [spot for spot in _contacts([tube], onBodies, low, high, reach) if spot[0] < profile[-1, 0] - 0.1 * reach]
                 if not found:
-                    raise BlendError(f'no ball of {size:.1f} mm rests between the {name} and the scroll '
+                    raise BlendError(f'no ball of {size:.1f} mm rests between the {name} and what it leaves '
                                      f'{math.degrees(angle):.0f} degrees round it')
                 place = max(found, key = lambda spot: spot[0])
             places.append(place)
@@ -1093,9 +1094,17 @@ def loopBlend(name: str, origin: np.ndarray, axes: tuple, profile: np.ndarray, b
 
     walls = np.full(len(angles), float(wall))
     (_, centers, _, places), radius, openAngle, factor, limit = _sized(settings, walls, draw)
+    # Past the edge of what the tube stands on the ball drops to what lies behind it, and no surface joins the two places
+    moved = np.linalg.norm(centers - np.roll(centers, 1, axis = 0), axis = 1)
+    if moved.max() > dropped * np.median(moved):
+        raise BlendError(f'what the {name} stands on ends {math.degrees(angles[int(np.argmax(moved))]):.0f} degrees round it, and a '
+                         f'ball of {radius.max():.1f} mm drops off the edge')
     both, sections = (offTube, lambda points: _nearest(points, bodies)), []
-    for center, size in zip(centers, radius):
-        sections.append(_section(center, *(-off(center[None])[1][0] for off in both), size, both))
+    for angle, center, size in zip(angles, centers, radius):
+        try:
+            sections.append(_section(center, *(-off(center[None])[1][0] for off in both), size, both))
+        except BlendError as error:
+            raise BlendError(f'{error} {math.degrees(angle):.0f} degrees round the {name}') from None
     grid = np.array(sections).transpose(1, 0, 2)
     return Blend(f'{name} blend', radius, openAngle, walls, factor, limit, np.concatenate([grid, grid[:, :1]], axis = 1),
                  length = _length(np.vstack([centers, centers[:1]])))
@@ -1251,6 +1260,21 @@ def _lineBlends(side: str, line, bodies: list, tube, wall: float, settings: Blen
     tried(lambda: loopBlend(f'{side} line', origin, (along, across, up), profile, near, wall, settings))
     return found
 
+def _portBlend(port, bodies: list, settings: BlendSettings) -> Blend:
+
+    '''The fillet round an instrument's boss where it leaves the wall it stands on, among the bodies near it.'''
+
+    along, across, up = port.axes
+    low, high = float(port.foot.min()), port.face
+    angle = np.linspace(0.0, 2.0 * np.pi, 13)[:-1, None]
+    ring = port.origin + port.radius * (np.cos(angle) * across + np.sin(angle) * up)
+    joint = np.vstack([ring + place * along for place in np.linspace(low, high, 9)])
+    reach = 4.0 * (settings.hanging if settings.radius is None else settings.radius)
+    near = [body for body in bodies if body.distance(joint)[0].min() < reach]
+    # The wall the boss stands on carries the load, and the boss is far stiffer
+    return loopBlend(f'{port.name} port', port.origin, port.axes, np.array([[low, port.radius], [high, port.radius]]), near,
+                     port.wall, settings)
+
 def buildBlends(nozzle) -> tuple:
 
     '''
@@ -1258,7 +1282,7 @@ def buildBlends(nozzle) -> tuple:
     Every fillet of an engine's fused part.
 
     They are rolled in the order the bodies stand on one another: the corners of the jacket's own flanges, then the
-    scrolls on the jacket and those fillets, then the lines on the scrolls.
+    scrolls on the jacket and those fillets, then the lines on the scrolls, then the instruments' bosses on any of them.
 
     Parameters:
     -----------
@@ -1307,6 +1331,7 @@ def buildBlends(nozzle) -> tuple:
             ground.append(_outlineOf(found))
 
     # -- The scrolls, then what leaves them -- #
+    ridges = []
     for side, (scroll, share) in scrolls.items():
         volute, metal = getattr(nozzle, f'{side}Volute'), warm if side == 'outlet' else cold
         wall = 1e3 * np.atleast_1d(np.asarray(volute.wallThickness, dtype = float))
@@ -1333,6 +1358,25 @@ def buildBlends(nozzle) -> tuple:
         for made in (*rings, *loops, *roof):
             blends.append(made)
             temperature[made.name] = metal
+        ridges += [_meridional(ring) for ring in rings]
+
+    # -- The instruments' bosses, on a scroll, the shell or a line -- #
+    ports = getattr(nozzle, 'placedPorts', None) or []
+    if ports:
+        from .instrumentPorts import Pipe, Turned
+
+        standing = [*(scroll for scroll, _ in scrolls.values()), *(Meridional(None, outline) for outline in ground), *ridges]
+        for body in bodies.metal:
+            if isinstance(body, Revolved) and body.frame is not None:
+                standing.append(Turned(*body.frame, _outlineOf(body)))
+            elif not isinstance(body, Revolved) and not body.ring:
+                standing.append(Pipe.of(body.grid))
+        for port in ports:
+            try:
+                blends.append(_portBlend(port, standing, settings))
+                temperature[blends[-1].name] = port.state['temperature']
+            except BlendError as error:
+                refused.append(str(error))
     for made in blends:
         if not made.standard:
             made.cycles = designCycles(nozzle.material, made.factor, max(temperature[made.name], 293.15), factors)

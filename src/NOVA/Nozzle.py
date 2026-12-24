@@ -593,6 +593,8 @@ class Nozzle:
         self.blends                                        = 'off'    # 'on' , 'off'
         self.blendStressFactor                             = 2.0      # [-] the most a fillet leaves of its corner's stress concentration
         self.blendRadius: float | None                     = None     # [m] of every fillet, None to size each
+        # The bosses pressure taps and thermocouples screw into, each a dict (instrumentPorts.readPorts)
+        self.instrumentPorts: list                         = []
         # Factors of safety of the structural margins (structuralMargins)
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
@@ -621,6 +623,7 @@ class Nozzle:
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.interfaceFlanges: dict                   = {}       # of interfaceFlanges.InterfaceFlange by 'injector' and 'extension'
         self.extensionRingSolution: Any               = None     # extensionRings.ExtensionRings
+        self.placedPorts: list                        = []       # of instrumentPorts.InstrumentPort
         self.jointBlends: list                        = []       # of blends.Blend, on the jacket's own bodies
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
@@ -1479,6 +1482,19 @@ class Nozzle:
         self.interfaceFlanges = checkInterfaceFlanges(self)
         self.keepMargins({'interfaceFlange'}, [margin for flange in self.interfaceFlanges.values() for margin in flange.margins])
 
+    def generateInstrumentPorts(self) -> None:
+
+        '''The bosses for pressure taps and thermocouples (`instrumentPorts.checkInstrumentPorts`).'''
+
+        from .instrumentPorts import checkInstrumentPorts
+
+        print('Placing the instrument ports')
+        self.placedPorts, lines, warning = checkInstrumentPorts(self)
+        self.keepMargins({'instrumentPorts'}, [margin for port in self.placedPorts for margin in port.margins])
+        print('\n'.join(lines))
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
     def generateBlends(self) -> None:
 
         '''The fillets where one of the jacket's bodies meets another (`blends.checkBlends`).'''
@@ -2029,7 +2045,8 @@ class Nozzle:
 
         '''Whether the run rolls fillets into the joints between the jacket's bodies.'''
 
-        return self.blends == 'on' and (self.volutesRequested() or 'on' in (self.injectorFlange, self.extensionFlange))
+        return self.blends == 'on' and (self.volutesRequested() or bool(self.instrumentPorts)
+                                        or 'on' in (self.injectorFlange, self.extensionFlange))
 
     def extensionRequested(self) -> bool:
 
@@ -2119,7 +2136,7 @@ class Nozzle:
         # Read inputs
         self.setInputs(inputsPath = configPath)
         self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
-        self.interfaceFlanges, self.extensionRingSolution, self.jointBlends = {}, None, []
+        self.interfaceFlanges, self.extensionRingSolution, self.placedPorts, self.jointBlends = {}, None, [], []
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())
@@ -2178,6 +2195,10 @@ class Nozzle:
 
             # The flanges stand clear of the volutes and their lines, so they come after both
             self.generateInterfaceFlanges()
+
+            # An instrument's boss stands on any of those bodies and keeps clear of the rest
+            if self.instrumentPorts:
+                self.generateInstrumentPorts()
 
             # The fillets are rolled into the corners of every body the jacket carries, so they come last
             if self.blendsRequested():

@@ -198,6 +198,8 @@ class Swept:
     corners : tuple
         Points round the section, besides its first, where a smooth side ends and the next starts; the
         section is then a cubic on each side of its own, or straight between two points next to each other.
+    buriedEnds : tuple
+        Ends of a passage, 0 and 1, that stand inside another and are drawn narrower than what is left open there.
 
     '''
 
@@ -207,6 +209,7 @@ class Swept:
     ring:          bool = False
     openEnds:      tuple = ()
     corners:       tuple = ()
+    buriedEnds:    tuple = ()
 
 @dataclass
 class PartBodies:
@@ -238,6 +241,8 @@ class PartBodies:
         Swept bodies cut from the joined metal before any passage is.
     datums : dict | None
         The part's datums and the areas they should have (`datumFeatures.layout`); None without any.
+    ports : list
+        Its instrument ports in plain numbers (`instrumentPorts.InstrumentPort.summary`), for whoever machines them.
 
     '''
 
@@ -251,13 +256,14 @@ class PartBodies:
     printing: PrintSettings | None = field(default_factory = PrintSettings)
     trims:    list = field(default_factory = list)
     datums:   dict | None = None
+    ports:    list = field(default_factory = list)
 
     @property
     def networks(self) -> int:
 
         '''Networks the coolant's passages should fall into: one through a volute, else one a pitch.'''
 
-        return 1 if self.bores else self.copies
+        return 1 if any(body.ring for body in self.bores) else self.copies
 
     @property
     def openings(self) -> int:
@@ -433,6 +439,15 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
             trims += [Swept(f'{flange.end} flange {label} {k + 1}', np.stack(exportFrame(*hole), axis = -1))
                       for k, hole in enumerate(holes)]
 
+    # -- The bosses instruments screw into, each port drilled through its boss to the passage it reads. The port opens
+    # through its face -- #
+    ports = (getattr(nozzle, 'placedPorts', None) or []) if finished else []
+    for port in ports:
+        metal.append(Swept(f'{port.name} boss', port.boss()))
+        # The port's cone narrows to a point inside the hole
+        bores += [Swept(f'{port.name} {label}', tube, openEnds = (1,) if label == 'port' else (),
+                        buriedEnds = (1,) if label == 'port cone' else ()) for label, tube in port.passages()]
+
     # -- The fillets where one body meets another -- #
     if finished:
         metal += [blend.body for blend in getattr(nozzle, 'jointBlends', None) or [] if blend.body is not None]
@@ -445,7 +460,8 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
 
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
-                      printing = printing, trims = trims, datums = datums['report'] if datums else None)
+                      printing = printing, trims = trims, datums = datums['report'] if datums else None,
+                      ports = [port.summary() for port in ports])
 
 def thinnestShell(nozzle) -> float:
 
@@ -993,7 +1009,7 @@ class MeshPart:
         bores = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.bores]
         supports = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.supports]
         trims = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.trims]
-        self.boreSolids = [(body.name, solid) for body, solid in zip(bodies.bores, bores)]
+        self.boreSolids = [(body.name, solid) for body, solid in zip(bodies.bores, bores) if body.ring]
 
         report('Fusing the mesh part')
         onePitch = self._union([self._closed(pitchName, *mesh, passage = True) for mesh in stitched(pitch)])
@@ -1124,8 +1140,22 @@ class MeshPart:
         '''The part as a binary STL.'''
 
         mesh = self.part.to_mesh64()
-        writeFacets(path, np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)],
-                    f'NOVA {self.bodies.name}, mm')
+        corners = np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)]
+        writeFacets(path, corners[_apart(corners)], f'NOVA {self.bodies.name}, mm')
+
+def _apart(corners: np.ndarray) -> np.ndarray:
+
+    '''
+
+    The facets whose three corners stay apart in an STL's 32-bit numbers.
+
+    Two corners a hundredth of a micron from each other can come out as one. The two facets on the edge between them then
+    have no area, and their other sides are the same line, so without them the facets around still meet two to an edge.
+
+    '''
+
+    rounded = corners.astype(np.float32)
+    return ~np.any([np.all(rounded[:, k] == rounded[:, (k + 1) % 3], axis = 1) for k in range(3)], axis = 0)
 
 _stlRecord = np.dtype([('normal', '<f4', 3), ('corners', '<f4', (3, 3)), ('attribute', '<u2')])
 
@@ -1192,7 +1222,7 @@ def reseamed(body: Swept, attempt: int, place: int) -> Swept:
     count = len(body.grid) - 1
     start = int(count * ((attempt * (place + 1) * 0.381966) % 1.0))
     order = np.concatenate([np.arange(start, count), np.arange(0, start), [start]])
-    return Swept(body.name, body.grid[order], body.sectionDegree, body.ring, body.openEnds)
+    return Swept(body.name, body.grid[order], body.sectionDegree, body.ring, body.openEnds, buriedEnds = body.buriedEnds)
 
 def turnedSeam(body, attempt: int, place: int):
 
@@ -1979,6 +2009,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         'triangles':           stl['triangles'],
         'chordTolerance_mm':   mesh.chord,
         'datums':              datums,
+        'instrumentPorts':     bodies.ports,
         'print':               printing,
         'seconds':             round(time.perf_counter() - started, 1),
     }

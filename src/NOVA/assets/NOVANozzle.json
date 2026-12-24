@@ -183,6 +183,7 @@
   "extensionRingHeight": null,
   "extensionStartPressure": 101325.0,
   "extensionSideLoad": null,
+  "instrumentPorts": null,
   "blends": false,
   "blendStressFactor": 2.0,
   "blendRadius": null,

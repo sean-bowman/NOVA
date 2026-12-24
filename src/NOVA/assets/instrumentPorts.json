@@ -1,0 +1,41 @@
+{
+ "_comment": "Straight-thread ports an instrument screws into, sealed by an O-ring under the fitting (src/NOVA/instrumentPorts.py). Inches and degrees, by tube dash size.",
+ "J1926": {
+  "standard": "SAE J1926 and MS16142",
+  "source": "Parker O-Ring Handbook ORD 5700, Design Table 4-7 (page 4-19)",
+  "url": "https://wp.optics.arizona.edu/optomech/wp-content/uploads/sites/53/2016/10/Parker-O-ring-handbook.pdf",
+  "notes": "face is column F, the smallest spotface; seal, the circle the pressure pushes on, is column D. The table prints .969 for size 5 and .909 for size 6, out of order; both take .969. Sizes 13 and 18 have no thread in the table and are left out.",
+  "sizes": {
+   "2": {"tube": 0.125, "thread": "5/16-24 UNF-2B", "major": 0.3125, "perInch": 24, "threadDepth": 0.39, "passage": 0.062, "counterbore": 0.358, "counterboreDepth": 0.074, "counterboreAngle": 12.0, "seal": 0.358, "face": 0.672, "depth": 0.468},
+   "3": {"tube": 0.1875, "thread": "3/8-24 UNF-2B", "major": 0.375, "perInch": 24, "threadDepth": 0.39, "passage": 0.125, "counterbore": 0.421, "counterboreDepth": 0.074, "counterboreAngle": 12.0, "seal": 0.421, "face": 0.75, "depth": 0.468},
+   "4": {"tube": 0.25, "thread": "7/16-20 UNF-2B", "major": 0.4375, "perInch": 20, "threadDepth": 0.454, "passage": 0.172, "counterbore": 0.487, "counterboreDepth": 0.093, "counterboreAngle": 12.0, "seal": 0.487, "face": 0.828, "depth": 0.547},
+   "5": {"tube": 0.3125, "thread": "1/2-20 UNF-2B", "major": 0.5, "perInch": 20, "threadDepth": 0.454, "passage": 0.234, "counterbore": 0.55, "counterboreDepth": 0.093, "counterboreAngle": 12.0, "seal": 0.55, "face": 0.969, "depth": 0.547},
+   "6": {"tube": 0.375, "thread": "9/16-18 UNF-2B", "major": 0.5625, "perInch": 18, "threadDepth": 0.5, "passage": 0.297, "counterbore": 0.616, "counterboreDepth": 0.097, "counterboreAngle": 12.0, "seal": 0.616, "face": 0.969, "depth": 0.609},
+   "8": {"tube": 0.5, "thread": "3/4-16 UNF-2B", "major": 0.75, "perInch": 16, "threadDepth": 0.562, "passage": 0.391, "counterbore": 0.811, "counterboreDepth": 0.1, "counterboreAngle": 15.0, "seal": 0.811, "face": 1.188, "depth": 0.688},
+   "10": {"tube": 0.625, "thread": "7/8-14 UNF-2B", "major": 0.875, "perInch": 14, "threadDepth": 0.656, "passage": 0.484, "counterbore": 0.942, "counterboreDepth": 0.1, "counterboreAngle": 15.0, "seal": 0.942, "face": 1.344, "depth": 0.781},
+   "12": {"tube": 0.75, "thread": "1 1/16-12 UN-2B", "major": 1.0625, "perInch": 12, "threadDepth": 0.75, "passage": 0.609, "counterbore": 1.148, "counterboreDepth": 0.13, "counterboreAngle": 15.0, "seal": 1.148, "face": 1.625, "depth": 0.906},
+   "14": {"tube": 0.875, "thread": "1 3/16-12 UN-2B", "major": 1.1875, "perInch": 12, "threadDepth": 0.75, "passage": 0.719, "counterbore": 1.273, "counterboreDepth": 0.13, "counterboreAngle": 15.0, "seal": 1.273, "face": 1.765, "depth": 0.906},
+   "16": {"tube": 1.0, "thread": "1 5/16-12 UN-2B", "major": 1.3125, "perInch": 12, "threadDepth": 0.75, "passage": 0.844, "counterbore": 1.398, "counterboreDepth": 0.13, "counterboreAngle": 15.0, "seal": 1.398, "face": 1.91, "depth": 0.906}
+  }
+ },
+ "MS33649": {
+  "standard": "MS33649",
+  "source": "Parker O-Ring Handbook ORD 5700, Design Table 4-5 (page 4-17)",
+  "url": "https://wp.optics.arizona.edu/optomech/wp-content/uploads/sites/53/2016/10/Parker-O-ring-handbook.pdf",
+  "notes": "face is column G, the smallest flat face; seal, the circle the pressure pushes on, is column A, the chamfer's. Size 5 takes size 4's fitting depth, the cell the table leaves blank. The counterbore is straight, under a 120 degree chamfer.",
+  "sizes": {
+   "2": {"tube": 0.125, "thread": "5/16-24 UNJF-3B", "major": 0.3125, "perInch": 24, "threadDepth": 0.482, "passage": 0.062, "counterbore": 0.328, "counterboreDepth": 0.063, "counterboreAngle": 0.0, "seal": 0.438, "face": 0.602, "depth": 0.577},
+   "3": {"tube": 0.188, "thread": "3/8-24 UNJF-3B", "major": 0.375, "perInch": 24, "threadDepth": 0.538, "passage": 0.125, "counterbore": 0.39, "counterboreDepth": 0.063, "counterboreAngle": 0.0, "seal": 0.5, "face": 0.665, "depth": 0.583},
+   "4": {"tube": 0.25, "thread": "7/16-20 UNJF-3B", "major": 0.4375, "perInch": 20, "threadDepth": 0.568, "passage": 0.172, "counterbore": 0.454, "counterboreDepth": 0.075, "counterboreAngle": 0.0, "seal": 0.562, "face": 0.728, "depth": 0.656},
+   "5": {"tube": 0.312, "thread": "1/2-20 UNJF-3B", "major": 0.5, "perInch": 20, "threadDepth": 0.568, "passage": 0.234, "counterbore": 0.517, "counterboreDepth": 0.075, "counterboreAngle": 0.0, "seal": 0.625, "face": 0.79, "depth": 0.656},
+   "6": {"tube": 0.375, "thread": "9/16-18 UNJF-3B", "major": 0.5625, "perInch": 18, "threadDepth": 0.598, "passage": 0.297, "counterbore": 0.58, "counterboreDepth": 0.083, "counterboreAngle": 0.0, "seal": 0.688, "face": 0.852, "depth": 0.709},
+   "7": {"tube": 0.438, "thread": "5/8-18 UNJF-3B", "major": 0.625, "perInch": 18, "threadDepth": 0.614, "passage": 0.36, "counterbore": 0.643, "counterboreDepth": 0.094, "counterboreAngle": 0.0, "seal": 0.75, "face": 0.915, "depth": 0.725},
+   "8": {"tube": 0.5, "thread": "3/4-16 UNJF-3B", "major": 0.75, "perInch": 16, "threadDepth": 0.714, "passage": 0.391, "counterbore": 0.769, "counterboreDepth": 0.094, "counterboreAngle": 0.0, "seal": 0.875, "face": 1.04, "depth": 0.834},
+   "9": {"tube": 0.562, "thread": "13/16-16 UNJF-3B", "major": 0.8125, "perInch": 16, "threadDepth": 0.73, "passage": 0.438, "counterbore": 0.832, "counterboreDepth": 0.107, "counterboreAngle": 0.0, "seal": 0.938, "face": 1.102, "depth": 0.85},
+   "10": {"tube": 0.625, "thread": "7/8-14 UNJF-3B", "major": 0.875, "perInch": 14, "threadDepth": 0.802, "passage": 0.484, "counterbore": 0.896, "counterboreDepth": 0.107, "counterboreAngle": 0.0, "seal": 1.0, "face": 1.165, "depth": 0.96},
+   "12": {"tube": 0.75, "thread": "1 1/16-12 UNJF-3B", "major": 1.0625, "perInch": 12, "threadDepth": 0.877, "passage": 0.609, "counterbore": 1.086, "counterboreDepth": 0.125, "counterboreAngle": 0.0, "seal": 1.234, "face": 1.415, "depth": 1.064},
+   "14": {"tube": 0.875, "thread": "1 3/16-12 UNJF-3B", "major": 1.1875, "perInch": 12, "threadDepth": 0.877, "passage": 0.734, "counterbore": 1.211, "counterboreDepth": 0.125, "counterboreAngle": 0.0, "seal": 1.362, "face": 1.54, "depth": 1.064},
+   "16": {"tube": 1.0, "thread": "1 5/16-12 UNJF-3B", "major": 1.3125, "perInch": 12, "threadDepth": 0.877, "passage": 0.844, "counterbore": 1.336, "counterboreDepth": 0.125, "counterboreAngle": 0.0, "seal": 1.487, "face": 1.665, "depth": 1.064}
+  }
+ }
+}

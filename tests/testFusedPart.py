@@ -478,6 +478,22 @@ class TestTheChecksCatch:
         assert raised.value.check == 'size' and count[0] >= 2
 
 @needsKernels
+class TestThePrintMesh:
+
+    def testCornersTheFileCannotTellApart(self, tmp_path):
+
+        '''A bipyramid with one side a tenth of a nanometer long, which 32-bit numbers at 100 mm make a point.'''
+
+        ring = np.array([[100.0, 100.0], [100.0, 100.0 + 1e-7], [-20.0, 60.0], [-30.0, -40.0], [50.0, -60.0]])
+        rim = np.column_stack([ring, np.zeros(5)])
+        ends = [np.array([10.0, 10.0, 40.0]), np.array([10.0, 10.0, -40.0])]
+        corners = np.array([[rim[k], rim[(k + 1) % 5], ends[0]] for k in range(5)] + [[rim[(k + 1) % 5], rim[k], ends[1]] for k in range(5)])
+        kept = fusedPart._apart(corners)
+        assert np.count_nonzero(~kept) == 2 and not kept[0] and not kept[5]
+        for facets, bad in ((corners, 2), (corners[kept], 0)):
+            fusedPart.writeFacets(str(tmp_path / 'thin.stl'), facets, 'thin')
+            assert fusedPart.checkStl(str(tmp_path / 'thin.stl'))['badEdges'] == bad
+
 class TestRefining:
 
     def testAMeshThatAgreesIsKept(self):

@@ -121,6 +121,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Flanges to the injector and an extension (injectorFlange, extensionFlange, flangeSeal, etc.)
         - Rings round a radiation-cooled extension (extensionRings, extensionRingCount, etc.)
         - Fillets where one body meets another (blends, blendStressFactor, blendRadius)
+        - Bosses for pressure taps and thermocouples (instrumentPorts)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
         - Firings the hot wall is to stand (firingCycles)
 
@@ -490,6 +491,10 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.blends                         = nameOr('blends', 'off')
         nozzle.blendStressFactor              = valueOr('blendStressFactor', 2.0)
         nozzle.blendRadius                    = valueOr('blendRadius', None)
+        # The bosses instruments screw into: a list from a JSON file, JSON text from the GUI's field
+        from .instrumentPorts import readPorts
+        ports = inputsPath.get('instrumentPorts')
+        nozzle.instrumentPorts                = readPorts(None if isinstance(ports, float) and np.isnan(ports) else ports)
         # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
         # on pressure is the standard's for the line's bore
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
@@ -877,6 +882,10 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                     message = f'{key} is a length [m] and must be positive, or null.',
                     parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m], or null')
 
+    if nozzle.instrumentPorts and nozzle.makeCoolingChannels == 'off':
+        raise InvalidInputError(
+            message = 'instrumentPorts read the coolant of a cooled jacket, and the channels are off.',
+            parameterName = 'instrumentPorts', value = len(nozzle.instrumentPorts), validRange = 'no ports without cooling channels')
     if nozzle.blends not in ('on', 'off'):
         raise InvalidInputError(
             message = "blends is 'on' or 'off'.", parameterName = 'blends', value = nozzle.blends, validRange = 'on, off')

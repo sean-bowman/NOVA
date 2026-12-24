@@ -160,6 +160,17 @@
                 {"path": "validation/blends/README.md", "quote": "The factors are cross-checked against published formulas, not validated against a measured joint."}
             ]
         },
+        "instrumentPorts": {
+            "name": "Instrument ports",
+            "status": "unvalidated",
+            "reference": "Port dimensions from the Parker O-Ring Handbook (ORD 5700, Design Tables 4-5 and 4-7); McKeon and Smits (2002) for a tap's error; Lame's thick cylinder and ASME B1.1's thread area for the boss",
+            "result": "The dimensions are transcribed, and one row was read again in an extract of SAE J1926/1: within 0.15 mm but for the counterbore's depth, 2.4 mm against 2.6. The tap's error is the largest measured in air, 7.4 wall shears. The strength checks are closed forms that repeat sums done by hand.",
+            "gap": "A flow calibration of a printed tap, whose hole Reynolds number runs past the highest measured, and a proof test of a boss. The stress at the hole's mouth and the thermal strain round a cold boss are not counted.",
+            "sources": [
+                {"path": "src/NOVA/instrumentPorts.py", "quote": "**The strength checks are closed forms, not validated here**"},
+                {"path": "src/NOVA/instrumentPorts.py", "quote": "**The tap's error is a published measurement in air**, not validated for a coolant."}
+            ]
+        },
         "extensionRings": {
             "name": "Extension stiffening rings",
             "status": "compared",
