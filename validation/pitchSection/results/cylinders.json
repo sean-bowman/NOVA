@@ -1,0 +1,724 @@
+{
+ "reported": {
+  "temperature_K": {
+   "9": 805,
+   "1": 785,
+   "65": 698,
+   "61": 655,
+   "78": 437,
+   "88": 462
+  },
+  "chillGas_mm": -0.13227,
+  "chillCoolant_mm": -0.13584,
+  "OFHC copper": {
+   "strainRange_percent": 1.6,
+   "thickness_mm": {
+    "0": 0.8855,
+    "1": 0.8828,
+    "5": 0.8712,
+    "10": 0.8649
+   }
+  },
+  "Half-hard Amzirc": {
+   "strainRange_percent": 1.6,
+   "thickness_mm": {
+    "0": 0.8854,
+    "1": 0.8853,
+    "5": 0.8848,
+    "10": 0.8839
+   }
+  },
+  "NARloy-Z": {
+   "strainRange_percent": 1.8
+  }
+ },
+ "benchmark": [
+  {
+   "name": "OFHC copper",
+   "alloy": "OFHC copper",
+   "elements": 176,
+   "elementsThroughWall": 6,
+   "hardens": true,
+   "temperature_K": {
+    "9": 817.5,
+    "1": 800.4,
+    "65": 713.8,
+    "61": 667.1,
+    "78": 443.9,
+    "88": 472.2
+   },
+   "chillGas_mm": -0.131835,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88319,
+    0.88287,
+    0.88259,
+    0.8823,
+    0.88202,
+    0.88173,
+    0.88144,
+    0.88115,
+    0.88086,
+    0.88057
+   ],
+   "strainRangeMiddle_percent": 2.0474223193887164,
+   "strainRangeHotFace_percent": 1.8376810342874157,
+   "strainRangeLargest_percent": 2.3223415220481702,
+   "seconds": 196
+  },
+  {
+   "name": "Half-hard Amzirc",
+   "alloy": "Half-hard Amzirc",
+   "elements": 176,
+   "elementsThroughWall": 6,
+   "hardens": true,
+   "temperature_K": {
+    "9": 830.3,
+    "1": 812.3,
+    "65": 718.7,
+    "61": 669.6,
+    "78": 437.3,
+    "88": 465.2
+   },
+   "chillGas_mm": -0.13183,
+   "chillCoolant_mm": -0.135409,
+   "thickness_mm": [
+    0.88542,
+    0.88506,
+    0.88504,
+    0.88513,
+    0.88527,
+    0.88542,
+    0.88557,
+    0.88573,
+    0.88589,
+    0.88605,
+    0.88622
+   ],
+   "strainRangeMiddle_percent": 1.7417524291646165,
+   "strainRangeHotFace_percent": 1.6410856256448285,
+   "strainRangeLargest_percent": 2.0213476924236113,
+   "seconds": 144
+  },
+  {
+   "name": "NARloy-Z",
+   "alloy": "NARloy-Z",
+   "elements": 176,
+   "elementsThroughWall": 6,
+   "hardens": true,
+   "temperature_K": {
+    "9": 858.9,
+    "1": 839.3,
+    "65": 729.1,
+    "61": 674.9,
+    "78": 422.7,
+    "88": 449.6
+   },
+   "chillGas_mm": -0.131824,
+   "chillCoolant_mm": -0.135401,
+   "thickness_mm": [
+    0.88542,
+    0.88339,
+    0.8831,
+    0.88295,
+    0.8828
+   ],
+   "strainRangeMiddle_percent": 2.075399651204314,
+   "strainRangeHotFace_percent": 1.938727155626244,
+   "strainRangeLargest_percent": 2.380903780170497,
+   "seconds": 74
+  },
+  {
+   "name": "OFHC copper, coarse",
+   "alloy": "OFHC copper",
+   "elements": 88,
+   "elementsThroughWall": 4,
+   "hardens": true,
+   "temperature_K": {
+    "9": 817.4,
+    "1": 800.3,
+    "65": 713.6,
+    "61": 667.1,
+    "78": 444.1,
+    "88": 472.4
+   },
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88311,
+    0.88281,
+    0.88253,
+    0.88225,
+    0.88196,
+    0.88167,
+    0.88139,
+    0.88109,
+    0.8808,
+    0.8805
+   ],
+   "strainRangeMiddle_percent": 2.056520269120512,
+   "strainRangeHotFace_percent": 1.8111018183113368,
+   "strainRangeLargest_percent": 2.347157987709475,
+   "seconds": 90
+  },
+  {
+   "name": "OFHC copper, fine",
+   "alloy": "OFHC copper",
+   "elements": 302,
+   "elementsThroughWall": 8,
+   "hardens": true,
+   "temperature_K": {
+    "9": 817.6,
+    "1": 800.4,
+    "65": 713.9,
+    "61": 667.0,
+    "78": 443.8,
+    "88": 472.2
+   },
+   "chillGas_mm": -0.131835,
+   "chillCoolant_mm": -0.135415,
+   "thickness_mm": [
+    0.88542,
+    0.88324,
+    0.88291,
+    0.88261,
+    0.88231
+   ],
+   "strainRangeMiddle_percent": 2.0352208307508453,
+   "strainRangeHotFace_percent": 1.8002555114913703,
+   "strainRangeLargest_percent": 2.3152624962382387,
+   "seconds": 168
+  },
+  {
+   "name": "OFHC copper, perfectly plastic",
+   "alloy": "OFHC copper",
+   "elements": 88,
+   "elementsThroughWall": 4,
+   "hardens": false,
+   "temperature_K": {
+    "9": 817.4,
+    "1": 800.3,
+    "65": 713.6,
+    "61": 667.1,
+    "78": 444.1,
+    "88": 472.4
+   },
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.87821,
+    0.87152,
+    0.86488,
+    0.85829,
+    0.85175,
+    0.84527,
+    0.83886,
+    0.83251,
+    0.82623,
+    0.82
+   ],
+   "strainRangeMiddle_percent": 2.5119073574856854,
+   "strainRangeHotFace_percent": 1.7125996424326508,
+   "strainRangeLargest_percent": 3.3922331075003287,
+   "seconds": 98
+  }
+ ],
+ "tests": [
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 42,
+   "measured": 56,
+   "hotFace_K": 1000,
+   "greatestDrop_K": 814,
+   "gasFilm": 2.764812976915132,
+   "coolantFilm": 3.3579964068225463,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88276,
+    0.88249,
+    0.88225,
+    0.882
+   ],
+   "strainRangeMiddle_percent": 2.7748557607393627,
+   "strainRangeHotFace_percent": 2.894798928426865,
+   "strainRangeLargest_percent": 3.4168453879967142,
+   "life": 65.24473725714778,
+   "lifeAtLargest": 41.50003444497893,
+   "overMeasured": 1.1650845938776389,
+   "seconds": 103
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 19,
+   "measured": 120,
+   "hotFace_K": 889,
+   "greatestDrop_K": 739,
+   "gasFilm": 2.7089624055332524,
+   "coolantFilm": 4.458833579027168,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88293,
+    0.88278,
+    0.88267,
+    0.88256
+   ],
+   "strainRangeMiddle_percent": 2.3204339530838265,
+   "strainRangeHotFace_percent": 2.5651109778231667,
+   "strainRangeLargest_percent": 2.969517757298635,
+   "life": 96.25047300895616,
+   "lifeAtLargest": 56.30291320899976,
+   "overMeasured": 0.8020872750746347,
+   "seconds": 104
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 23,
+   "measured": 150,
+   "hotFace_K": 1021,
+   "greatestDrop_K": 893,
+   "gasFilm": 4.038111164478147,
+   "coolantFilm": 7.012463854860387,
+   "missed_K": [
+    0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88312,
+    0.88302,
+    0.88294,
+    0.88287
+   ],
+   "strainRangeMiddle_percent": 2.6247562335368055,
+   "strainRangeHotFace_percent": 3.1997744971827453,
+   "strainRangeLargest_percent": 3.5708250855191856,
+   "life": 73.6293169188582,
+   "lifeAtLargest": 37.707781745698526,
+   "overMeasured": 0.49086211279238795,
+   "seconds": 123
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 24,
+   "measured": 168,
+   "hotFace_K": 959,
+   "greatestDrop_K": 811,
+   "gasFilm": 3.1580027243766624,
+   "coolantFilm": 4.93578420448939,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88286,
+    0.88269,
+    0.88256,
+    0.88242
+   ],
+   "strainRangeMiddle_percent": 2.5360758418024263,
+   "strainRangeHotFace_percent": 2.8588173019214738,
+   "strainRangeLargest_percent": 3.2783593923146053,
+   "life": 79.34170678073826,
+   "lifeAtLargest": 45.40593246141994,
+   "overMeasured": 0.4722720641710611,
+   "seconds": 114
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 43,
+   "measured": 177,
+   "hotFace_K": 889,
+   "greatestDrop_K": 736,
+   "gasFilm": 2.6586880198289125,
+   "coolantFilm": 4.291129732173289,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88289,
+    0.88273,
+    0.88261,
+    0.88249
+   ],
+   "strainRangeMiddle_percent": 2.329906739660036,
+   "strainRangeHotFace_percent": 2.5543871573769388,
+   "strainRangeLargest_percent": 2.966888610109901,
+   "life": 95.40175259512758,
+   "lifeAtLargest": 56.411438367090085,
+   "overMeasured": 0.538992952514845,
+   "seconds": 104
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 34,
+   "measured": 210,
+   "hotFace_K": 807,
+   "greatestDrop_K": 724,
+   "gasFilm": 3.060078301459597,
+   "coolantFilm": 7.389056020922025,
+   "missed_K": [
+    14.5,
+    -15.5
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88363,
+    0.88359,
+    0.88361,
+    0.88363
+   ],
+   "strainRangeMiddle_percent": 1.9591282207288123,
+   "strainRangeHotFace_percent": 2.4420712100650843,
+   "strainRangeLargest_percent": 2.701573009007336,
+   "life": 139.06116482066173,
+   "lifeAtLargest": 69.15370434984325,
+   "overMeasured": 0.662196022955532,
+   "seconds": 100
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 35,
+   "measured": 220,
+   "hotFace_K": 727,
+   "greatestDrop_K": 544,
+   "gasFilm": 1.52497589255345,
+   "coolantFilm": 2.49530912963821,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88316,
+    0.8831,
+    0.88312,
+    0.88315
+   ],
+   "strainRangeMiddle_percent": 1.8144344829000971,
+   "strainRangeHotFace_percent": 1.8150821474390053,
+   "strainRangeLargest_percent": 2.2085683187901988,
+   "life": 164.3035845267235,
+   "lifeAtLargest": 107.16511391059436,
+   "overMeasured": 0.7468344751214705,
+   "seconds": 91
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 22,
+   "measured": 236,
+   "hotFace_K": 817,
+   "greatestDrop_K": 685,
+   "gasFilm": 2.620613680709782,
+   "coolantFilm": 5.288371494923806,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88333,
+    0.88324,
+    0.88321,
+    0.88318
+   ],
+   "strainRangeMiddle_percent": 2.0296387895322057,
+   "strainRangeHotFace_percent": 2.3433802637426218,
+   "strainRangeLargest_percent": 2.6694358117497026,
+   "life": 128.77219883222492,
+   "lifeAtLargest": 70.97644314789298,
+   "overMeasured": 0.5456449103060378,
+   "seconds": 121
+  },
+  {
+   "alloy": "OFHC copper",
+   "cylinder": 48,
+   "measured": 2044,
+   "hotFace_K": 507,
+   "greatestDrop_K": 462,
+   "gasFilm": 1.7381173449611973,
+   "coolantFilm": 7.38852202787851,
+   "missed_K": [
+    23.5,
+    -25.5
+   ],
+   "chillGas_mm": -0.131836,
+   "chillCoolant_mm": -0.135416,
+   "thickness_mm": [
+    0.88542,
+    0.88439,
+    0.88425,
+    0.88426,
+    0.88427
+   ],
+   "strainRangeMiddle_percent": 1.0747905703604324,
+   "strainRangeHotFace_percent": 1.3388019671173101,
+   "strainRangeLargest_percent": 1.4535010031047224,
+   "life": 512.9241267580298,
+   "lifeAtLargest": 266.10920963967897,
+   "overMeasured": 0.2509413535998189,
+   "seconds": 101
+  },
+  {
+   "alloy": "NARloy-Z",
+   "cylinder": 8,
+   "measured": 556,
+   "hotFace_K": 736,
+   "greatestDrop_K": 604,
+   "gasFilm": 1.7630477234376123,
+   "coolantFilm": 3.9143054850982595,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131824,
+   "chillCoolant_mm": -0.135402,
+   "thickness_mm": [
+    0.88542,
+    0.88541,
+    0.88532,
+    0.88535,
+    0.88541
+   ],
+   "strainRangeMiddle_percent": 1.6084064215084717,
+   "strainRangeHotFace_percent": 1.9229866804712452,
+   "strainRangeLargest_percent": 2.1402432651024093,
+   "life": 1546.2097042678595,
+   "lifeAtLargest": 865.6703975838687,
+   "overMeasured": 2.7809527055177328,
+   "seconds": 107
+  },
+  {
+   "alloy": "NARloy-Z",
+   "cylinder": 9,
+   "measured": 688,
+   "hotFace_K": 893,
+   "greatestDrop_K": 733,
+   "gasFilm": 2.097600275411097,
+   "coolantFilm": 3.28379646471785,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131824,
+   "chillCoolant_mm": -0.135402,
+   "thickness_mm": [
+    0.88542,
+    0.88478,
+    0.88475,
+    0.88483,
+    0.88492
+   ],
+   "strainRangeMiddle_percent": 2.1799760575016722,
+   "strainRangeHotFace_percent": 2.45140437481128,
+   "strainRangeLargest_percent": 2.8041798118697447,
+   "life": 832.4327131320489,
+   "lifeAtLargest": 487.0713952495354,
+   "overMeasured": 1.2099312690872803,
+   "seconds": 99
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 46,
+   "measured": 106,
+   "hotFace_K": 1013,
+   "greatestDrop_K": 831,
+   "gasFilm": 2.7064571364084533,
+   "coolantFilm": 3.3228554218127564,
+   "missed_K": [
+    0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.88582,
+    0.88627,
+    0.88693,
+    0.88766
+   ],
+   "strainRangeMiddle_percent": 2.479005432377348,
+   "strainRangeHotFace_percent": 2.7507897396064243,
+   "strainRangeLargest_percent": 3.1685794919441483,
+   "life": 865.554237749293,
+   "lifeAtLargest": 539.4584815826227,
+   "overMeasured": 8.165606016502764,
+   "seconds": 112
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 44,
+   "measured": 119,
+   "hotFace_K": 1134,
+   "greatestDrop_K": 943,
+   "gasFilm": 3.222531157631375,
+   "coolantFilm": 3.395861484865266,
+   "missed_K": [
+    0.0,
+    0.0
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.88548,
+    0.88607,
+    0.88691,
+    0.88781
+   ],
+   "strainRangeMiddle_percent": 2.9310601381680965,
+   "strainRangeHotFace_percent": 3.216358238063461,
+   "strainRangeLargest_percent": 3.7150138684938745,
+   "life": 626.8293605480721,
+   "lifeAtLargest": 397.0520064376251,
+   "overMeasured": 5.267473618051026,
+   "seconds": 101
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 45,
+   "measured": 340,
+   "hotFace_K": 751,
+   "greatestDrop_K": 651,
+   "gasFilm": 2.613394575092015,
+   "coolantFilm": 7.374568508474082,
+   "missed_K": [
+    2.6,
+    -3.0
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.88703,
+    0.88713,
+    0.88736,
+    0.88764
+   ],
+   "strainRangeMiddle_percent": 1.4143923498226816,
+   "strainRangeHotFace_percent": 1.984134806479893,
+   "strainRangeLargest_percent": 2.078239270355263,
+   "life": 3297.5975126296667,
+   "lifeAtLargest": 1282.5035857796202,
+   "overMeasured": 9.698816213616666,
+   "seconds": 94
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 40,
+   "measured": 381,
+   "hotFace_K": 825,
+   "greatestDrop_K": 614,
+   "gasFilm": 1.589837357531998,
+   "coolantFilm": 2.1089913799276068,
+   "missed_K": [
+    -0.0,
+    -0.0
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.88576,
+    0.88594,
+    0.88627,
+    0.88667
+   ],
+   "strainRangeMiddle_percent": 1.8407726104036688,
+   "strainRangeHotFace_percent": 1.9077863072791061,
+   "strainRangeLargest_percent": 2.2623673200755103,
+   "life": 1727.337166795529,
+   "lifeAtLargest": 1041.3165272178087,
+   "overMeasured": 4.533693351169367,
+   "seconds": 78
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 39,
+   "measured": 505,
+   "hotFace_K": 700,
+   "greatestDrop_K": 599,
+   "gasFilm": 2.3755276768378675,
+   "coolantFilm": 7.372877005626898,
+   "missed_K": [
+    0.6,
+    -0.8
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.88713,
+    0.88721,
+    0.88738,
+    0.88761
+   ],
+   "strainRangeMiddle_percent": 1.2487765172858165,
+   "strainRangeHotFace_percent": 1.7813513223009052,
+   "strainRangeLargest_percent": 1.8447820388697997,
+   "life": 4476.378309299123,
+   "lifeAtLargest": 1718.1386884561666,
+   "overMeasured": 8.86411546395866,
+   "seconds": 93
+  },
+  {
+   "alloy": "Half-hard Amzirc",
+   "cylinder": 27,
+   "measured": 944,
+   "hotFace_K": 657,
+   "greatestDrop_K": 563,
+   "gasFilm": 2.1979162755783745,
+   "coolantFilm": 7.374966424263617,
+   "missed_K": [
+    2.7,
+    -3.1
+   ],
+   "chillGas_mm": -0.131831,
+   "chillCoolant_mm": -0.13541,
+   "thickness_mm": [
+    0.88542,
+    0.8872,
+    0.88726,
+    0.8874,
+    0.88759
+   ],
+   "strainRangeMiddle_percent": 1.1231455364404892,
+   "strainRangeHotFace_percent": 1.628208688263049,
+   "strainRangeLargest_percent": 1.6707203761632827,
+   "life": 5806.758535465226,
+   "lifeAtLargest": 2191.214150446785,
+   "overMeasured": 6.151227262145366,
+   "seconds": 86
+  }
+ ]
+}

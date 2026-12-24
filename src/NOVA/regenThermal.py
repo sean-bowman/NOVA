@@ -532,7 +532,7 @@ def ribExchangeConductance(firstCoefficient: float, secondCoefficient: float, fi
     return 1.0 / (1.0 / (firstCoefficient * firstFaceArea) + ribThickness / (wallConductivity * meanFace)
                   + 1.0 / (secondCoefficient * secondFaceArea))
 
-def hotWallSectorArea(wallRadius, nChannel: int, wallSegmentLength):
+def hotWallSectorArea(wallRadius, nChannel, wallSegmentLength):
 
     '''
 
@@ -547,8 +547,8 @@ def hotWallSectorArea(wallRadius, nChannel: int, wallSegmentLength):
     -----------
     wallRadius : float or np.ndarray
         Hot wall radius from the nozzle axis [m].
-    nChannel : int
-        Channels around the circumference [-].
+    nChannel : int or np.ndarray
+        Channels around the circumference, every pass's where they share it [-].
     wallSegmentLength : float or np.ndarray
         Meridional length of hot wall the station covers [m].
 

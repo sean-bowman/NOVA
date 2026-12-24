@@ -17,9 +17,11 @@ Author: Sean Bowman
 '''
 
 # Standard library imports
+import glob
 import json
 import math
 import os
+import re
 import warnings
 from types import SimpleNamespace
 
@@ -770,6 +772,7 @@ class TestTheHotWall:
         assert (onYield.factor, onUltimate.factor, onStrain.factor) == (1.10, 1.5, 2.08)
         assert onStrain.stress == pytest.approx(2.0 * 19.0e-6 * 700.0) and onStrain.check.endswith('x = 0 mm')
         assert onStrain.strength == pytest.approx(0.2014, abs = 1e-4)
+        assert self.margins(corner = 0.001)[2].stress == pytest.approx(structuralMargins.strainGathers * onStrain.stress)
 
     def testAShortSpanIsReadInShear(self):
 
@@ -810,6 +813,133 @@ class TestTheHotWall:
         assert 'Hot wall: least margin -' in summary and 'thicker hot wall' in warning
 
 #----------------------------------------------------------------------#
+# -- The ribs, and the jacket's section in finite elements -- #
+#----------------------------------------------------------------------#
+
+def splitJacket(**changes):
+
+    '''A plain cylinder of 30 circles 6 mm across that split in two over its middle.'''
+
+    blend = np.array([0.0, 0.0, 0.25, 0.5, 1.0, 1.0])
+    return SimpleNamespace(**{**dict(
+        channelDepthTrimmed = np.full(6, 0.006), channelType = 'circle', nChannel = 30, infillThickness = 0.001, hotWallThickness = 0.001,
+        xRegenNozzleTrimmed = np.linspace(0.0, 0.1, 6), rRegenNozzleTrimmed = np.full(6, 0.08), channelSplitBlend = blend,
+        channelThermalResults = {'wallTemperature': np.full(6, 700.0), 'coldWallTemperature': np.full(6, 600.0)}), **changes})
+
+class TestThePartsCut:
+
+    '''What the finite elements of the fused part say of the bodies checked one at a time (`validation/partCut`).'''
+
+    @pytest.fixture(scope = 'class')
+    def runs(self):
+
+        found = {}
+        for path in glob.glob(os.path.join(repositoryRoot, 'validation', 'partCut', 'results', '*.json')):
+            with open(path, encoding = 'utf-8') as handle:
+                found[os.path.splitext(os.path.basename(path))[0]] = json.load(handle)
+        return found
+
+    def testTheMouthHoldsTheFactorAllTheWayRound(self, runs):
+
+        '''The channels' mouth, which no closed form checks, holds the factor on yield round the outlet volute.'''
+
+        slices = [run['collapse']['times'] for name, run in runs.items() if re.fullmatch(r'slice\d{3}', name)]
+        assert len(slices) == 7 and structuralMargins.SafetyFactors().onYield < min(slices) == pytest.approx(1.36, abs = 0.01)
+
+    def testTheMouthsLimitIsTheMeshs(self, runs):
+
+        limits = [runs[name]['collapse']['times'] for name in ('slice030', 'slice030mouth060', 'slice030mouth040')]
+        assert max(limits) / min(limits) < 1.01
+
+    def testTheScrollOutlastsItsMouth(self, runs):
+
+        assert runs['slice030scroll']['collapse']['times'] == pytest.approx(2.5)
+
+    def testTheLinesCrotchIsUnderItsBound(self, runs):
+
+        '''The factor times the wall's stress bounds the line's fillet, and not the forward one on the neck.'''
+
+        allowable = 177.61 / 1.5
+        for run in (runs['wedge'], runs['wedgeFine']):
+            over = {entry['name']: entry['principal_MPa'] / (entry['factor'] * allowable) for entry in run['pressure']}
+            assert over['outlet line blend'] < 0.65 and over['outlet volute aft blend'] < 0.45
+            assert over['outlet volute forward blend'] > 1.7
+
+class TestTheRibs:
+
+    @pytest.fixture(scope = 'class')
+    def sections(self):
+
+        with open(os.path.join(repositoryRoot, 'validation', 'pitchSection', 'results', 'jacket.json'), encoding = 'utf-8') as handle:
+            return json.load(handle)
+
+    def testTheRibCarriesWhatTheChannelOpens(self):
+
+        onYield, onUltimate = structuralMargins.ribMargins([0.0, 0.1], [0.004, 0.009], [0.001, 0.0015], 8.0e6, [500.0, 300.0], 'GRCop-42')
+        assert onYield.stress == pytest.approx(8.0e6 * 6.0) and onYield.check.endswith('x = 100 mm')
+        assert (onYield.factor, onUltimate.factor, onYield.model) == (1.10, 1.5, 'ribMargins')
+        assert onYield.strength == pytest.approx(structuralMargins.strengths('GRCop-42', 300.0)[0])
+
+    def testARibBetweenCirclesIsReadAtTheirMiddle(self):
+
+        only, = structuralMargins.channelRibs(splitJacket(channelSplitBlend = None))
+        assert only['opened'] == pytest.approx(np.full(6, 0.006), abs = 0.0)
+        assert only['rib'] == pytest.approx(np.full(6, 2.0 * math.pi * 0.084 / 30 - 0.006))
+        assert only['temperature'] == pytest.approx(np.full(6, 600.0), abs = 0.0)
+        # The packing leaves no rib under infillThickness
+        assert structuralMargins.channelRibs(splitJacket(channelSplitBlend = None, infillThickness = 0.02))[0]['rib'].min() == 0.02
+
+    def testASplittingChannelPullsOnOneRib(self):
+
+        only, = structuralMargins.channelRibs(splitJacket())
+        parent = 2.0 * math.pi * 0.084 / 30
+        assert only['opened'] == pytest.approx([0.006, 0.006, 0.006 + 0.125 * parent, 0.006 + 0.25 * parent, 0.012, 0.012])
+        assert only['opened'] + only['rib'] == pytest.approx(np.full(6, parent))
+
+    @pytest.mark.parametrize('between', [None, np.full(6, 0.0025)])
+    def testARibOfItsOwnThickness(self, between):
+
+        engine = splitJacket(channelType = 'helical', channelAspectRatio = 1.5, channelCornerRadius = 0.0005, channelSplitBlend = None,
+                             channelRibThickness = between)
+        only, = structuralMargins.channelRibs(engine)
+        assert only['opened'] == pytest.approx(np.full(6, 0.004))
+        assert only['rib'] == pytest.approx(np.full(6, 0.001 if between is None else 0.0025))
+
+    def testWithoutASolvedJacketThereAreNone(self):
+
+        assert structuralMargins.channelRibs(splitJacket(channelThermalResults = None)) is None
+        assert structuralMargins.channelRibs(splitJacket(channelDepthTrimmed = None)) is None
+
+    def testTheSolversLimitIsThePlainRings(self, sections):
+
+        assert abs(sections['ringLimit']['error_percent']) < 0.01
+
+    def testTheLeastOfTheChecksErrsToTheSafeSide(self, sections):
+
+        # The ring, the hot wall's bending and the ribs, each on the hot wall's own temperature, against all three in one solution
+        ratios = [entry['limit'] / entry['closedAtThisTemperature'] for entry in sections['sections']]
+        assert len(ratios) == 30 and 1.0 < min(ratios) and max(ratios) < 1.75
+
+    def testTheBellCollapsesWithItsRibs(self, sections):
+
+        bell = [entry for entry in sections['sections'] if entry['axial'] > 0.2]
+        assert len(bell) == 19
+        for entry in bell:
+            assert entry['nova']['ribLimit'] < min(entry['nova']['ringLimit'], entry['nova']['wallLimit'])
+        ratios = [entry['limit'] / entry['nova']['ribLimit'] for entry in bell]
+        assert 1.1 < min(ratios) and max(ratios) < 1.25
+
+    def testTheStrainARoundChannelGathers(self, sections):
+
+        # Over the free mismatch at the section's own wall temperature
+        inlet, gathered = 30.0, []
+        for entry in sections['sections']:
+            free = entry['nova']['freeStrain'] * (entry['gasSide'] - inlet) / (entry['nova']['gasSide'] - inlet)
+            assert entry['strain'] < 1.1 * free
+            gathered.append(entry['strainLargest'] / free)
+        assert max(gathered) == pytest.approx(structuralMargins.strainGathers, abs = 0.05)
+
+#----------------------------------------------------------------------#
 # -- On the engine -- #
 #----------------------------------------------------------------------#
 
@@ -844,6 +974,15 @@ class TestOnTheEngine:
         bodies = {margin.body for margin in volutes.structuralMargins}
         assert bodies == {'jacket', 'hot wall', 'inlet manifold', 'outlet volute', 'inlet skirt', 'outlet skirt'}
 
+    def testTheRibsAreCheckedOnce(self, volutes):
+
+        ribs = [margin for margin in volutes.structuralMargins if margin.model == 'ribMargins']
+        assert [margin.mode for margin in ribs] == ['yield', 'ultimate']
+        # The bell's channels widen toward the exit on ribs of one thickness
+        assert ribs[0].stress == pytest.approx(193.0e6, rel = 0.01) and ribs[0].value < 0.0
+        _, summary, warning = structuralMargins.checkRibs(volutes)
+        assert 'Jacket ribs: least margin -' in summary and 'infillThickness' in warning
+
     def testTheRoofedWallsAreSizedToTheVolutesFactor(self, volutes):
 
         roofs = [margin for margin in volutes.structuralMargins if margin.check == 'roof under pressure' and margin.mode == 'yield']
@@ -858,7 +997,7 @@ class TestOnTheEngine:
 
     def testTheShippedShellIsSizedToItsLoad(self, volutes):
 
-        jacket = [margin for margin in volutes.structuralMargins if margin.body == 'jacket']
+        jacket = [margin for margin in volutes.structuralMargins if margin.model == 'jacketMargins']
         assert volutes.shellMargin > 0.0
         assert min(margin.value for margin in jacket) == pytest.approx(volutes.shellMargin, abs = 1e-9)
         shell = np.asarray(volutes.shellThicknessTrimmed, dtype = float)
