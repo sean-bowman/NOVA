@@ -558,6 +558,23 @@ def resultRows(nozzle) -> tuple:
         row(engine, 'Engine Isp after friction, design back pressure',
             summary.engineSpecificImpulse.get('design'), '{:.1f}', 's')
 
+    # What the part says of itself, and the configuration's hash the digits on it are cut from
+    placed = getattr(nozzle, 'placedMark', None)
+    if placed is not None:
+        marked, found = section('Part mark'), placed.summary()
+        for name, line in zip(('NOVA version', 'Identity of the run', 'Date', 'Serial'), found['lines']):
+            row(marked, name, line)
+        row(marked, 'Whole hash of the configuration', found['sha256'])
+        row(marked, 'Text of its code', found['code'] or 'no code')
+        row(marked, 'Size', '{:.0f} by {:.0f} mm'.format(*found['size_mm']))
+        row(marked, 'Raised' if placed.kind == 'raised' else 'Sunk', found['depth_mm'], '{:.2f}', 'mm')
+        row(marked, 'Line width', found['stroke_mm'], '{:.2f}', 'mm')
+        row(marked, 'Cell of its code', found['cell_mm'], '{:.2f}', 'mm')
+        row(marked, 'Roughest surface it reads on, Ra', found['roughestSurface_um'], '{:.1f}', 'um')
+        row(marked, 'Middle, from the throat', -found['axial_mm'], '{:.0f}', 'mm')
+        row(marked, 'Middle, clocking', found['clocking_deg'], '{:.0f}', 'deg')
+        row(marked, 'Jacket ring\'s least margin under it', found['shellMargin'], '{:+.2f}')
+
     # The fused part, where the run made one
     part = getattr(nozzle, 'fusedPartReport', None)
     if part is not None:
@@ -568,6 +585,10 @@ def resultRows(nozzle) -> tuple:
         row(fused, 'Surface area', 1e-2*part['surfaceArea_mm2'], '{:.0f}', 'cm^2')
         row(fused, 'Coolant networks', part['checks']['networks']['found'], '{:.0f}')
         row(fused, 'Volume, mesh kernel over exact', 1e6*part['checks']['volumeDifference']['value'], '{:+.1f}', 'ppm')
+
+        marking = part.get('mark')
+        if marking is not None:
+            row(fused, 'Mark, pieces found whole', marking['pieces'], '{:.0f}')
 
         # How it prints in the orientation it was checked in
         printing = part.get('print')

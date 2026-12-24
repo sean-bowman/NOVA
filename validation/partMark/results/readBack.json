@@ -1,0 +1,59 @@
+{
+  "reader": "zxing-cpp 3.2.2",
+  "textsPerSize": 300,
+  "textsRead": {
+    "10": 300,
+    "12": 300,
+    "14": 300,
+    "16": 300,
+    "18": 300,
+    "20": 300,
+    "22": 300,
+    "24": 300,
+    "26": 300
+  },
+  "parts": [
+    {
+      "part": "ring",
+      "slope_deg": 0.0,
+      "mark": "raised",
+      "read": "NOVA 0.1.13 C331B211FF1B 20261223 001",
+      "asDrawn": true,
+      "dark": 0.1961
+    },
+    {
+      "part": "ring",
+      "slope_deg": 0.0,
+      "mark": "sunk",
+      "read": "NOVA 0.1.13 C331B211FF1B 20261223 001",
+      "asDrawn": true,
+      "dark": 0.2065
+    },
+    {
+      "part": "ring",
+      "slope_deg": 30.0,
+      "mark": "raised",
+      "read": "NOVA 0.1.13 C331B211FF1B 20261223 001",
+      "asDrawn": true,
+      "dark": 0.1978
+    },
+    {
+      "part": "ring",
+      "slope_deg": 30.0,
+      "mark": "sunk",
+      "read": "NOVA 0.1.13 C331B211FF1B 20261223 001",
+      "asDrawn": true,
+      "dark": 0.2047
+    },
+    {
+      "part": "engine",
+      "mark": "raised",
+      "face": "shell",
+      "clocking_deg": 283.0,
+      "axial_mm": -379.61,
+      "read": "NOVA 0.1.13 B3D78CC7CE51 20261223 001",
+      "asDrawn": true,
+      "dark": 0.1974
+    }
+  ]
+}

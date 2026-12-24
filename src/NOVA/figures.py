@@ -1611,8 +1611,8 @@ def volutesFigure(nozzle):
     '''
 
     The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
-    lines, the flanges at the jacket's ends, the instrument ports, the fillets between them and the ringed extension past
-    the jacket, in one 3D assembly.
+    lines, the flanges at the jacket's ends, the instrument ports, the fillets between them, the part's mark and the ringed
+    extension past the jacket, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1620,7 +1620,7 @@ def volutesFigure(nozzle):
     Returns:
     --------
     plotly.graph_objects.Figure or None
-        None when no volute, flange, instrument port or ringed extension was built.
+        None when no volute, flange, instrument port, mark or ringed extension was built.
 
     '''
 
@@ -1628,8 +1628,9 @@ def volutesFigure(nozzle):
     inlet, outlet = getattr(nozzle, 'inletVolute', None), getattr(nozzle, 'outletVolute', None)
     flanges = getattr(nozzle, 'interfaceFlanges', None) or {}
     ringed = getattr(nozzle, 'extensionRingSolution', None)
-    ports = getattr(nozzle, 'placedPorts', None) or []
-    if (inlet is None and outlet is None and not flanges and not ports and ringed is None) or getattr(nozzle, 'xChannel', None) is None:
+    ports, mark = getattr(nozzle, 'placedPorts', None) or [], getattr(nozzle, 'placedMark', None)
+    bare = inlet is None and outlet is None and not flanges and not ports and mark is None and ringed is None
+    if bare or getattr(nozzle, 'xChannel', None) is None:
         return None
 
     # The representative channel, rolled a quarter turn to the orientation the outlet volute's
@@ -1701,6 +1702,11 @@ def volutesFigure(nozzle):
             x, y, z = -1e-3 * face[..., 0], -1e-3 * face[..., 1], 1e-3 * face[..., 2]
             figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color(color)), opacity = 1, showscale = False,
                                         name = label, hoverinfo = None if label is None else 'name'))
+    if mark is not None:
+        points, corners = mark.facets()
+        figure.add_trace(go.Mesh3d(x = -1e-3 * points[:, 0], y = -1e-3 * points[:, 1], z = 1e-3 * points[:, 2],
+                                   i = corners[:, 0], j = corners[:, 1], k = corners[:, 2], color = _color('text'), opacity = 1.0,
+                                   flatshading = True, name = ' / '.join(mark.lines), hoverinfo = 'name'))
     if ringed is not None:
         x, y, z = outlineSurface(ringed.outline)
         figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('orange')), opacity = 0.6, showscale = False))

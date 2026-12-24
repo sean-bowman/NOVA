@@ -160,6 +160,17 @@
                 {"path": "validation/blends/README.md", "quote": "The factors are cross-checked against published formulas, not validated against a measured joint."}
             ]
         },
+        "partMark": {
+            "name": "Part mark",
+            "status": "construction",
+            "reference": "The worked example of ISO/IEC 16022 for the Data Matrix code; an independent reader, ZXing-C++ 3.2.2",
+            "result": "The encoder gives the example's codewords and error correction. The reader reads back every text tried at each of nine sizes, and reads the code off the fused part's mesh raised and sunk. The volume the mark adds is held to its area times its depth, and the exact part's surface is measured at every piece. Whether a printed mark reads is not known.",
+            "gap": "A coupon in the part's alloy at two or three strokes and heights, scanned as printed and after its finish.",
+            "sources": [
+                {"path": "src/NOVA/partMark.py", "quote": "**Whether a printed mark reads is not known**"},
+                {"path": "src/NOVA/dataMatrix.py", "quote": "**Validated against the standard's worked example**"}
+            ]
+        },
         "instrumentPorts": {
             "name": "Instrument ports",
             "status": "unvalidated",

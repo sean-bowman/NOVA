@@ -134,6 +134,11 @@ areaTolerance = 1.0e-3          # [-] of the part's surface area, between the tw
 metalTolerance = 1.0e-3         # [-] of the joined metal's volume, before the passages are cut
 seamAttempts = 3                # [-] times the exact kernel joins the metal, its seams elsewhere each time
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
+flatTolerance = 5.0e-3          # [mm] a corner of a flat drawing may move by when its polygons are joined
+longestMarkEdge = 2.0           # [mm] of a facet of the part's mark
+markReach = 2.5                 # [mm] either side of a mark's face its surface is looked for in
+markHeightTolerance = 0.005     # [mm] of the exact part's surface from a mark's drawn height
+markTolerance = 0.01            # [-] of the volume a mark should have, over what the mesh's chords account for
 largestFilled = 1.0             # [mm^3] of a hollow shut in where bodies cross, that is filled with metal
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
 childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
@@ -212,6 +217,76 @@ class Swept:
     buriedEnds:    tuple = ()
 
 @dataclass
+class Wrapped:
+
+    '''
+
+    A flat drawing wrapped onto a face of revolution and given a thickness: the part's mark (`partMark`).
+
+    The drawing's coordinates are distance round the axis and distance along the face's outline [mm], from its middle. Round
+    the axis it is laid out at one radius, so a drawing on a cone narrows with the cone.
+
+    Attributes:
+    -----------
+    name : str
+        What it is, for messages.
+    strokes, cells : list
+        Convex counterclockwise polygons, (n, 2) arrays [mm], that together cover the drawing. They may overlap.
+    gap : float
+        Taken off the cells' joined outline all round [mm], so two that meet at a corner stand apart.
+    along : numpy.ndarray
+        Distance along the face's outline of each point of `line` [mm].
+    line, normal : numpy.ndarray
+        The outline, (axial, radial) [mm], and the unit vectors out of the face there.
+    angle, radius : float
+        Of the drawing's middle about the axis [rad], and the radius it is laid out at [mm].
+    inner, outer : float
+        Height off the face its two sides stand at [mm], the first inside the metal and the second outside.
+    raised : bool
+        True adds it to the metal and False cuts it out.
+
+    '''
+
+    name:    str
+    strokes: list
+    cells:   list
+    gap:     float
+    along:   np.ndarray
+    line:    np.ndarray
+    normal:  np.ndarray
+    angle:   float
+    radius:  float
+    inner:   float
+    outer:   float
+    raised:  bool = True
+
+    @property
+    def depth(self) -> float:
+
+        '''How far it stands off the face, or goes into it [mm].'''
+
+        return self.outer if self.raised else -self.inner
+
+    def profile(self, height: float):
+
+        '''The face's outline moved off it by a height, as a cubic spline over the distance along it.'''
+
+        from scipy.interpolate import make_interp_spline
+
+        return make_interp_spline(self.along, self.line + height * self.normal, k = 3)
+
+    def place(self, around: np.ndarray, along: np.ndarray, height: np.ndarray) -> np.ndarray:
+
+        '''Points of the drawing at some height off the face, in the export frame [mm].'''
+
+        from scipy.interpolate import make_interp_spline
+
+        axial, radial = (make_interp_spline(self.along, self.line, k = 3)(along)
+                         + np.asarray(height)[:, None] * make_interp_spline(self.along, self.normal, k = 3)(along)).T
+        angle = self.angle + np.asarray(around) / self.radius
+        return np.column_stack([axial, radial * np.cos(angle), radial * np.sin(angle)])
+
+@dataclass
 class PartBodies:
 
     '''
@@ -243,6 +318,8 @@ class PartBodies:
         The part's datums and the areas they should have (`datumFeatures.layout`); None without any.
     ports : list
         Its instrument ports in plain numbers (`instrumentPorts.InstrumentPort.summary`), for whoever machines them.
+    mark : Wrapped | None
+        The mark on the finished part. It goes on last, so the metal and the passages are joined and checked without it.
 
     '''
 
@@ -257,6 +334,7 @@ class PartBodies:
     trims:    list = field(default_factory = list)
     datums:   dict | None = None
     ports:    list = field(default_factory = list)
+    mark:     Wrapped | None = None
 
     @property
     def networks(self) -> int:
@@ -458,10 +536,11 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
         metal.append(Revolved(datumFeatures.bandName, datums['band']))
         trims.append(Swept(datumFeatures.flatName, datums['cut'], 1))
 
+    mark = getattr(nozzle, 'placedMark', None) if finished else None
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
                       printing = printing, trims = trims, datums = datums['report'] if datums else None,
-                      ports = [port.summary() for port in ports])
+                      ports = [port.summary() for port in ports], mark = None if mark is None else mark.body)
 
 def thinnestShell(nozzle) -> float:
 
@@ -942,6 +1021,50 @@ def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance
         grid = np.asarray(body.frame[0], dtype = float) + grid @ turnedOnto(body.frame[1]).T
     return _outward(grid.reshape(-1, 3), _gridTriangles(len(loop), aroundCount, wrap = True))
 
+def drawingOf(body: Wrapped):
+
+    '''A wrapped drawing's polygons joined in the flat, as the mesh kernel's cross-section [mm].'''
+
+    from manifold3d import CrossSection, JoinType
+
+    drawing = CrossSection([np.asarray(polygon, dtype = float) for polygon in body.strokes]).simplify(flatTolerance)
+    if body.cells:
+        cells = CrossSection([np.asarray(polygon, dtype = float) for polygon in body.cells]).simplify(flatTolerance)
+        drawing += cells.offset(-body.gap, JoinType.Miter, 2.0)
+    return drawing
+
+def flatPoints(body: Wrapped) -> tuple:
+
+    '''
+
+    A point well inside each separate piece of a wrapped drawing, and points of the bare face between them: the light cells
+    of its code and the ground its letters stand on, both (n, 2) [mm].
+
+    '''
+
+    from manifold3d import CrossSection, JoinType, triangulate
+
+    def inside(shape) -> list:
+
+        found = []
+        for piece in shape.decompose():
+            rings = [np.asarray(ring) for ring in piece.to_polygons()]
+            corners = np.vstack(rings)[np.asarray(triangulate(rings))]
+            across = corners - np.roll(corners, 1, axis = 1)
+            sides = np.linalg.norm(across, axis = 2)
+            area = 0.5 * np.abs(across[:, 0, 0] * across[:, 1, 1] - across[:, 0, 1] * across[:, 1, 0])
+            # The center of the circle inside the triangle that has the widest one
+            best = int(np.argmax(area / sides.sum(axis = 1)))
+            opposite = np.roll(sides[best], 1)
+            found.append(opposite @ corners[best] / opposite.sum())
+        return found
+
+    drawing = drawingOf(body)
+    low, high = np.reshape(drawing.bounds(), (2, 2))
+    ground = CrossSection.square(tuple(high - low + 2.0)).translate(tuple(low - 1.0)) - drawing
+    # Narrow necks are closed, so that each hollow of a letter and each light cell counts apart
+    return np.array(inside(drawing)), np.array(inside(ground.offset(-0.1, JoinType.Miter, 2.0)))
+
 #----------------------------------------------------------------------#
 # -- The mesh part -- #
 #----------------------------------------------------------------------#
@@ -1026,6 +1149,11 @@ class MeshPart:
             blocked = self._union(supports)
             self.coolant = self.passages - blocked
             self.part = self.part + blocked
+        self.markVolume = None
+        if bodies.mark is not None:
+            bare, mark = float(self.part.volume()), self._wrapped(bodies.mark)
+            self.part = self.part + mark if bodies.mark.raised else self.part - mark
+            self.markVolume = abs(float(self.part.volume()) - bare)
         self.volume, self.area = float(self.part.volume()), float(self.part.surface_area())
         if self.part.status() != manifold3d.Error.NoError or self.part.is_empty():
             raise FusedPartError(f'The mesh kernel could not fuse the bodies: {self.part.status()}.', check = 'mesh')
@@ -1049,6 +1177,16 @@ class MeshPart:
         self.bodyVolumes[body.name] = float(solid.volume())
         self.bodyAreas[body.name] = float(solid.surface_area())
         return solid
+
+    def _wrapped(self, body: Wrapped):
+
+        '''A wrapped drawing's solid, its facets short enough to follow the face it is on.'''
+
+        flat = drawingOf(body).extrude(body.outer - body.inner)
+        flat = flat.refine_to_length(min(longestMarkEdge, math.sqrt(8.0 * body.radius * self.chord)))
+        solid = flat.warp_batch(lambda points: body.place(points[:, 0], points[:, 1], body.inner + points[:, 2]))
+        mesh = solid.to_mesh64()
+        return self._closed(body.name, np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts))
 
     def _union(self, solids: list):
 
@@ -1375,7 +1513,7 @@ class ExactPart:
         wedge = wedgeStart(bodies)
         if wedge is not None:
             self.shape = self._sewnFromOnePitch(onePitch, wedge, turned)
-            return self
+            return self._marked()
 
         # The bores first, then the pitches a few at a time. The boolean holds every pair of faces it
         # compares, the tools' own pairs among them, so its memory follows the pitches in one cut, and
@@ -1386,9 +1524,84 @@ class ExactPart:
             self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape],
                                        [turned(onePitch, k) for k in range(first, bodies.copies, cuts)])
         self.shape = self._boolean(BRepAlgoAPI_Fuse(), [self.shape], self.supports)
+        return self._marked()
+
+    def _marked(self) -> 'ExactPart':
+
+        '''The part's mark joined to it or cut from it, after everything else: it touches one face.'''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+
+        mark = self.bodies.mark
+        if mark is not None:
+            self.shape = self._boolean(BRepAlgoAPI_Fuse() if mark.raised else BRepAlgoAPI_Cut(), [self.shape], self._wrapped(mark))
         return self
 
     # -- Building bodies -- #
+
+    def _wrapped(self, body: Wrapped) -> list:
+
+        '''
+
+        A wrapped drawing's solids, one to each of its separate pieces.
+
+        Each piece has its two sides on surfaces of revolution, the face's own outline moved off it, and a ruled face
+        across the drawing's every straight edge. The edges are straight lines in the surfaces' own coordinates.
+
+        '''
+
+        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid,
+                                        BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing)
+        from OCP.BRepFill import BRepFill
+        from OCP.BRepLib import BRepLib
+        from OCP.Geom import Geom_SurfaceOfRevolution
+        from OCP.Geom2d import Geom2d_Line
+        from OCP.gp import gp_Dir2d, gp_Pnt2d, gp_Trsf
+        from OCP.TopAbs import TopAbs_SHELL
+        from OCP.TopLoc import TopLoc_Location
+        from OCP.TopoDS import TopoDS
+
+        surfaces = []
+        for height in (body.inner, body.outer):
+            spline = body.profile(height)
+            knots, multiplicities = np.unique(spline.t, return_counts = True)
+            surfaces.append(Geom_SurfaceOfRevolution(_profileCurve({
+                'controlAxial': spline.c[:, 0], 'controlRadial': spline.c[:, 1], 'knots': knots, 'multiplicities': multiplicities,
+                'degree': spline.k}), self.axis))
+        # Drawn half a turn from the surfaces' seam and then turned to its place
+        rotation = gp_Trsf()
+        rotation.SetRotation(self.axis, body.angle - np.pi)
+        placed, solids = TopLoc_Location(rotation), []
+        for piece in drawingOf(body).decompose():
+            sewing, wires = BRepBuilderAPI_Sewing(1e-4), ([], [])
+            for ring in piece.to_polygons():
+                corners = np.column_stack([np.pi + np.asarray(ring)[:, 0] / body.radius, np.asarray(ring)[:, 1]])
+                pairs = ([], [])
+                for start, stop in zip(corners, np.roll(corners, -1, axis = 0)):
+                    length = float(np.linalg.norm(stop - start))
+                    line = Geom2d_Line(gp_Pnt2d(*map(float, start)), gp_Dir2d(*map(float, (stop - start) / length)))
+                    for edges, surface in zip(pairs, surfaces):
+                        edge = BRepBuilderAPI_MakeEdge(line, surface, 0.0, length).Edge()
+                        BRepLib.BuildCurve3d_s(edge)
+                        edges.append(edge)
+                for side, edges in enumerate(pairs):
+                    wire = BRepBuilderAPI_MakeWire()
+                    for edge in edges:
+                        wire.Add(edge)
+                    wires[side].append(wire.Wire())
+                for lower, upper in zip(*pairs):
+                    sewing.Add(BRepFill.Face_s(lower, upper))
+            for surface, outlines in zip(surfaces, wires):
+                face = BRepBuilderAPI_MakeFace(surface, outlines[0], True)
+                for hole in outlines[1:]:
+                    face.Add(hole)
+                sewing.Add(face.Face())
+            sewing.Perform()
+            shells = _shapesOf(sewing.SewedShape(), TopAbs_SHELL)
+            if len(shells) != 1 or not TopoDS.Shell(shells[0]).Closed():
+                raise FusedPartError(f'A piece of the {body.name} does not sew into a closed solid.', check = 'exact bodies')
+            solids.append(_facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid()).Moved(placed))
+        return solids
 
     def _measured(self, body):
 
@@ -1821,6 +2034,109 @@ def readStep(path: str):
 # -- Fusing and checking -- #
 #----------------------------------------------------------------------#
 
+def markedVolume(body: Wrapped) -> float:
+
+    '''
+
+    What a mark adds to a part or takes from it [mm^3]: its drawing's area times its depth, with the face's two curvatures
+    and its slope counted at the middle of each triangle of the drawing.
+
+    '''
+
+    from manifold3d import triangulate
+
+    total = 0.0
+    for piece in drawingOf(body).decompose():
+        rings = [np.asarray(ring) for ring in piece.to_polygons()]
+        corners = np.vstack(rings)[np.asarray(triangulate(rings))]
+        across = corners - corners[:, :1]
+        area = 0.5 * np.abs(across[:, 1, 0] * across[:, 2, 1] - across[:, 1, 1] * across[:, 2, 0])
+        # Halfway up the mark, which is exact for the part of the stretch that grows with the height
+        spline = body.profile(0.5 * (body.depth if body.raised else -body.depth))
+        middle = corners[:, :, 1].mean(axis = 1)
+        total += float(np.sum(area * np.linalg.norm(spline(middle, 1), axis = 1) * spline(middle)[:, 1] / body.radius))
+    return total * body.depth
+
+def markedHeights(shape, body: Wrapped, places: np.ndarray) -> np.ndarray:
+
+    '''
+
+    How far the exact part's surface stands off a mark's face [mm] at places of its drawing, NaN where it is over
+    `markReach` off either way: where a line down onto the face first meets the part.
+
+    The kernel's own test of whether a point is inside a solid is not used. On an engine's part it answers wrongly at some
+    points a twentieth of a millimeter over a face.
+
+    '''
+
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopoDS import TopoDS_Compound
+
+    above, below = (body.place(places[:, 0], places[:, 1], np.full(len(places), height)) for height in (markReach, -markReach))
+    # Only the faces that come near the lines
+    region = Bnd_Box()
+    for point in np.vstack([above, below]):
+        region.Add(gp_Pnt(*map(float, point)))
+    builder, near = BRep_Builder(), TopoDS_Compound()
+    builder.MakeCompound(near)
+    for face in _shapesOf(shape, TopAbs_FACE):
+        box = Bnd_Box()
+        BRepBndLib.Add_s(face, box, False)
+        if not box.IsOut(region):
+            builder.Add(near, face)
+
+    crossing, heights = IntCurvesFace_ShapeIntersector(), []
+    crossing.Load(near, 1e-6)
+    for start, stop in zip(above, below):
+        crossing.Perform(gp_Lin(gp_Pnt(*map(float, start)), gp_Dir(*map(float, stop - start))), 0.0, 2.0 * markReach)
+        met = [crossing.WParameter(k) for k in range(1, crossing.NbPnt() + 1)]
+        heights.append(markReach - min(met) if met else math.nan)
+    return np.array(heights)
+
+def checkMarking(shape, body: Wrapped, mesh: MeshPart) -> dict:
+
+    '''
+
+    That a mark is whole on both parts: every piece of it and the bare face between them.
+
+    A letter lost from the exact part changes neither its topology nor its size by enough to see, so the height of its
+    surface is measured in the middle of every piece and of every bare patch between them (`flatPoints`).
+
+    Returns:
+    --------
+    dict
+        The pieces and bare patches measured, the farthest any is from its height, and the volume the mark added to the mesh
+        against its area times its depth.
+
+    Raises:
+    -------
+    FusedPartError
+        Where either part does not carry the mark as drawn.
+
+    '''
+
+    pieces, ground = flatPoints(body)
+    drawn = np.concatenate([np.full(len(pieces), body.depth if body.raised else -body.depth), np.zeros(len(ground))])
+    off = np.abs(markedHeights(shape, body, np.vstack([pieces, ground])) - drawn)
+    wrong = int(np.count_nonzero(~(off < markHeightTolerance)))
+    if wrong:
+        raise FusedPartError(f'The exact part does not carry the {body.name} as drawn: {wrong} of its {len(pieces)} pieces and '
+                             f'{len(ground)} bare patches do not stand at their height.', check = 'mark')
+    # The mesh's facets stand inside the face by up to a chord round the axis and another along it, which a raised mark
+    # fills and a sunk one lacks
+    expected = markedVolume(body)
+    difference, limit = mesh.markVolume / expected - 1.0, markTolerance + 2.0 * mesh.chord / body.depth
+    if abs(difference) > limit:
+        raise FusedPartError(f'The {body.name} changed the mesh part by {mesh.markVolume:.1f} mm^3 and is {expected:.1f} mm^3 as '
+                             'drawn: something stands in its way, or it hangs off the face.', check = 'mark')
+    return {'pieces': len(pieces), 'barePatches': len(ground), 'heightError_mm': float(off.max()), 'volume_mm3': mesh.markVolume,
+            'drawn_mm3': expected, 'difference': {'value': difference, 'limit': limit}}
+
 def correctedSizes(bodies: PartBodies, mesh: MeshPart, exact: 'ExactPart') -> tuple:
 
     '''
@@ -1966,6 +2282,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
             check = 'size')
     if not BRepCheck_Analyzer(shape).IsValid():
         raise FusedPartError('OpenCASCADE finds the exact part invalid.', check = 'validity')
+    marking = None if bodies.mark is None else checkMarking(shape, bodies.mark, mesh)
 
     report('Writing the print mesh')
     mesh.write(stlPath)
@@ -2010,6 +2327,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         'chordTolerance_mm':   mesh.chord,
         'datums':              datums,
         'instrumentPorts':     bodies.ports,
+        'mark':                marking,
         'print':               printing,
         'seconds':             round(time.perf_counter() - started, 1),
     }
@@ -2211,7 +2529,8 @@ def exportFusedPart(nozzle, stem: str) -> dict:
     nozzle : Nozzle
         A generated nozzle with a cooling jacket; one read back from its pickle will do.
     stem : str
-        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`.
+        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`, with `<stem>Mark.json` for a
+        marked part, the configuration its identity is the hash of (`partMark.PartMark.record`).
 
     Returns:
     --------
@@ -2227,4 +2546,12 @@ def exportFusedPart(nozzle, stem: str) -> dict:
 
     '''
 
-    return fusePart(partBodies(nozzle, os.path.basename(stem)), stem)
+    report = fusePart(partBodies(nozzle, os.path.basename(stem)), stem)
+    mark, recordPath = getattr(nozzle, 'placedMark', None), stem + 'Mark.json'
+    if mark is not None:
+        with open(recordPath, 'w', encoding = 'utf-8', newline = '\n') as handle:
+            json.dump(mark.record(), handle, indent = 2)
+    elif os.path.isfile(recordPath):
+        # Left from an earlier run, it would speak for another part
+        os.remove(recordPath)
+    return report
