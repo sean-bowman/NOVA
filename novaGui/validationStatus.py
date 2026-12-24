@@ -67,6 +67,7 @@ sectionModelIds = {
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
     'Feed and drain lines': ['feedLines', 'lineMargins'],
+    'Interface flanges': ['interfaceFlange'],
     'Structural margins': ['margins'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],

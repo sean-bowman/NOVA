@@ -138,6 +138,17 @@
                 {"path": "validation/lineJoint/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
+        "interfaceFlange": {
+            "name": "Interface flanges",
+            "status": "crossCheck",
+            "reference": "A published worked example of ASME VIII-1 Appendix 2 (Pressure Vessel Engineering, Loads on Flanges, pages 12 to 14); an axisymmetric finite-element solution of the sections, written for the purpose; NASA-STD-5020B's equations for the bolts",
+            "result": "The flange method repeats the worked example's stresses and rigidity within 0.4 percent. Against finite elements the stress a ring is sized by is 0.95 to 1.11 times the solution's on tapered hubs and on a jacket's shell and ribs, and 1.26 and 1.72 times on the two sections drawn with a cone behind the ring. The solution turns a ring up to 15 percent farther than the method, and the sizing allows 20. The preload, its scatter and the bolts' margins are the standard's, held by tests to its equations.",
+            "gap": "A torque-tension test of a bolt in a printed thread and a proof test of a printed joint: the threads' strength, and how the preload shares itself out over a printed ring, are not validated.",
+            "sources": [
+                {"path": "src/NOVA/boltedJoint.py", "quote": "The flange method is validated against a published worked example."},
+                {"path": "validation/interfaceFlange/README.md", "quote": "Cross-checked here; validated against a worked example in the tests."}
+            ]
+        },
         "voluteMargins": {
             "name": "Volute and roof margins",
             "status": "crossCheck",

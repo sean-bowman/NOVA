@@ -141,17 +141,21 @@ def exportData(nozzle, filename: str = 'default'):
                 writeStl(filename[:-4] + f'{side}{body}.stl', *surface)
 
     # The shroud round each flare's climb into its volute, revolved
+    from .nozzleVolutes import outlineSurface
     for side in ('Inlet', 'Outlet'):
         outline = getattr(nozzle, f'{side.lower()}ShroudOutline', None)
         if outline is not None:
-            from .nozzleVolutes import outlineSurface
             print(f'Exporting {side} Shroud to .stl')
             writeStl(filename[:-4] + f'{side}Shroud.stl', *outlineSurface(outline))
+
+    # The flanges to the injector and an extension as printed, revolved. The fused part cuts their bolt holes
+    for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
+        print(f'Exporting {end.capitalize()} Flange to .stl')
+        writeStl(filename[:-4] + f'{end.capitalize()}Flange.stl', *outlineSurface(flange.outline))
 
     # A multi-pass jacket's inlet manifold is the inlet volute's scroll; one down channel's port
     # into it is patterned with the down family, and a collar closes the ports in
     if getattr(nozzle, 'xInletPort', None) is not None:
-        from .nozzleVolutes import outlineSurface
         print('Exporting Inlet Manifold Port and Collar to .stl')
         writeStl(filename[:-4] + 'InletPort.stl', nozzle.xInletPort, nozzle.yInletPort, nozzle.zInletPort)
         writeStl(filename[:-4] + 'InletCollar.stl', *outlineSurface(nozzle.inletCollarOutline))
@@ -348,6 +352,10 @@ def exportStep(nozzle, stem: str) -> list:
             attempt(body, lambda path, outline = outline, body = body: stepWriter.writeRevolvedSolid(
                 path, [(-np.asarray(a), np.asarray(r)) for a, r in outline],
                 name = f'{os.path.basename(stem)}{body}'))
+    for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
+        attempt(f'{end.capitalize()}Flange', lambda path, flange = flange, end = end: stepWriter.writeRevolvedSolid(
+            path, [(-np.asarray(a), np.asarray(r)) for a, r in flange.outline],
+            name = f'{os.path.basename(stem)}{end.capitalize()}Flange'))
 
     wall = (getattr(nozzle, 'xRegenNozzleTrimmed', None), getattr(nozzle, 'rRegenNozzleTrimmed', None))
     shell = (getattr(nozzle, 'xNozzleShell', None), getattr(nozzle, 'rNozzleShell', None))

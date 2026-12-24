@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -223,6 +224,24 @@ class TestAgainstClosedForms:
 
         assert result['checks']['networks'] == {'found': 1, 'expected': 1}
         assert result['checks']['eulerCharacteristics']['exact'] == [0, 0]
+
+    @pytest.mark.parametrize('width, filled', [(0.1, True), (1.0, False)])
+    def testAHollowBetweenBodiesIsFilledWhereItIsAFractionOfAMillimeter(self, tmp_path, width, filled):
+
+        # A groove round a tube, and a band over it that reaches part of the way in
+        corners = [(0.0, 3.0), (20.0, 3.0), (20.0, 5.0), (10.0 + width, 5.0), (10.0 + width, 4.8), (10.0, 4.8), (10.0, 5.0), (0.0, 5.0)]
+        grooved = Revolved('grooved', [(np.array([a[0], b[0]]), np.array([a[1], b[1]]))
+                                       for a, b in zip(corners, corners[1:] + corners[:1])])
+        bodies = PartBodies('groove', [grooved, replace(annulus(4.9, 6.0, 5.0, 15.0), name = 'band')],
+                            [tube(0.5, (2.0, 4.0, 0.0), (8.0, 4.0, 0.0), 'channel')], copies = 2)
+        result = build(bodies, tmp_path)
+
+        hollow = np.pi * (4.9**2 - 4.8**2) * width
+        assert result['filledHollows']['count'] == filled
+        assert result['filledHollows']['volume_mm3'] == pytest.approx(filled * hollow, rel = 1e-3)
+        assert result['checks']['eulerCharacteristics']['exact'] == ([0, 2, 2] if filled else [0, 0, 2, 2])
+        whole = np.pi * ((5.0**2 - 3.0**2) * 20.0 + (6.0**2 - 5.0**2) * 10.0) - 2.0 * np.pi * 0.5**2 * 6.0
+        assert result['volume_mm3'] == pytest.approx(whole - (not filled) * hollow, rel = 1e-6)
 
     def testTheFilesHoldThePart(self, tmp_path):
 

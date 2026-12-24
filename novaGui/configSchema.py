@@ -64,6 +64,7 @@ shippedConfigPath = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath
 
 # The solver's table of line fittings, beside the shipped configuration (NOVA.feedLines)
 lineFittingsPath = os.path.join(os.path.dirname(shippedConfigPath), 'lineFittings.json')
+flangeJointsPath = os.path.join(os.path.dirname(shippedConfigPath), 'flangeJoints.json')
 
 @dataclass
 class Field:
@@ -351,8 +352,17 @@ def _anyRoof(config: dict) -> bool:
 def _anyLine(config: dict) -> bool:
     return _inletLineOn(config) or _outletLineOn(config)
 
+def _injectorFlangeOn(config: dict) -> bool:
+    return _coolingOn(config) and config.get('injectorFlange') in (True, 'on')
+
+def _extensionFlangeOn(config: dict) -> bool:
+    return _coolingOn(config) and config.get('extensionFlange') in (True, 'on')
+
+def _anyFlange(config: dict) -> bool:
+    return _injectorFlangeOn(config) or _extensionFlangeOn(config)
+
 def _factorsRead(config: dict) -> bool:
-    return _anyLine(config) or _shellSized(config)
+    return _anyLine(config) or _shellSized(config) or _anyFlange(config)
 
 def _inletSupportOn(config: dict) -> bool:
     return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
@@ -470,6 +480,24 @@ def _lineSizeChoices() -> list:
         for kind, title in (('grayloc', 'Grayloc'), ('flared', 'Flared'), ('flange', 'Flange')) for row in table[kind]['sizes']]
 
 lineSizeChoices = _lineSizeChoices()
+
+def _flangeChoices() -> tuple:
+
+    '''
+
+    The seal sections, bolt sizes and bolt grades an interface flange can take, read from the solver's own
+    table beside the shipped configuration. The two seals share some sections, and one list holds both's.
+
+    '''
+
+    with open(flangeJointsPath, encoding = 'utf-8') as handle:
+        table = json.load(handle)
+    sections = {row['section'] for kind in ('cRing', 'oRing') for row in table[kind]['sections']}
+    return ([('By bore', None), *((f'{name} in', name) for name in sorted(sections, key = float))],
+            [('Least metal', None), *((name, name) for name in table['bolts']['pitch'])],
+            [(name, name) for name, row in table['grades'].items() if isinstance(row, dict)])
+
+sealSectionChoices, boltSizeChoices, boltGradeChoices = _flangeChoices()
 
 groups = [
 
@@ -1304,6 +1332,45 @@ groups = [
               help = 'What it bends the fitting with, taken the same way. The results give the moment the line '
                      'can take.'),
     ], collapsed = True, note = 'Requires cooling channels to be enabled.', expandWhen = _anyVolute),
+
+    Group('Interface Flanges', [
+        Field('injectorFlange', 'Injector flange', 'bool', default = False, showWhen = _coolingOn,
+              help = 'Give the jacket\'s forward end the flange it bolts to the injector by. Where the channels climb out '
+                     'of the jacket into a volute, the gas side runs on as a neck to a face past the volute. Where the '
+                     'jacket ends flat, a collar stands round the shell.'),
+        Field('injectorFlangeForce', 'Injector joint force', 'float', default = 0.0, unit = 'N', showWhen = _injectorFlangeOn,
+              help = 'Force pulling the joint open besides the gas\'s pressure over the seal.'),
+        Field('injectorFlangeMoment', 'Injector joint moment', 'float', default = 0.0, unit = 'N m', showWhen = _injectorFlangeOn,
+              help = 'Bending moment on the joint, a gimbaled engine\'s for one.'),
+        Field('injectorFlangeStandoff', 'Injector face standoff', 'float', default = None, unit = 'm', showWhen = _injectorFlangeOn,
+              help = 'How far ahead of the gas side\'s forward end the sealing face stands. Blank puts it at the nearest '
+                     'place that clears the volute and keeps the bolt holes off every passage; a value under that has no '
+                     'effect.'),
+        Field('extensionFlange', 'Extension flange', 'bool', default = False, showWhen = _coolingOn,
+              help = 'Give the jacket\'s aft end the flange it bolts to a nozzle extension by, a collar round the shell '
+                     'where the end is flat. An end whose volute stands in the way takes none, since a neck past it '
+                     'would stand in the gas uncooled.'),
+        Field('extensionFlangeForce', 'Extension joint force', 'float', default = 0.0, unit = 'N', showWhen = _extensionFlangeOn,
+              help = 'Force pulling the joint open besides the gas\'s pressure over the seal.'),
+        Field('extensionFlangeMoment', 'Extension joint moment', 'float', default = 0.0, unit = 'N m', showWhen = _extensionFlangeOn,
+              help = 'Bending moment on the joint, a side load\'s on the extension for one.'),
+        Field('flangeSeal', 'Seal', 'choice', choices = [('Metal C-ring', 'cRing'), ('O-ring', 'oRing')], default = 'cRing',
+              showWhen = _anyFlange,
+              help = 'What closes the joint, in a gland cut into the face. A metal C-ring stands the wall\'s temperature. '
+                     'An elastomer O-ring needs a cool one.'),
+        Field('flangeSealSection', 'Seal section', 'choice', choices = sealSectionChoices, default = None, showWhen = _anyFlange,
+              help = 'The seal\'s section in inches, as its catalog names it. Left to NOVA it is the one the catalog holds '
+                     'for the bore.'),
+        Field('flangeBoltGrade', 'Bolt grade', 'choice', choices = boltGradeChoices,
+              default = 'A453 660', showWhen = _anyFlange,
+              help = 'A-286 studs and bolts by ASTM A453 Table 5, or another held grade.'),
+        Field('flangeBoltSize', 'Bolt size', 'choice', choices = boltSizeChoices, default = None, showWhen = _anyFlange,
+              help = 'Metric coarse thread. Left to NOVA it is the size, M6 or over, whose ring takes the least metal.'),
+        Field('flangeBoltCount', 'Bolts', 'int', default = None, showWhen = _anyFlange,
+              help = 'How many bolts. Blank takes the count that holds the load and clamps the seal with the least metal.'),
+        Field('flangeThickness', 'Ring thickness', 'float', default = None, unit = 'm', showWhen = _anyFlange,
+              help = 'Blank takes the least that carries the bolts\' moment and keeps the ring from turning under them.'),
+    ]),
 
     Group('Program Options', [
         Field('filename', 'Output name', 'text', default = 'novaRun',

@@ -568,6 +568,20 @@ class Nozzle:
         self.outletLineForce                               = 0.0      # [N] the feed system puts on the fitting, any way it points
         self.outletLineMoment                              = 0.0      # [N m] the same
         self.lineBendRadius                                = 1.5      # [-] centerline radius of a bend over the bore
+        # The flanges the jacket bolts to its injector and an extension by (interfaceFlanges)
+        self.injectorFlange                                = 'off'    # 'on' , 'off'
+        self.injectorFlangeForce                           = 0.0      # [N] pulling the joint open besides the gas
+        self.injectorFlangeMoment                          = 0.0      # [N m] the same
+        self.injectorFlangeStandoff: float | None          = None     # [m] face ahead of the wall's forward end, None for the nearest that clears
+        self.extensionFlange                               = 'off'    # 'on' , 'off'
+        self.extensionFlangeForce                          = 0.0      # [N] pulling the joint open besides the gas
+        self.extensionFlangeMoment                         = 0.0      # [N m] the same
+        self.flangeSeal                                    = 'cRing'  # 'cRing' , 'oRing'
+        self.flangeSealSection: str | None                 = None     # the seal's section [in], None for one that suits the bore
+        self.flangeBoltGrade                               = 'A453 660' # of boltedJoint.boltGrades
+        self.flangeBoltSize: str | None                    = None     # a metric coarse thread, None for the least metal
+        self.flangeBoltCount: int | None                   = None     # [-] None for the least metal
+        self.flangeThickness: float | None                 = None     # [m] of the ring, None for the least that holds
         # Factors of safety of the structural margins (structuralMargins)
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
@@ -594,6 +608,7 @@ class Nozzle:
 
         self.inletLine: Any                           = None     # feedLines.FeedLine, the inlet volute's line
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
+        self.interfaceFlanges: dict                   = {}       # of interfaceFlanges.InterfaceFlange by 'injector' and 'extension'
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
         self.hotWallLife: Any                         = None     # wallLife.HotWallLife, None where the alloy has no fatigue curve
@@ -1439,6 +1454,18 @@ class Nozzle:
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)
 
+    def generateInterfaceFlanges(self) -> None:
+
+        '''The flanges to the injector and an extension, with their joints' margins (`interfaceFlanges.checkInterfaceFlanges`).'''
+
+        if self.injectorFlange != 'on' and self.extensionFlange != 'on':
+            return
+        from .interfaceFlanges import checkInterfaceFlanges
+
+        print('Sizing the interface flanges')
+        self.interfaceFlanges = checkInterfaceFlanges(self)
+        self.keepMargins({'interfaceFlange'}, [margin for flange in self.interfaceFlanges.values() for margin in flange.margins])
+
     def checkHotWall(self) -> None:
 
         '''The hot wall over a channel, under pressure and under heat (`structuralMargins.checkHotWall`).'''
@@ -2043,6 +2070,7 @@ class Nozzle:
         # Read inputs
         self.setInputs(inputsPath = configPath)
         self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
+        self.interfaceFlanges = {}
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())
@@ -2098,6 +2126,9 @@ class Nozzle:
             if self.volutesRequested():
                 with progress.stage('volutes', 'Volutes'):
                     self.generateRegenVolutes()
+
+            # The flanges stand clear of the volutes and their lines, so they come after both
+            self.generateInterfaceFlanges()
 
         elif self.volutesRequested():
             print('No volute is built: a volute is grown onto the cooling channels, and the channels are off.')

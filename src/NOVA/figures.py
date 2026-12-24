@@ -1610,8 +1610,8 @@ def volutesFigure(nozzle):
 
     '''
 
-    The nozzle wall and shell, the print bed, and both volutes with their shells, print supports
-    and lines, in one 3D assembly.
+    The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
+    lines, and the flanges at the jacket's ends, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1619,13 +1619,14 @@ def volutesFigure(nozzle):
     Returns:
     --------
     plotly.graph_objects.Figure or None
-        None when neither volute was built.
+        None when no volute and no flange was built.
 
     '''
 
     # A volute is built only onto the cooling channels; the flags ask for one, the objects say it was built
     inlet, outlet = getattr(nozzle, 'inletVolute', None), getattr(nozzle, 'outletVolute', None)
-    if inlet is None and outlet is None:
+    flanges = getattr(nozzle, 'interfaceFlanges', None) or {}
+    if inlet is None and outlet is None and not flanges:
         return None
 
     # The representative channel, rolled a quarter turn to the orientation the outlet volute's
@@ -1656,7 +1657,7 @@ def volutesFigure(nozzle):
                                 colorscale = _solid(_color('accent')), opacity = 1,
                                 showscale = False))
 
-    colors = _stationColors(nozzle.numCSVolute)
+    colors = [] if inlet is None and outlet is None else _stationColors(nozzle.numCSVolute)
     if inlet is not None:
         _addVoluteBranch(figure, nozzle, 'Inlet', 'inletVolute', colors)
     if outlet is not None:
@@ -1680,6 +1681,14 @@ def volutesFigure(nozzle):
                 x, y, z = surface
                 figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color(color)), opacity = opacity,
                                             showscale = False))
+    # Each flange as printed, and the holes its bolts take, shown in the face as rings
+    for flange in flanges.values():
+        x, y, z = outlineSurface(flange.outline)
+        figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('orange')), opacity = 0.6, showscale = False))
+        rims = [np.column_stack([np.array(axis)[:, -1] for axis in hole]) for hole in flange.boltHoles()]
+        rims = np.vstack([np.vstack([rim, np.full((1, 3), np.nan)]) for rim in rims])
+        figure.add_trace(go.Scatter3d(x = np.where(np.isfinite(rims[:, 0]), flange.printedFace, np.nan), y = rims[:, 1], z = rims[:, 2],
+                                      mode = 'lines', line = dict(color = _color('text'), width = 3), hoverinfo = 'skip'))
     if getattr(nozzle, 'xInletPort', None) is not None:
         figure.add_trace(go.Surface(x = nozzle.xInletPort, y = nozzle.yInletPort, z = nozzle.zInletPort,
                                     colorscale = _solid(_color('accent')), opacity = 1, showscale = False))
