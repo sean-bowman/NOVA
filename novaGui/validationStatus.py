@@ -68,6 +68,7 @@ sectionModelIds = {
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
     'Feed and drain lines': ['feedLines', 'lineMargins'],
     'Interface flanges': ['interfaceFlange'],
+    'Extension rings': ['extensionRings'],
     'Structural margins': ['margins'],
     'Fused part': ['fusedPart'],
     'Print check': ['fusedPart', 'printCheck'],

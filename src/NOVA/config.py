@@ -60,6 +60,7 @@ from .errors import InvalidInputError
 from .fusedPart import kernelsInstalled
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
 from .jacketShell import SHELLSIZINGMODES, readShellProfile
+from .materials import shellCurves
 from .channelSections import SECTIONFAMILIES
 from .voluteSections import SCROLLTYPES, VOLUTEPRINTABILITY, VOLUTESECTIONS
 from .ceaInterface import CEA
@@ -118,6 +119,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
         - Flanges to the injector and an extension (injectorFlange, extensionFlange, flangeSeal, etc.)
+        - Rings round a radiation-cooled extension (extensionRings, extensionRingCount, etc.)
         - Factors of safety for the structural margins (yieldFOS, ultimateFOS, pressureFOS)
         - Firings the hot wall is to stand (firingCycles)
 
@@ -162,7 +164,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         for key in ('plotsEnabled', 'export', 'fusedPart', 'printDatums',
                     'makeCoolingChannels', 'makeInletVolute', 'makeOutletVolute',
                     'inletVoluteSkirt', 'outletVoluteSkirt',
-                    'injectorFlange', 'extensionFlange',
+                    'injectorFlange', 'extensionFlange', 'extensionRings',
                     'filmCooling', 'makeRadiativeExtension', 'extensionCircuit'):
             if isinstance(inputsPath.get(key), bool):
                 inputsPath[key] = 'on' if inputsPath[key] else 'off'
@@ -476,6 +478,13 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.flangeBoltSize                 = sizeOr('flangeBoltSize')
         nozzle.flangeBoltCount                = valueOr('flangeBoltCount', None)
         nozzle.flangeThickness                = valueOr('flangeThickness', None)
+        # The rings that hold a radiation-cooled extension round (extensionRings), sized where unset
+        nozzle.extensionRings                 = nameOr('extensionRings', 'off')
+        nozzle.extensionRingCount             = valueOr('extensionRingCount', None)
+        nozzle.extensionRingWidth             = valueOr('extensionRingWidth', None)
+        nozzle.extensionRingHeight            = valueOr('extensionRingHeight', None)
+        nozzle.extensionStartPressure         = valueOr('extensionStartPressure', 101325.0)
+        nozzle.extensionSideLoad              = valueOr('extensionSideLoad', None)
         # Factors of safety a structural margin is written with, NASA-STD-5012C's unless set. An unset one
         # on pressure is the standard's for the line's bore
         nozzle.yieldFOS                       = valueOr('yieldFOS', 1.10)
@@ -862,6 +871,43 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 raise InvalidInputError(
                     message = f'{key} is a length [m] and must be positive, or null.',
                     parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m], or null')
+
+    # Rings hold up a radiation-cooled extension whose alloy has its strength on record against temperature
+    if nozzle.extensionRings not in ('on', 'off'):
+        raise InvalidInputError(
+            message = "extensionRings is 'on' or 'off'.", parameterName = 'extensionRings', value = nozzle.extensionRings,
+            validRange = 'on, off')
+    if nozzle.extensionRings == 'on':
+        if nozzle.makeRadiativeExtension != 'on':
+            raise InvalidInputError(
+                message = 'Rings go round a radiation-cooled extension, which is off. Switch makeRadiativeExtension on.',
+                parameterName = 'extensionRings', value = 'on', validRange = "'off' without makeRadiativeExtension")
+        try:
+            shellCurves(str(nozzle.extensionMaterial))
+        except KeyError as missing:
+            raise InvalidInputError(
+                message = f'The extension\'s rings are sized from its material\'s strength against temperature. {missing.args[0]}',
+                parameterName = 'extensionMaterial', value = nozzle.extensionMaterial,
+                validRange = 'C103 or a wall alloy, with extensionRings') from missing
+        count = nozzle.extensionRingCount
+        if count is not None and not (count >= 1 and float(count).is_integer()):
+            raise InvalidInputError(
+                message = 'extensionRingCount is a whole number of rings, one or more, or null for the fewest that hold.',
+                parameterName = 'extensionRingCount', value = count, validRange = '>= 1 [-], or null')
+        nozzle.extensionRingCount = None if count is None else int(count)
+        for key in ('extensionRingWidth', 'extensionRingHeight'):
+            if getattr(nozzle, key) is not None and not getattr(nozzle, key) > 0.0:
+                raise InvalidInputError(
+                    message = f'{key} is a length [m] and must be positive, or null.',
+                    parameterName = key, value = getattr(nozzle, key), validRange = '> 0 [m], or null')
+        if not nozzle.extensionStartPressure >= 0.0:
+            raise InvalidInputError(
+                message = 'extensionStartPressure is what the engine starts and stops in, zero for vacuum.',
+                parameterName = 'extensionStartPressure', value = nozzle.extensionStartPressure, validRange = '>= 0 [Pa]')
+        if nozzle.extensionSideLoad is not None and not nozzle.extensionSideLoad >= 0.0:
+            raise InvalidInputError(
+                message = 'extensionSideLoad is a force [N], zero or more, or null for an estimate.',
+                parameterName = 'extensionSideLoad', value = nozzle.extensionSideLoad, validRange = '>= 0 [N], or null')
 
     # A line leaves a volute's throat for one of the fittings NOVA holds dimensions of
     for side in ('inlet', 'outlet'):

@@ -582,6 +582,13 @@ class Nozzle:
         self.flangeBoltSize: str | None                    = None     # a metric coarse thread, None for the least metal
         self.flangeBoltCount: int | None                   = None     # [-] None for the least metal
         self.flangeThickness: float | None                 = None     # [m] of the ring, None for the least that holds
+        # The rings that hold a radiation-cooled extension round (extensionRings)
+        self.extensionRings                                = 'off'    # 'on' , 'off'
+        self.extensionRingCount: int | None                = None     # [-] None for the fewest that hold
+        self.extensionRingWidth: float | None              = None     # [m] along the axis, None for the least metal
+        self.extensionRingHeight: float | None             = None     # [m] off the shell, None for the least metal
+        self.extensionStartPressure                        = 101325.0 # [Pa] outside while the engine starts and stops
+        self.extensionSideLoad: float | None               = None     # [N] None for Schmucker's estimate
         # Factors of safety of the structural margins (structuralMargins)
         self.yieldFOS                                      = 1.10     # [-] on net section yield
         self.ultimateFOS                                   = 1.40     # [-] on net section ultimate
@@ -609,6 +616,7 @@ class Nozzle:
         self.inletLine: Any                           = None     # feedLines.FeedLine, the inlet volute's line
         self.outletLine: Any                          = None     # feedLines.FeedLine, the outlet volute's line
         self.interfaceFlanges: dict                   = {}       # of interfaceFlanges.InterfaceFlange by 'injector' and 'extension'
+        self.extensionRingSolution: Any               = None     # extensionRings.ExtensionRings
         self.structuralMargins: list | None           = None     # of structuralMargins.Margin, None where nothing is checked
         self.jacketShellNeeded: float | None          = None     # [m] uniform shell at which the jacket's least margin is zero
         self.hotWallLife: Any                         = None     # wallLife.HotWallLife, None where the alloy has no fatigue curve
@@ -1466,6 +1474,21 @@ class Nozzle:
         self.interfaceFlanges = checkInterfaceFlanges(self)
         self.keepMargins({'interfaceFlange'}, [margin for flange in self.interfaceFlanges.values() for margin in flange.margins])
 
+    def generateExtensionRings(self) -> None:
+
+        '''The rings round the radiation-cooled extension, with their margins (`extensionRings.checkExtensionRings`).'''
+
+        from .extensionRings import checkExtensionRings
+
+        found = checkExtensionRings(self)
+        if found is None:
+            return
+        self.extensionRingSolution, summary, warning = found
+        self.keepMargins({'extensionRings'}, self.extensionRingSolution.margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
     def checkHotWall(self) -> None:
 
         '''The hot wall over a channel, under pressure and under heat (`structuralMargins.checkHotWall`).'''
@@ -2070,7 +2093,7 @@ class Nozzle:
         # Read inputs
         self.setInputs(inputsPath = configPath)
         self.structuralMargins, self.jacketShellNeeded, self.hotWallLife = None, None, None
-        self.interfaceFlanges = {}
+        self.interfaceFlanges, self.extensionRingSolution = {}, None
 
         # A front end following the run (NOVA.progress) learns its stages before the first starts
         progress.plan(self.progressPlan())
@@ -2145,6 +2168,8 @@ class Nozzle:
 
             if self.makeRadiativeExtension == 'on':
                 self.generateRadiativeExtension()
+                if self.extensionRings == 'on':
+                    self.generateExtensionRings()
 
         with progress.stage('performance', 'Friction and performance'):
 

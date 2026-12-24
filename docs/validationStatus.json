@@ -149,6 +149,17 @@
                 {"path": "validation/interfaceFlange/README.md", "quote": "Cross-checked here; validated against a worked example in the tests."}
             ]
         },
+        "extensionRings": {
+            "name": "Extension stiffening rings",
+            "status": "compared",
+            "reference": "36 cylinders collapsed under outside pressure (Windenburg and Trilling, 1934, Table 3); 20 cylinders with light frames (Trilling, U.S. EMB Report 396, 1935); the J-2S's side loads (Schmucker, NASA TM-77395, Fig. 23); a finite-element solution of ringed shells, written for the purpose",
+            "result": "The 36 cylinders hold 0.99 to 2.00 times what a bay is given, 1.43 on average, with one under it by 1 percent. No framed cylinder falls under the lesser of its bay and its frames. The side load is calibrated on the J-2S: its mean value is within 13 percent of the measured one at 45 to 51 times the ambient pressure and 1.5 times it at the peak. The greatest stress in a ring is 0.95 to 1.28 times the formula's in finite elements, and the sizing allows 1.3.",
+            "gap": "A measured peak side load of an engine on a stand that does not move, and a collapse test of a cone with rings at temperature. The peak's shape and its suddenness are bounds that nothing measured checks; creep and vibration are not counted.",
+            "sources": [
+                {"path": "src/NOVA/extensionRings.py", "quote": "**The side load, calibrated, not validated.**"},
+                {"path": "validation/extensionRings/README.md", "quote": "The bays and rings are validated against collapse tests; the side load is calibrated on one engine."}
+            ]
+        },
         "voluteMargins": {
             "name": "Volute and roof margins",
             "status": "crossCheck",

@@ -361,8 +361,11 @@ def _extensionFlangeOn(config: dict) -> bool:
 def _anyFlange(config: dict) -> bool:
     return _injectorFlangeOn(config) or _extensionFlangeOn(config)
 
+def _extensionRingsOn(config: dict) -> bool:
+    return _radiativeExtensionOn(config) and config.get('extensionRings') in (True, 'on')
+
 def _factorsRead(config: dict) -> bool:
-    return _anyLine(config) or _shellSized(config) or _anyFlange(config)
+    return _anyLine(config) or _shellSized(config) or _anyFlange(config) or _extensionRingsOn(config)
 
 def _inletSupportOn(config: dict) -> bool:
     return _inletVoluteOn(config) and config.get('inletVolutePrintability') in ('thick', 'thin')
@@ -1052,6 +1055,28 @@ groups = [
               help = 'Wall temperature where the shell meets whatever is upstream. Empty makes '
                      'the joint adiabatic, which lets no heat out through the flange and is the '
                      'conservative reading of an unknown one.'),
+        Field('extensionRings', 'Stiffening rings', 'bool', default = False, showWhen = _radiativeExtensionOn,
+              fold = 'Stiffening rings',
+              help = 'Put rings round the shell that keep the air outside from buckling it while the engine '
+                     'starts and stops, and write the extension as a solid of its own. The material has to '
+                     'have its strength on record against temperature, which C103 has.'),
+        Field('extensionRingCount', 'Number of rings', 'int', default = None, showWhen = _extensionRingsOn,
+              fold = 'Stiffening rings',
+              help = 'Blank takes the fewest that hold, one of them at the exit. The bays between them are as '
+                     'long as leaves each the same margin.'),
+        Field('extensionRingWidth', 'Ring width', 'float', default = None, unit = 'm', showWhen = _extensionRingsOn,
+              fold = 'Stiffening rings', help = 'Along the axis, one for every ring. Blank sizes each.'),
+        Field('extensionRingHeight', 'Ring height', 'float', default = None, unit = 'm', showWhen = _extensionRingsOn,
+              fold = 'Stiffening rings', help = 'Off the shell, one for every ring. Blank sizes each.'),
+        Field('extensionStartPressure', 'Outside pressure at start and stop', 'float', default = 101325.0, unit = 'Pa',
+              showWhen = _extensionRingsOn, fold = 'Stiffening rings',
+              help = 'What pushes on the shell while the exhaust does not fill it. Sea level by default, which '
+                     'covers a test stand with no altitude cell; an engine that only ever starts in vacuum '
+                     'takes zero and needs no rings.'),
+        Field('extensionSideLoad', 'Side load', 'float', default = None, unit = 'N', showWhen = _extensionRingsOn,
+              fold = 'Stiffening rings',
+              help = 'The peak force across the axis as the exhaust separates unevenly. Blank takes '
+                     'Schmucker\'s estimate from the wall\'s pressure.'),
     ], collapsed = True, expandWhen = _radiativeExtensionOn),
 
     Group('Film Cooling', [

@@ -149,9 +149,21 @@ What is left: the preload's change as the joint cools and heats, which NOVA does
 
 ### S5. Extension stiffening rings
 
-A thin extension can buckle under external pressure. At a sea-level start the bell runs overexpanded, so the attached wall ahead of the separation point sits below ambient pressure on the inside. Separation then moves asymmetric side loads along the wall as it travels. Rings stiffen the extension. Their spacing and section come from the buckling of thin truncated cones (NASA SP-8019), with each ring's moment of inertia sized to hold a node between bays.
+A thin extension can buckle under the air outside it. At a sea-level start the bell runs overexpanded, so the wall ahead of the separation point sits well below ambient on the inside, and the separation puts a side load on the wall as it travels. `extensionRings` puts rings round the radiation-cooled extension that hold it round ([extensionRings.py](../src/NOVA/extensionRings.py)). It is off unless a configuration names it.
 
-NOVA already carries the inputs: the wall pressure along the bell, the Summerfield separation criterion (`separationPressureRatio`) and the radiative extension's shell temperature. The temperature matters because a ring runs cooler than the shell it stiffens, and the difference strains the joint.
+The pressure at each station is the most it carries through a start and a stop: the ambient less Schmucker's separation pressure where the exhaust reaches it at full chamber pressure, 0.3 of the ambient where it never does. A bay between two rings is a cone held round at its ends, by NASA SP-8019 with its knockdown of 0.75 and joined to the hoop's yield. The bays are as long as leaves each the same margin, and there are the fewest that hold. Each ring is a blade square to the axis, stiff enough not to buckle in its own plane under half a bay's pressure to either side.
+
+The side load sets most blades. Its peak is Schmucker's with the separation displaced over half the way round, counted twice because it comes suddenly. The shell takes a share by carrying it to the joint and the other rings, which leaves a ring as little as a tenth of what it would bend by alone. The results give the force and the moment the joint to the jacket has to take, which is what `extensionFlangeForce` and `extensionFlangeMoment` ask for.
+
+Everything is worked out at the shell's own solved temperature, as it is at shutdown. A ring radiates from both faces and runs up to 320 K cooler than its shell. The mismatch at a start, with the ring cold and the shell hot, is held against the alloy's elongation.
+
+The bay formula is held to 36 cylinders collapsed in 1934, of which one falls under it by 1 percent, and the rings' to 20 framed cylinders of 1935, of which none does. Finite elements of three ringed extensions put the greatest stress at a ring's edge at 0.95 to 1.28 times the formula's, which an allowance of 1.3 covers ([validation/extensionRings](../validation/extensionRings/README.md)). The side load is calibrated on the J-2S and not validated.
+
+On the methalox booster example, whose extension of C103 ends at 0.47 m radius, a 1.5 mm shell takes 5 rings of 2.1 to 3.0 mm by 21 to 31 mm, 7.9 kg on a shell of 21.2 kg. At 1 mm it takes 13, 13.0 kg on 14.1 kg. The kerolox F-1 example's 1 mm shell, 1.7 m in radius at the exit, is too thin for any number: NOVA draws none and names the 3.3 mm that rings can hold.
+
+The extension is a part of its own alloy, so it is not fused with the jacket. NOVA writes it with its rings as one solid, `Extension.step` and `Extension.stl`, and draws it in the 3D view.
+
+What is left: how the extension is made, since its rings overhang squarely and no print check covers it; the weld or braze of a ring; creep; and a vibration check.
 
 ### S6. Instrumentation ports
 

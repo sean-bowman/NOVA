@@ -1611,7 +1611,7 @@ def volutesFigure(nozzle):
     '''
 
     The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
-    lines, and the flanges at the jacket's ends, in one 3D assembly.
+    lines, the flanges at the jacket's ends and the ringed extension past it, in one 3D assembly.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1619,14 +1619,15 @@ def volutesFigure(nozzle):
     Returns:
     --------
     plotly.graph_objects.Figure or None
-        None when no volute and no flange was built.
+        None when no volute, no flange and no ringed extension was built.
 
     '''
 
     # A volute is built only onto the cooling channels; the flags ask for one, the objects say it was built
     inlet, outlet = getattr(nozzle, 'inletVolute', None), getattr(nozzle, 'outletVolute', None)
     flanges = getattr(nozzle, 'interfaceFlanges', None) or {}
-    if inlet is None and outlet is None and not flanges:
+    ringed = getattr(nozzle, 'extensionRingSolution', None)
+    if (inlet is None and outlet is None and not flanges and ringed is None) or getattr(nozzle, 'xChannel', None) is None:
         return None
 
     # The representative channel, rolled a quarter turn to the orientation the outlet volute's
@@ -1689,6 +1690,9 @@ def volutesFigure(nozzle):
         rims = np.vstack([np.vstack([rim, np.full((1, 3), np.nan)]) for rim in rims])
         figure.add_trace(go.Scatter3d(x = np.where(np.isfinite(rims[:, 0]), flange.printedFace, np.nan), y = rims[:, 1], z = rims[:, 2],
                                       mode = 'lines', line = dict(color = _color('text'), width = 3), hoverinfo = 'skip'))
+    if ringed is not None:
+        x, y, z = outlineSurface(ringed.outline)
+        figure.add_trace(go.Surface(x = x, y = y, z = z, colorscale = _solid(_color('orange')), opacity = 0.6, showscale = False))
     if getattr(nozzle, 'xInletPort', None) is not None:
         figure.add_trace(go.Surface(x = nozzle.xInletPort, y = nozzle.yInletPort, z = nozzle.zInletPort,
                                     colorscale = _solid(_color('accent')), opacity = 1, showscale = False))

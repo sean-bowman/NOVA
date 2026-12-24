@@ -996,9 +996,31 @@ _MATERIALCLASSES = {
             # conservative one, because lower emissivity means a hotter wall.
             'emissivity':      {'r512eCoatedOxidised': 0.7},                          # [-]
         },
+        # Each property against temperature, on its own grid. The strengths are minimums of recrystallized sheet
+        'curves': {
+            'yieldStrength':   ((20.0, 538.0, 649.0, 760.0, 871.0, 1093.0, 1371.0),                         # [degC]
+                                (276.0e6, 172.0e6, 159.0e6, 145.0e6, 131.0e6, 124.0e6, 55.0e6)),            # [Pa]
+            'tensileStrength': ((20.0, 538.0, 649.0, 760.0, 871.0, 1093.0, 1371.0),
+                                (386.0e6, 283.0e6, 283.0e6, 283.0e6, 283.0e6, 172.0e6, 76.0e6)),            # [Pa]
+            'elongation':      ((20.0, 538.0, 649.0, 760.0, 871.0, 1093.0, 1371.0),
+                                (20.0, 19.0, 15.0, 16.0, 20.0, 20.0, 20.0)),                                # [%]
+            'elasticModulus':  ((20.0, 1200.0), (90.0e9, 64.0e9)),                                          # [Pa]
+            'cte':             ((93.0, 204.0, 316.0, 427.0, 538.0, 649.0, 760.0, 871.0, 982.0, 1093.0, 1204.0),
+                                (6.8e-6, 7.0e-6, 7.0e-6, 7.2e-6, 7.2e-6, 7.4e-6, 7.4e-6, 7.6e-6, 7.7e-6, 7.9e-6,
+                                 8.1e-6)),                                                                  # [1/K]
+        },
         'maxUseTemperatureC': {'inert': 1400.0, 'oxidising': 400.0},
         'basis': 'literatureReview',
         'provenance': {
+            'curves':          ('Elastic modulus, mean expansion from room temperature, and the minimum strengths '
+                                'at room temperature and 1093 degC (386 and 172 MPa ultimate, 276 and 124 MPa '
+                                'yield, 20 percent elongation, recrystallized): Materion, Niobium C-103 Alloy for '
+                                'Space Exploration, data sheet. The strengths between, and at 1371 degC: the table of '
+                                'minimums on gsalloy.com, Niobium C-103 Alloy, 2026, which repeats Materion\'s at '
+                                'both of its temperatures and does not name its own source. At 1371 degC ATI Wah '
+                                'Chang\'s sheet gives 72 MPa yield and 90 MPa ultimate against the 55 and 76 '
+                                'kept here. Elongations over 20 percent are held at Materion\'s minimum.',
+                                'literatureReview'),
             'yieldStrength':   ('Wrought room-temperature values are the commonly quoted '
                                 'specification figures. The LPBF numbers are Mireles, Rodriguez, '
                                 'Gao and Philips, Additive Manufacture of Refractory Alloy C103 '
@@ -1034,10 +1056,8 @@ _MATERIALCLASSES = {
                                 'case, which is the right direction to be wrong in.',
                                 'literatureReview'),
         },
-        'notes': ('The classic radiatively cooled extension material. Its temperature-dependent '
-                  'strength is published only as a figure in the sources found, so no curve is '
-                  'stored; strength at 1093 degC is roughly 172 MPa ultimate, and elongation '
-                  'still exceeds 50 percent at 1371 degC.'),
+        'notes': ('The classic radiatively cooled extension material. Its strength against '
+                  'temperature is in \'curves\', read by `shellCurves`.'),
     },
 }
 
@@ -1622,6 +1642,53 @@ def materialProperty(material: str, propertyName: str, variant: str = None):
             material, propertyName, variant, sorted(properties[propertyName])))
 
     return properties[propertyName][variant]
+
+def shellCurves(material: str) -> dict:
+
+    '''
+
+    What a thin shell's strength is worked out from, against temperature.
+
+    Parameters:
+    -----------
+    material : str
+        A name from `availableMaterials()`, or a wall alloy's name or alias.
+
+    Returns:
+    --------
+    dict
+        'yieldStrength', 'tensileStrength' and 'elasticModulus' [Pa], 'cte' [1/K] and 'elongation' [%], each a
+        function of temperature [K] held at its nearest measured value outside the range it was measured
+        over; 'density' [kg/m^3]; and 'hottest' [K], the highest temperature its yield strength was measured at.
+
+    Raises:
+    -------
+    KeyError
+        If the material is on record without them: a laminate or a graphite has no yield strength.
+
+    '''
+
+    def curve(grid, values):
+        grid, values = np.asarray(grid, dtype = float) + units.DEGC_OFFSET, np.asarray(values, dtype = float)
+        return lambda temperature: np.interp(temperature, grid, values)
+
+    wallAlloy = resolveWallMaterialName(material)
+    if wallAlloy is not None:
+        stored, ultimate = wallMaterialCurves(wallAlloy), _ULTIMATESTRENGTH.get(wallAlloy)
+        if ultimate is None:
+            raise KeyError(f'{wallAlloy!r} carries no ultimate strength.')
+        grid = stored['temperatureK'] - units.DEGC_OFFSET
+        found = {name: curve(grid, stored[name]) for name in ('yieldStrength', 'cte', 'elongation')}
+        return {**found, 'tensileStrength': curve(ultimate['temperatureC'], ultimate['strength']),
+                'elasticModulus': curve([20.0], [stored['elasticModulus']]), 'density': stored['density'],
+                'hottest': float(stored['temperatureK'][-1])}
+
+    entry = materialProfile(material)
+    if 'curves' not in entry:
+        raise KeyError(f'{material!r} carries no strength against temperature. Those that do: '
+                       f'{sorted(name for name, held in _MATERIALCLASSES.items() if "curves" in held)} and the wall alloys.')
+    return {**{name: curve(*pair) for name, pair in entry['curves'].items()}, 'density': entry['density'],
+            'hottest': entry['curves']['yieldStrength'][0][-1] + units.DEGC_OFFSET}
 
 def surfaceEmissivity(material: str, condition: str = None):
 
