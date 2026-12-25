@@ -288,6 +288,46 @@ class TestItsSolid:
         assert (fusedPart.MeshPart(bodies).volume > bare.volume) == raised
         assert report['print']['prints']
 
+    @pytest.mark.parametrize('fault', ['loose', 'missing'])
+    def testAPieceTheKernelDropsIsJoinedAgain(self, fault, monkeypatch):
+
+        # A character left beside the part as a solid of its own, or left out, as the boolean can do without an error
+        from OCP.BRep import BRep_Builder
+        from OCP.TopAbs import TopAbs_SOLID
+        from OCP.TopoDS import TopoDS_Compound
+
+        from testPrintPreparation import throughChannels
+
+        strokes, _, _ = partMark.layoutOf(['0'], None, 0.5)
+        bodies = throughChannels(4.0)
+        bare = fusedPart.ExactPart(bodies).cut().shape
+        bodies.mark = wrapped(strokes = strokes)
+        part, places = fusedPart.ExactPart(bodies), []
+        build, join = part._wrapped, part._boolean
+
+        def built(mark) -> list:
+
+            places.append(mark.angle)
+            return build(mark)
+
+        def dropping(operation, arguments: list, tools: list):
+
+            if len(places) != 1:
+                return join(operation, arguments, tools)
+            builder, both = BRep_Builder(), TopoDS_Compound()
+            builder.MakeCompound(both)
+            for shape in arguments + (tools if fault == 'loose' else []):
+                builder.Add(both, shape)
+            return both
+
+        monkeypatch.setattr(part, '_wrapped', built)
+        monkeypatch.setattr(part, '_boolean', dropping)
+        shape = part.cut().shape
+        assert len(places) == 2 and (places[1] - places[0]) * bodies.mark.radius == pytest.approx(fusedPart.markNudge)
+        assert len(fusedPart._shapesOf(shape, TopAbs_SOLID)) == 1
+        added = fusedPart.sizesOf(shape)[0] - fusedPart.sizesOf(bare)[0]
+        assert added == pytest.approx(fusedPart.markedVolume(bodies.mark), rel = 1e-3)
+
     def testAPieceMissingFromTheExactPartIsFound(self, tmp_path):
 
         from testPrintPreparation import throughChannels

@@ -139,6 +139,7 @@ longestMarkEdge = 2.0           # [mm] of a facet of the part's mark
 markReach = 2.5                 # [mm] either side of a mark's face its surface is looked for in
 markHeightTolerance = 0.005     # [mm] of the exact part's surface from a mark's drawn height
 markTolerance = 0.01            # [-] of the volume a mark should have, over what the mesh's chords account for
+markAttempts, markNudge = 4, 0.01 # times the exact kernel joins the mark, and how far round it is moved each time [mm]
 largestFilled = 1.0             # [mm^3] of a hollow shut in where bodies cross, that is filled with metal
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
 childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
@@ -1528,13 +1529,28 @@ class ExactPart:
 
     def _marked(self) -> 'ExactPart':
 
-        '''The part's mark joined to it or cut from it, after everything else: it touches one face.'''
+        '''
+
+        The part's mark joined to it or cut from it, after everything else: it touches one face.
+
+        The boolean can leave a letter out, or beside the part as a solid of its own, and say nothing. Which letter depends
+        on where its edges fall to the last digits, so a mark that did not come out whole is joined again a hundredth of a
+        millimeter round the axis. One that never does is left for `buildPart`'s checks to name.
+
+        '''
 
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+        from OCP.TopAbs import TopAbs_SOLID
 
-        mark = self.bodies.mark
-        if mark is not None:
-            self.shape = self._boolean(BRepAlgoAPI_Fuse() if mark.raised else BRepAlgoAPI_Cut(), [self.shape], self._wrapped(mark))
+        mark, bare = self.bodies.mark, self.shape
+        if mark is None:
+            return self
+        solids = len(_shapesOf(bare, TopAbs_SOLID))
+        for attempt in range(markAttempts):
+            placed = replace(mark, angle = mark.angle + attempt * markNudge / mark.radius)
+            self.shape = self._boolean(BRepAlgoAPI_Fuse() if mark.raised else BRepAlgoAPI_Cut(), [bare], self._wrapped(placed))
+            if len(_shapesOf(self.shape, TopAbs_SOLID)) == solids and np.all(markedOffsets(self.shape, mark)[0] < markHeightTolerance):
+                break
         return self
 
     # -- Building bodies -- #
@@ -2098,6 +2114,20 @@ def markedHeights(shape, body: Wrapped, places: np.ndarray) -> np.ndarray:
         heights.append(markReach - min(met) if met else math.nan)
     return np.array(heights)
 
+def markedOffsets(shape, body: Wrapped) -> tuple:
+
+    '''
+
+    How far the exact part's surface is from its drawn height in the middle of every piece of a mark and of every bare patch
+    between them (`flatPoints`) [mm], infinite where there is no surface near, with how many of each there are.
+
+    '''
+
+    pieces, ground = flatPoints(body)
+    drawn = np.concatenate([np.full(len(pieces), body.depth if body.raised else -body.depth), np.zeros(len(ground))])
+    off = np.abs(markedHeights(shape, body, np.vstack([pieces, ground])) - drawn)
+    return np.where(np.isnan(off), np.inf, off), len(pieces), len(ground)
+
 def checkMarking(shape, body: Wrapped, mesh: MeshPart) -> dict:
 
     '''
@@ -2105,7 +2135,7 @@ def checkMarking(shape, body: Wrapped, mesh: MeshPart) -> dict:
     That a mark is whole on both parts: every piece of it and the bare face between them.
 
     A letter lost from the exact part changes neither its topology nor its size by enough to see, so the height of its
-    surface is measured in the middle of every piece and of every bare patch between them (`flatPoints`).
+    surface is measured in the middle of every piece and of every bare patch between them (`markedOffsets`).
 
     Returns:
     --------
@@ -2120,13 +2150,11 @@ def checkMarking(shape, body: Wrapped, mesh: MeshPart) -> dict:
 
     '''
 
-    pieces, ground = flatPoints(body)
-    drawn = np.concatenate([np.full(len(pieces), body.depth if body.raised else -body.depth), np.zeros(len(ground))])
-    off = np.abs(markedHeights(shape, body, np.vstack([pieces, ground])) - drawn)
-    wrong = int(np.count_nonzero(~(off < markHeightTolerance)))
+    off, pieces, ground = markedOffsets(shape, body)
+    wrong = int(np.count_nonzero(off >= markHeightTolerance))
     if wrong:
-        raise FusedPartError(f'The exact part does not carry the {body.name} as drawn: {wrong} of its {len(pieces)} pieces and '
-                             f'{len(ground)} bare patches do not stand at their height.', check = 'mark')
+        raise FusedPartError(f'The exact part does not carry the {body.name} as drawn: {wrong} of its {pieces} pieces and '
+                             f'{ground} bare patches do not stand at their height.', check = 'mark')
     # The mesh's facets stand inside the face by up to a chord round the axis and another along it, which a raised mark
     # fills and a sunk one lacks
     expected = markedVolume(body)
@@ -2134,7 +2162,7 @@ def checkMarking(shape, body: Wrapped, mesh: MeshPart) -> dict:
     if abs(difference) > limit:
         raise FusedPartError(f'The {body.name} changed the mesh part by {mesh.markVolume:.1f} mm^3 and is {expected:.1f} mm^3 as '
                              'drawn: something stands in its way, or it hangs off the face.', check = 'mark')
-    return {'pieces': len(pieces), 'barePatches': len(ground), 'heightError_mm': float(off.max()), 'volume_mm3': mesh.markVolume,
+    return {'pieces': pieces, 'barePatches': ground, 'heightError_mm': float(off.max()), 'volume_mm3': mesh.markVolume,
             'drawn_mm3': expected, 'difference': {'value': difference, 'limit': limit}}
 
 def correctedSizes(bodies: PartBodies, mesh: MeshPart, exact: 'ExactPart') -> tuple:
