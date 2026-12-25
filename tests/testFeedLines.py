@@ -569,9 +569,9 @@ class TestAnEngine:
         checks = engine.fusedPartReport['checks']
         assert checks['networks'] == {'found': 1, 'expected': 1} and checks['openings'] == {'found': 2, 'expected': 2}
         assert abs(checks['volumeDifference']['value']) < 2e-4
-        # One surface where the sealed engine has two, whose characteristics come to -60: each line's end
+        # One surface where the sealed engine has two, whose characteristics come to two less for each channel: each line's end
         # takes a disk from both, and each of the flange's bolt holes is a handle
-        assert checks['eulerCharacteristics']['exact'] == [-60 - 2 * 2 - 2 * engine.outletLine.fitting['holes']]
+        assert checks['eulerCharacteristics']['exact'] == [-2 * engine.nChannel - 2 * 2 - 2 * engine.outletLine.fitting['holes']]
 
     def testNothingInsideALineNeedsSupport(self, engine):
 

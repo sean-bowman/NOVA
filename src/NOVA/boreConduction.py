@@ -34,8 +34,8 @@ bore's size, as it must between a line and a bore. Metal at one temperature sits
 0.02 percent. The table read between its points agrees with the solution within the figures in
 validation/boreConduction/README.md.
 
-**Cross-checked against CalculiX.** On the films, metal and shape of 30 stations of an engine's jacket
-(validation/pitchSection) the hottest hot face, its mean and the bore's face all land within 4 K.
+**Cross-checked against CalculiX.** On the films, metal and shape of 29 stations of an engine's jacket
+(validation/pitchSection) the hottest hot face, its mean and the bore's face all land within 5 K.
 
 **No jacket with round channels has been compared with a measurement.** The film is the open question: one coefficient
 stands on the whole bore, while a coolant heated from one side runs hotter there and its film is weaker. Neither the

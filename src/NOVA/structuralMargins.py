@@ -113,16 +113,16 @@ of the jacket, whose solver reproduces Jeffery's exact stress over a pressurized
 within 0.12 percent (`validation/hotWall`): the beam's bending is 1.15
 to 2.6 times the solution's, on the safe side in every case. The thermal strain is held to an elastic-plastic
 solution of the shipped engine's sections through three firings (`validation/pitchSection`). The strain range over a round
-channel's middle, on the mean across the wall, is at most 0.97 of the free mismatch, and on the bore's face at most 1.8 of
-it over channels 4 to 9 walls wide under a hot face at 800 K. At 916 K it comes to 2.0, which is `strainGathers`, so that
-factor is calibrated on such sections and not validated. The wall temperature it multiplies agrees with theirs within 3 K.
+channel's middle, on the mean across the wall, is at most 0.98 of the free mismatch, and on the bore's face at most 1.8 of
+it over channels 4 to 9 walls wide under a hot face at 800 K. At 914 K it comes to 2.0, which is `strainGathers`, so that
+factor is calibrated on such sections and not validated. The wall temperature it multiplies agrees with theirs within 5 K.
 Life under repeated firings is `wallLife`'s.
 
 **The ribs' tension is cross-checked, not validated.** Every section of the shipped engine's bell collapses with its ribs, in a
 finite-element limit analysis that puts it at 1.12 to 1.20 times the pressure the closed form gives (`validation/pitchSection`).
 
 **The ring, the hot wall's bending and the ribs together err to the safe side.** The same analysis has all three in one
-solution. At each of 30 sections of the shipped engine it carries 1.1 to 1.6 times what the least of the closed forms
+solution. At each of 29 sections of the shipped engine it carries 1.1 to 1.8 times what the least of the closed forms
 gives.
 
 **The skirt's check is a bound, unvalidated.** Its test holds the bound over two rings tied together at
@@ -150,8 +150,8 @@ __all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'channelRibs', 'channelSpan
            'equivalentWall', 'extensionPush', 'hotWallMargins', 'jacketMargins',
            'jacketShellNeeded', 'jacketShellProfile', 'jacketStationMargins', 'jacketStresses', 'junctionStress',
            'junctionWall', 'ligamentRatio', 'lineLoadStress', 'lineMargins', 'lineMomentCapacity', 'pressureAllowable', 'pressureFactor',
-           'ribMargins', 'ringLoads', 'roofFrame', 'roofStress', 'roofStressRatio', 'roofWallRatio', 'sectionModulus', 'skirtMargins',
-           'strengths', 'voluteMargins', 'wallFamilies', 'wallFor', 'wallStress', 'worst']
+           'ribMargins', 'ringLoads', 'roofFrame', 'roofStress', 'roofStressRatio', 'roofWallRatio', 'sectionModulus', 'safetyFactorsOf',
+           'skirtMargins', 'strengths', 'voluteMargins', 'wallFamilies', 'wallFor', 'wallStress', 'worst']
 
 INCH = 0.0254               # [m]
 smallLine = 2.0 * INCH      # [m] bore up to which Table 1's note 4 asks for a pressurized system's factors
@@ -1007,6 +1007,12 @@ def extensionPush(outerRadius, wallPressure) -> float:
         return 0.0
     return float(np.sum(0.5 * (push[:-1] + push[1:]) * math.pi * np.diff(outer**2)))
 
+def safetyFactorsOf(source) -> SafetyFactors:
+
+    '''The factors of safety a configuration sets, the standard's where it sets none.'''
+
+    return SafetyFactors(float(source.yieldFOS or 1.10), float(source.ultimateFOS or 1.40), source.pressureFOS)
+
 def ringLoads(source) -> dict | None:
 
     '''
@@ -1046,7 +1052,7 @@ def ringLoads(source) -> dict | None:
         temperature = temperature.copy()
         temperature[circuit.down.stations] = np.maximum(temperature[circuit.down.stations], beside)
     warmest = max(293.15, float(source.coolantInitialTemperature), float(source.coolantExitTemperature or 0.0))
-    factors = SafetyFactors(float(source.yieldFOS or 1.10), float(source.ultimateFOS or 1.40), source.pressureFOS)
+    factors = safetyFactorsOf(source)
     return {'axial': axial, 'gasRadius': radius, 'gasPressure': pressure, 'channelDepth': depth,
             'hotWallTemperature': temperature, 'hotWall': float(source.hotWallThickness),
             'coolantPressure': float(source.coolantInitialPressure), 'shellTemperature': warmest,
@@ -1261,32 +1267,55 @@ def channelSpans(nozzle) -> tuple | None:
     depth = np.asarray(depth, dtype = float)
     if nozzle.channelType == 'rectangular':
         _, coldWall = parallelOffset(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed, nozzle.hotWallThickness)
-        width = rectangularWidth(coldWall, nozzle.nChannel, nozzle.infillThickness)
+        width = rectangularWidth(coldWall, nozzle.nChannel, nozzle.infillThickness, ribRatios(nozzle))
     elif nozzle.channelType == 'helical':
         width = depth / float(nozzle.channelAspectRatio or 1.0)
     else:
         return depth, 0.5 * depth
     return width, np.minimum(float(nozzle.channelCornerRadius or 0.0), 0.5 * np.minimum(width, depth))
 
+def ribRatios(source):
+
+    '''The ribs' thickness over the width beside them that a pass was laid out to at each station (`jacketRibs`) [-], zero where they are uniform.'''
+
+    import numpy as np
+
+    ratio = getattr(source, 'channelRibRatio', None)
+    return np.zeros(len(source.xRegenNozzleTrimmed)) if ratio is None else np.asarray(ratio, dtype = float)
+
+def splitAlongWall(nozzle):
+
+    '''How far through a channel split each station of the jacketed wall is [-], None without one. The built line's own is on its own stations.'''
+
+    solved = getattr(nozzle, 'channelSizingSolution', None)
+    return getattr(nozzle if solved is None else solved, 'channelSplitBlend', None)
+
 def wallFamilies(nozzle) -> list:
 
     '''
 
-    The channels that cool the wall, one entry a pass: stations, the channels' width and corner radius [m], the rib beside
-    each less any corner [m], and the metal's temperature at the ligament's two faces [K].
+    The channels that cool the wall, one entry a pass: stations, the channels' width and corner radius [m], their pitch round
+    the cold wall square to the channel [m], the cosine of the channels' lean, the metal's temperature at the ligament's two
+    faces [K] and the thickness over width their ribs were laid out to [-].
+
+    A channel that leans round the wall has less than its share of the circumference, by the cosine the solve laid it out on.
 
     '''
 
     import numpy as np
 
+    from .channelSections import helicalSpacing
+    from .geometryTools import parallelOffset
+
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
     every = np.arange(len(nozzle.xRegenNozzleTrimmed))
     if circuit is None:
         width, corner = channelSpans(nozzle)
-        families = [(every, width, corner, nozzle.channelThermalResults)]
+        families = [(every, width, corner, nozzle.channelThermalResults, nozzle)]
     else:
         families = [(entry.stations, 2.0 * np.asarray(entry.state.channelRadius, dtype = float),
-                     np.asarray(entry.state.channelRadius, dtype = float), entry.results) for entry in (circuit.up, circuit.down)]
+                     np.asarray(entry.state.channelRadius, dtype = float), entry.results, entry.state)
+                    for entry in (circuit.up, circuit.down)]
     if nozzle.channelType == 'circle':
         # Round the wall the channels sit side by side, the two passes' between each other where both run
         count = np.full(len(every), float(nozzle.nChannel))
@@ -1294,18 +1323,23 @@ def wallFamilies(nozzle) -> list:
             count[:] = 0.0
             for entry in (circuit.up, circuit.down):
                 count[entry.stations] += entry.channelCount
-        blend = getattr(nozzle, 'channelSplitBlend', None)
+        blend = splitAlongWall(nozzle)
         if blend is not None:
             count = np.where(np.asarray(blend, dtype = float) > 0.0, 2.0 * count, count)
         pitch = 2.0 * np.pi * (np.asarray(nozzle.rRegenNozzleTrimmed, dtype = float) + nozzle.hotWallThickness) / count
     else:
-        pitch = families[0][1] + float(nozzle.infillThickness)
+        _, coldWall = parallelOffset(nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed, nozzle.hotWallThickness)
+        angle = float(nozzle.channelHelixAngle) if nozzle.channelType == 'helical' else 0.0
+        pitch = helicalSpacing(coldWall, nozzle.nChannel, angle)
     found = []
-    for stations, width, corner, results in families:
+    for stations, width, corner, results, laidOut in families:
+        lean = getattr(laidOut, 'channelLean', None) if nozzle.channelType == 'circle' else None
+        lean = np.ones(len(stations)) if lean is None else np.asarray(lean, dtype = float)
         surface = np.asarray(results.get('metalWallTemperature', results['wallTemperature']), dtype = float)
         found.append({'stations': np.asarray(stations), 'width': np.asarray(width, dtype = float),
                       'corner': np.broadcast_to(np.asarray(corner, dtype = float), np.shape(width)),
-                      'pitch': pitch[stations], 'gasSide': surface,
+                      'pitch': pitch[stations] * lean, 'lean': lean,
+                      'ribRatio': ribRatios(laidOut), 'gasSide': surface,
                       'coolantSide': np.asarray(results['coldWallTemperature'], dtype = float)})
     return found
 
@@ -1316,21 +1350,22 @@ def channelRibs(nozzle) -> list | None:
     What holds the shell to the hot wall, one entry a pass: the stations, the width the coolant opens [m], the rib that
     holds across it [m] and the metal's temperature at the rib's root [K]; None where the channels are not solved.
 
-    A rib between circles is thinnest at their middle, where it is the pitch less the diameter. Where a channel splits, both
-    daughters pull on the one rib until they stand clear of each other. The packing never leaves a rib under
-    `infillThickness`, so none is read thinner.
+    A rib between circles is thinnest at their middle, where it is the pitch less the diameter, both square to the channel.
+    Where a channel splits, both daughters pull on the one rib until they stand clear of each other. The packing never leaves
+    a rib under `infillThickness`, or under the thickness it was sized to (`jacketRibs`), so none is read thinner.
 
     '''
 
     import numpy as np
 
     from .channelSplit import splitSeparation
+    from .jacketRibs import ribBeside
 
     if channelSpans(nozzle) is None or 'coldWallTemperature' not in (getattr(nozzle, 'channelThermalResults', None) or {}):
         return None
-    found, blend = [], getattr(nozzle, 'channelSplitBlend', None)
+    found, blend = [], splitAlongWall(nozzle)
     for family in wallFamilies(nozzle):
-        stations, opened, least = family['stations'], family['width'], float(nozzle.infillThickness)
+        stations, opened, ratio = family['stations'], family['width'], family['ribRatio']
         if nozzle.channelType == 'circle':
             coldWall = np.asarray(nozzle.rRegenNozzleTrimmed, dtype = float)[stations] + nozzle.hotWallThickness
             middle = coldWall + 0.5 * opened
@@ -1338,11 +1373,10 @@ def channelRibs(nozzle) -> list | None:
             if blend is not None:
                 split = np.asarray(blend, dtype = float)[stations]
                 pitch = np.where(split > 0.0, 2.0 * pitch, pitch)
-                opened = np.minimum(2.0 * opened, opened + splitSeparation(split, middle, nozzle.nChannel))
-            rib = np.maximum(pitch - opened, least)
+                opened = np.minimum(2.0 * opened, opened + family['lean'] * splitSeparation(split, middle, nozzle.nChannel))
+            rib = np.maximum(pitch - opened, ribBeside(opened, float(nozzle.infillThickness), ratio))
         else:
-            between = getattr(nozzle, 'channelRibThickness', None)
-            rib = np.full(len(opened), least) if between is None else np.maximum(np.asarray(between, dtype = float)[stations], least)
+            rib = np.maximum(family['pitch'] - opened, ribBeside(opened, float(nozzle.infillThickness), ratio))
         found.append({'stations': stations, 'opened': opened, 'rib': rib, 'temperature': family['coolantSide']})
     return found
 
@@ -1415,7 +1449,8 @@ def checkRibs(nozzle) -> tuple | None:
     least, warning = worst(margins), None
     if least.value < 0.0:
         warning = (f'The ribs between the channels have a negative margin, {least.value:+.2f} on {least.mode} at '
-                   f'{least.check.removeprefix("rib in tension at ")}; thicker ribs (infillThickness) or narrower channels raise it.')
+                   f'{least.check.removeprefix("rib in tension at ")}; ribs sized to the check (ribSizing), thicker '
+                   f'ones (infillThickness) or narrower channels raise it.')
     return margins, f'  Jacket ribs: least margin {least.value:+.2f} ({least.check}, {least.mode})', warning
 
 def checkHotWall(nozzle) -> tuple | None:

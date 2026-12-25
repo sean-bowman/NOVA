@@ -58,8 +58,8 @@ def engineCases(nozzle) -> dict:
     for number, (family, ribs, solved) in enumerate(zip(wallFamilies(nozzle), channelRibs(nozzle), results)):
         for j, k in enumerate(family['stations']):
             radius, width = float(loads['gasRadius'][k]), float(family['width'][j])
-            # How many such pitches would go round
-            count = 2.0 * math.pi * radius / float(np.asarray(solved['channelPitch'])[j])
+            # How many such pitches, square to the channel round the cold wall, would go round
+            count = 2.0 * math.pi * (radius + wall) / float(family['pitch'][j])
             # A circle is as deep as it is wide; the ring check's depth is the deeper pass's
             depth = width if nozzle.channelType == 'circle' else float(loads['channelDepth'][k])
             corner = float(family['corner'][j])

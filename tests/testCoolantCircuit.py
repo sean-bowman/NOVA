@@ -115,6 +115,24 @@ def coolantEnthalpy(coolant, temperature, pressure):
 
     return float(np.atleast_1d(fluidProps(coolant, 'TP', 'H', temperature, pressure))[0])
 
+class TestTheLaidOutChannels:
+
+    def testASinglePassLeavesTheInfillBetweenLeaningChannels(self, jacket):
+
+        nozzle, *_ = jacket
+        x, r, wrap = (np.asarray(values) for values in (nozzle.xChannelCenterline2D, nozzle.rChannelCenterline2D, nozzle.wrapAngles))
+        # A station's lean is the turn round the axis that reaches it over the length along the wall
+        cosine = np.cos(np.arctan2(r[1:] * np.abs(np.diff(wrap)), np.hypot(np.diff(x), np.diff(r))))
+        rib = 2.0 * np.pi * r[1:] / nozzle.nChannel * cosine - 2.0 * np.asarray(nozzle.channelRadius)[1:]
+        leaning = cosine < 0.995
+        assert np.count_nonzero(leaning) > 5
+        assert rib[leaning] == pytest.approx(np.full(np.count_nonzero(leaning), nozzle.infillThickness), rel = 0.06)
+
+    def testTwoPassesAreSolvedStraightAsTheyAreBuilt(self, twoPass):
+
+        for entry in (twoPass.down, twoPass.up):
+            assert np.all(entry.state.dcrData['helixPath'] == 0.0)
+
 class TestATwoPassJacket:
 
     def testTheFlowSplitsInTheRatioAskedFor(self, twoPass, jacket):
@@ -246,7 +264,7 @@ def testTheAcceleratedAndThePlainIterationSettleTogether(twoPass, twoPassPlain):
 
 ONEANDAHALF = dict(regenTruncationType = 'er', regenTruncationValue = 10.0, makeRadiativeExtension = False,
                    makeInletVolute = False, makeOutletVolute = True, filmCooling = False,
-                   numCrossSections = 30, nChannel = 30, coolantCircuit = 'oneAndHalfPass',
+                   numCrossSections = 30, nChannel = 48, coolantCircuit = 'oneAndHalfPass',
                    coolantInletAreaRatio = 3.0)
 
 @pytest.fixture(scope = 'module')
@@ -275,7 +293,7 @@ class TestAOneAndAHalfPassJacket:
 
         circuit = oneAndAHalf.coolantCircuitSolution
         pitch = np.asarray(circuit.up.state.pitchChannelCount)
-        assert np.all(pitch[:circuit.down.stations[0]] == 30) and np.all(pitch[circuit.down.stations] == 60)
+        assert np.all(pitch[:circuit.down.stations[0]] == 48) and np.all(pitch[circuit.down.stations] == 96)
 
 class TestTheCircuitRefusals:
 

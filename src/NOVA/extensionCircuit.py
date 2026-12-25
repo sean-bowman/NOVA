@@ -380,7 +380,7 @@ def _sizingState(state: ExtensionCircuitState, stations: np.ndarray, direction: 
     sizing.coolant = state.extensionCoolant
     sizing.coolantMassFlow = float(state.extensionCoolantMassFlow)
     sizing.coolantInitialTemperature = float(state.extensionCoolantInitialTemperature)
-    sizing.coolantInitialPressure = float(state.extensionCoolantInitialPressure)
+    sizing.coolantInitialPressure = sizing.ribPressure = float(state.extensionCoolantInitialPressure)
     sizing.jacketFlowDirection = direction
     sizing.gasSideAxialModel = 'uniform'
     sizing.gasCoefficientProfile = None

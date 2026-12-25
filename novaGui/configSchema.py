@@ -314,6 +314,9 @@ def _rectangularOrHelicalChannels(config: dict) -> bool:
 def _manualChannelSizing(config: dict) -> bool:
     return _coolingOn(config) and config.get('channelSizingMode') == 'manual'
 
+def _ribsSized(config: dict) -> bool:
+    return _coolingOn(config) and config.get('ribSizing') == 'sized'
+
 def _shellProfile(config: dict) -> bool:
     return _coolingOn(config) and config.get('shellSizing') == 'profile'
 
@@ -732,8 +735,19 @@ groups = [
               showWhen = _coolingOn, help = 'Combustion-side wall thickness.'),
         Field('infillThickness', 'Rib thickness', 'float', default = None, unit = 'm',
               showWhen = _coolingOn,
-              help = 'Rib between neighboring channels. A rectangular channel\'s rib is exactly this at the wall; '
-                     'a helical channel\'s rib varies and never falls below it.'),
+              help = 'Rib between neighboring channels. Uniform ribs are this thick everywhere; a sized rib is '
+                     'never thinner, so it is the thinnest the process prints. A helical channel\'s rib varies '
+                     'and never falls below it.'),
+        Field('ribSizing', 'Rib sizing', 'choice',
+              choices = [('Uniform', 'uniform'), ('Sized to the rib check', 'sized')],
+              default = 'uniform', showWhen = _coolingOn,
+              help = 'The coolant pushes the shell off the hot wall over the width of a channel, and the rib '
+                     'beside it holds the two together. A sized rib is the thinnest at each station whose '
+                     'check meets the rib margin, so it is thick beside the wide channels of the bell and the '
+                     'least at the throat. The channel gives up the width.'),
+        Field('ribMargin', 'Rib margin', 'float', default = 0.0, showWhen = _ribsSized, advanced = True,
+              help = 'The least margin of safety the rib check meets at every station of a jacket with sized '
+                     'ribs. Zero meets NASA-STD-5012C with the factors of safety in the Volutes group.'),
         Field('shellThickness', 'Shell thickness', 'float', default = None, unit = 'm',
               showWhen = _coolingOn,
               help = 'The closeout over the channels. A uniform shell is this thick everywhere; a sized '

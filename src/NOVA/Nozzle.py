@@ -213,7 +213,11 @@ class Nozzle:
         Channels around the circumference [-].
     hotWallThickness, shellThickness, infillThickness : float
         Wall between coolant and exhaust, outer shell, and material left between neighboring
-        channels [m]. A sized shell is never thinner than shellThickness.
+        channels [m]. A sized shell is never thinner than shellThickness, nor a sized rib than
+        infillThickness.
+    ribSizing, ribMargin
+        How the ribs between the channels are set: 'uniform' at infillThickness, or 'sized' to the
+        rib check's margin at every station (jacketRibs).
     shellSizing, shellProfile, shellProfileKey, shellMargin
         How the shell runs along the jacket: 'uniform' at shellThickness, a 'profile' of
         [key, thickness] pairs in the key named, or 'sized' to the ring check's margin at every
@@ -445,6 +449,8 @@ class Nozzle:
         self.numCSPointsChannel: int | None           = None     # [int]
         self.numCrossSections: int | None             = None     # [int]f
         self.infillThickness                          = None     # [m]
+        self.ribSizing: str                           = 'uniform'  # 'uniform' or 'sized' (jacketRibs)
+        self.ribMargin: float                         = 0.0      # [-] the least margin a sized rib meets at every station
 
         # dynamicChannelRadii
         self.dcrData                                  = {}
@@ -464,6 +470,8 @@ class Nozzle:
         self.channelHelixAngle: float | None          = None     # [deg], helices
         self.channelAspectRatio: float | None         = None     # [-], helices
         self.channelRibThickness: np.ndarray | None   = None     # [m]
+        self.channelRibRatio: np.ndarray | None       = None     # [-] the rib's thickness over the width beside it
+        self.channelLean: np.ndarray | None           = None     # [-] cosine of the channel's angle round the wall
         self.channelWidth: np.ndarray | None          = None     # [m]
         self.channelDepth: np.ndarray | None          = None     # [m]
         self.channelWallTemperature: np.ndarray | None = None    # [K]

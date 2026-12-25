@@ -149,7 +149,7 @@ class TestTheEndWall:
 
 MANIFOLD = dict(regenTruncationType = 'er', regenTruncationValue = 10.0, makeRadiativeExtension = False,
                 makeInletVolute = True, makeOutletVolute = True, filmCooling = False,
-                numCrossSections = 30, nChannel = 30, coolantCircuit = 'oneAndHalfPass',
+                numCrossSections = 30, nChannel = 48, coolantCircuit = 'oneAndHalfPass',
                 coolantInletAreaRatio = 3.0, inletManifoldVelocity = 15.0)
 
 @pytest.fixture(scope = 'module')

@@ -1000,7 +1000,13 @@ Every run, in either mode, records the profile it built as the configuration ent
 
 ### Wrapping the channel
 
-A circle does not fill its share of the circumference, so it is wrapped around the wall: Kineo's Algorithm (named for Kineo, who wrote it and is the only person who really knows how it works) turns each station through the angle that makes the channel's projection fill its pitch, so there are no gaps between channels.
+A circle does not fill its share of the circumference, so it is wrapped around the wall: Kineo's Algorithm (named for Kineo, who wrote it and is the only person who really knows how it works) turns each station through the angle at which the channel and its rib fill the pitch square to them:
+
+$$
+\cos\psi = {2r + t_{rib} \over 2\pi R / N - d}
+$$
+
+with $r$ the channel's radius, $t_{rib}$ the rib beside it, $R$ the radius of the channel's centerline and $d$ the separation of a split channel's daughters. So the rib between two leaning channels is the one asked for. The channels of a two-pass or a one-and-a-half-pass jacket run straight, in the solve as in the part.
 
 A rectangle fills its pitch by construction, so it runs straight.
 
@@ -1028,8 +1034,22 @@ $$
 
 with $w$ the width across the wall, $d$ the depth outward from it, and $r_c$ the corner radius, clamped to half the smaller side. Each family sets $w$ and $d$ its own way:
 
-- **Rectangular:** the width fills the pitch at the cold wall less the rib, $w = 2\pi r_{cw} / N - t_{infill}$, so the rib at its root is exactly `infillThickness`, and the depth $d = 2 \cdot$ `channelRadius` is sized.
-- **Helical:** the passes sit $s = 2\pi r_{cw} \cos\phi / N$ apart measured across the channel. The width is sized, the depth is `channelAspectRatio` times it, and the rib is what the spacing leaves, $t_{rib} = s - w$, never less than `infillThickness`.
+- **Rectangular:** the width fills the pitch at the cold wall less the rib, $w = 2\pi r_{cw} / N - t_{rib}$, so the rib at its root is exactly $t_{rib}$, and the depth $d = 2 \cdot$ `channelRadius` is sized.
+- **Helical:** the passes sit $s = 2\pi r_{cw} \cos\phi / N$ apart measured across the channel. The width is sized, the depth is `channelAspectRatio` times it, and the rib is what the spacing leaves, $s - w$, never less than $t_{rib}$.
+
+### The ribs
+
+The coolant's pressure pushes the shell off the hot wall over a channel's width, and the rib beside it holds the two together. A rib of thickness $t_{rib}$ beside a width $w$ meets its check with a margin $m$ where
+
+$$
+t_{rib} \ge k\,w, \qquad k = p_c (1 + m) \max\left({FS_y \over F_y}, {FS_u \over F_u}\right)
+$$
+
+with $p_c$ the coolant's pressure at the jacket's inlet and the strengths at the temperature of the metal at the rib's root. `ribSizing` says how thick the ribs stand: `uniform` is `infillThickness` everywhere, and `sized` is the larger of that and $k\,w$, with $m$ given by `ribMargin`. The widest channel in a pitch $P$ is then the lesser of $P - t_{infill}$ and $P / (1 + k)$. The root's temperature follows the channel's size, so the march solves a station, reads $k$ off it and solves it again until $k$ stands still.
+
+![The ribs along the shipped engine's jacket](../featureShowcase/jacketRibs.png)
+
+*The ribs between the shipped engine's channels at each station, one thickness from end to end and sized to their check, with the margin each leaves on yield.*
 
 ### The jacket
 
@@ -1113,7 +1133,7 @@ What a rough wall is allowed to do to the heat transfer is the least settled par
 
 The two hardware comparisons bracket the answer rather than agreeing on it. Carlile and Quentmeyer's wall temperatures want more coolant-side heat transfer than a smooth wall gives: crediting nothing puts 2 of their 13 measurements below the predicted band. The hydrogen coefficients of TN D-7207 want less: against those, crediting nothing lands nearest and the default runs 1.4 to 1.8 times high. A coefficient that is too high cools the wall, so the two datasets pull in opposite directions, and the default sits between them. The accounts are in [carlileQuentmeyer_2026-09-22.md](./reports/carlileQuentmeyer_2026-09-22.md) and [coolantSideAgainstTND7207_2026-09-22.md](./reports/coolantSideAgainstTND7207_2026-09-22.md).
 
-The wall behind a round channel is cross-checked and not validated. The conduction reproduces a row of line sinks, the film alone and a plain slab in closed form ([validation/boreConduction](../validation/boreConduction/README.md)). On the films, metal and shape of 30 sections of the shipped engine's jacket, CalculiX puts the hot face's highest within 3 K of NOVA's ([validation/pitchSection](../validation/pitchSection/README.md)). What neither can say is how the film varies round the bore. One coefficient stands on all of it, and a coolant heated from one side runs hotter there and cools less. No jacket with round channels has been compared with a measurement.
+The wall behind a round channel is cross-checked and not validated. The conduction reproduces a row of line sinks, the film alone and a plain slab in closed form ([validation/boreConduction](../validation/boreConduction/README.md)). On the films, metal and shape of 29 sections of the shipped engine's jacket, CalculiX puts the hot face's highest within 5 K of NOVA's ([validation/pitchSection](../validation/pitchSection/README.md)). What neither can say is how the film varies round the bore. One coefficient stands on all of it, and a coolant heated from one side runs hotter there and cools less. No jacket with round channels has been compared with a measurement.
 
 Three more things the model does not see, and it is the onus of the designer to allow for them:
 

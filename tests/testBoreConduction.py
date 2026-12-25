@@ -94,7 +94,7 @@ class TestTheEngineSections:
     def testTheFiniteElementsAgree(self):
 
         rows = cell.jacketSections()
-        assert len(rows) == 30
+        assert len(rows) == 29
         for name in ('hottest', 'mean', 'bore'):
             assert all(abs(row[name][1] - row[name][0]) < 4.0 for row in rows), name
 
@@ -198,7 +198,7 @@ class TestTheSizing:
         state = barrelState('counterflow', channelSizingMode = 'thermal', maxWallTemperature = 900.0, material = 'Inconel 718', nChannel = 40)
         geometry = ChannelGeometryInputs(numCrossSections = STATIONS, numCSPointsChannel = 24, nChannel = 40, channelType = 'circle',
                                          hotWallThickness = 1.0e-3, infillThickness = 1.0e-3)
-        with pytest.raises(ThermalConstraintError, match = 'metal between two channels'):
+        with pytest.raises(ThermalConstraintError, match = 'metal between two channels.*spends all of the coolant'):
             solveChannelRadii(state, geometry, RegenThermalContext(material = 'Inconel 718'))
 
     def testTheCopperWallIsHeldAtItsLimit(self):

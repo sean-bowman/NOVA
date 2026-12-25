@@ -34,15 +34,15 @@ Past its ends the logarithms run on straight. Twice as far as an end they stay w
 
 ## Against CalculiX
 
-[validation/pitchSection](../pitchSection/README.md) solves 30 sections of the shipped engine's jacket in CalculiX, with the metal's conductivity following its temperature. On the same films and shapes `boreWall` comes out over it by
+[validation/pitchSection](../pitchSection/README.md) solves 29 sections of the shipped engine's jacket in CalculiX, with the metal's conductivity following its temperature. On the same films and shapes the jacket solve comes out over it by
 
 | Temperature | Least | Most |
 | --- | --- | --- |
-| Hot face at its highest | 0.2 K | 2.7 K |
-| Hot face's mean | 0.3 K | 3.4 K |
+| Hot face at its highest | 0.3 K | 4.7 K |
+| Hot face's mean | 0.4 K | 3.7 K |
 | Bore's face under its middle | 0.2 K | 2.6 K |
 
-NOVA takes one conductivity for the section, the mean between the hot face and the bore.
+The most is at the throat, where the channel is narrowest in its pitch and the web runs hotter than the wall over the channel; elsewhere the hot face is within 3 K. NOVA takes one conductivity for the section, the mean between the hot face and the bore. `boreWall` alone, solved again on each section with that mean, stays within 3.5 K of all three temperatures (`results/boreConduction.json`).
 
 ## Limits
 

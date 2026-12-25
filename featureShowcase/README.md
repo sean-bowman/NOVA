@@ -31,6 +31,7 @@ python featureShowcase/buildCoolingShowcase.py     # the shipped engine and the 
 python featureShowcase/buildPrintShowcase.py       # the fused part's print check on each engine, about 25 minutes
 python featureShowcase/buildLineShowcase.py        # the feed and drain lines on the shipped engine, about 3 minutes
 python featureShowcase/buildFlangeShowcase.py      # the flanges to the injector and an extension, about 3 minutes
+python featureShowcase/buildJacketRibs.py          # the ribs between the shipped engine's channels, about three minutes
 python featureShowcase/buildWallLife.py            # the firings the shipped engine's hot wall lasts, about a minute
 python featureShowcase/buildFamiliesReportFigures.py  # figures for the contour families report
 python featureShowcase/buildCalorimeter40k.py figures # figures for the 40k calorimeter report
@@ -66,6 +67,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `interfaceFlanges.png` | The shipped nozzle with the flanges it bolts to its injector and to an extension by, in half section, and each joint through a bolt hole: the metal as printed, what is machined off its face, the seal's gland and the hole |
 | `roofCrown.png` | The two walls a roofed volute section can carry, sized to the shipped outlet volute's pressure: one uniform, one thickening toward the roof's apex, and the stress each carries from the apex round to the bottom ([validation/roofBending](../validation/roofBending/README.md)) |
 | `boreConduction.png` | The wall behind a round channel in the shipped engine's GRCop-42 and in Inconel 718, and its hot face over the channel and over the web as the channel's radius changes ([validation/boreConduction](../validation/boreConduction/README.md)) |
+| `jacketRibs.png` | The ribs between the shipped engine's channels at each station of both passes, one thickness from end to end and sized to their check: how thick they stand and the margin each leaves on yield (`buildJacketRibs.py`) |
 | `hotWallLife.png` | The firings the shipped engine's hot wall lasts at each station of its jacket, to failure and within NASA-STD-5012C's factors, under the wall's two face temperatures. The method is a bound, 0.04 to 1.4 times the cycles measured on NASA's copper cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)) |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |
