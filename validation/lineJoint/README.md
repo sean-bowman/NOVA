@@ -24,7 +24,7 @@ That balance had to be shown to hold on the shape NOVA draws, which has a ball e
 
 ## What the model solves
 
-The joint in its own frame: the scroll's bore along y, the line's along z, and the line's end as NOVA draws it, a ball of the line's own radius cut flat 35 degrees off its axis, stood off the scroll's inner line by 0.06 of the scroll's radius. Its wall is thicker from the ball to sqrt((d + s) s) past the scroll's outside and tapers back over three times the difference. The dimensions are those of the shipped engine's two lines with Grayloc hubs on scrolls whose walls are sized by hoop stress alone, all of it sized to 133 MPa (1.5 on a yield of 199.6 MPa), read from a run of NOVA, and of a line 0.6 of the inlet scroll's bore sized at 4.0 on ultimate. A roofed scroll's wall is several times thicker, and beside it the balance holds at the line's own wall, so these are the joints that ask most of it.
+The joint in its own frame: the scroll's bore along y, the line's along z, and the line's end as NOVA draws it, a ball of the line's own radius cut flat 35 degrees off its axis, stood off the scroll's inner line by 0.06 of the scroll's radius. Its wall is thicker from the ball to sqrt((d + s) s) past the scroll's outside and tapers back over three times the difference. The dimensions are those of the shipped engine's two lines with Grayloc hubs on scrolls whose walls are sized by hoop stress alone, all of it sized to 133 MPa (1.5 on a yield of 199.6 MPa), read from a run of NOVA, and of a line 0.6 of the inlet scroll's bore sized at 4.0 on ultimate. A roofed scroll's wall is thicker than that, whether it is uniform or tapers toward the roof, so these are the joints that ask most of the balance.
 
 | Item | Setting |
 | --- | --- |

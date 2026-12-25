@@ -85,7 +85,7 @@ def drawPart(axis, nozzle, mesh) -> None:
                       color = style.ink, fontsize = 8.5, ha = 'left')
     axis.set_aspect('equal')
     axis.set_xlim(-600.0, 320.0)
-    axis.set_ylim(0.0, 375.0)
+    axis.set_ylim(0.0, 400.0)
     axis.set_xlabel('Axial position from the throat [mm]')
     axis.set_ylabel('Radius [mm]')
 
@@ -145,7 +145,7 @@ def main() -> None:
                   loc = 'lower center', ncol = 4, frameon = False, fontsize = 9)
     figure.suptitle('The shipped nozzle with its feed and drain lines, and the three fittings on its inlet line',
                     color = style.ink, fontsize = 11)
-    figure.tight_layout(rect = (0.0, 0.035, 1.0, 0.975))
+    figure.tight_layout(rect = (0.0, 0.035, 1.0, 0.975), h_pad = 2.4)
     figure.savefig(figurePath, dpi = 160, facecolor = figure.get_facecolor())
 
     report, *_ = printPreparation.checkPrint(mesh, mesh.bodies.printing)

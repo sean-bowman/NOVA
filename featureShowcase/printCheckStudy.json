@@ -2,7 +2,7 @@
   "NOVANozzle": {
     "tilt 0": {
       "prints": true,
-      "buildHeight_mm": 1210.3,
+      "buildHeight_mm": 1213.3,
       "externalSupportArea_cm2": 0.0,
       "passage": {},
       "drains": true,
@@ -13,8 +13,8 @@
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 1210.3,
-      "externalSupportArea_cm2": 39.0,
+      "buildHeight_mm": 1213.3,
+      "externalSupportArea_cm2": 150.3,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -31,9 +31,9 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.96,
-      "supportEnvelope_cm3": 703.4,
+      "supportEnvelope_cm3": 2996.2,
       "supportOnPlate_cm2": 0.0,
-      "tallestSupport_mm": 405.6
+      "tallestSupport_mm": 402.4
     }
   },
   "novaSinglePass": {

@@ -1062,7 +1062,7 @@ class TestOnTheEngine:
         assert structuralMargins.worst(lines).value >= 0.0
         # The jacket's own margins survive the volutes' build
         assert any(margin.body == 'jacket' for margin in nozzle.structuralMargins)
-        # Beside a roofed scroll's wall the joint holds at the line's own wall
+        # A joint is never thinner than its line, whatever the scroll's wall carries
         for line in (nozzle.inletLine, nozzle.outletLine):
             assert line.jointWall >= line.wallThickness and line.momentCapacity > 0.0
 
