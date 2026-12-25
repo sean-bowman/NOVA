@@ -6,8 +6,10 @@ What `jacket.py` solves, read off a run: at each station and for each pass of ch
 pressures and what NOVA's closed forms say of it.
 
 The passes are taken one at a time, each with its neighbors like itself, as the closed forms take them. The section stands square
-to the axis at the station's own radius. The coolant is at the jacket's inlet pressure, the ring check's load. The force
-along the axis is the gas's push on the walls downstream, the ring check's too.
+to the channel at the station's own radius, on the pitch the channel has there: one that leans round the wall has less than its
+share of the circumference. The film's coolant is the coolant that enters the station, which NOVA solves the wall on. The pressure
+is the jacket's at its inlet, the ring check's load. The force along the axis is the gas's push on the walls downstream, the
+ring check's too.
 
 Run in NOVA's environment:
 
@@ -39,7 +41,7 @@ from NOVA.structuralMargins import (bendingCredit, channelRibs, jacketStresses, 
 from NOVA.wallLife import hotWallLife                                       # noqa: E402
 
 reads = {'gasFilm': 'exhaustConvectiveHeatTransferCoef', 'gasDrives': 'drivingTemperature',
-         'coolantFilm': 'coolantConvectiveHeatTransferCoef', 'coolant': 'temperature'}
+         'coolantFilm': 'coolantConvectiveHeatTransferCoef', 'coolant': 'enteringTemperature'}
 
 def engineCases(nozzle) -> dict:
 
@@ -56,7 +58,8 @@ def engineCases(nozzle) -> dict:
     for number, (family, ribs, solved) in enumerate(zip(wallFamilies(nozzle), channelRibs(nozzle), results)):
         for j, k in enumerate(family['stations']):
             radius, width = float(loads['gasRadius'][k]), float(family['width'][j])
-            count = round(2.0 * math.pi * (radius + wall) / float(family['pitch'][j]))
+            # How many such pitches would go round
+            count = 2.0 * math.pi * radius / float(np.asarray(solved['channelPitch'])[j])
             # A circle is as deep as it is wide; the ring check's depth is the deeper pass's
             depth = width if nozzle.channelType == 'circle' else float(loads['channelDepth'][k])
             corner = float(family['corner'][j])
@@ -68,14 +71,15 @@ def engineCases(nozzle) -> dict:
             wallStress = max(bending / bendingCredit, 2.0 * shear) * abs(loads['coolantPressure'] - gas)
             ribStress = loads['coolantPressure'] * float(ribs['opened'][j]) / float(ribs['rib'][j])
             read = {name: float(np.asarray(solved[key])[j]) for name, key in reads.items()}
+            mean = float(np.asarray(solved['meanWallTemperature'])[j])
             cases.append({
                 'pass': number, 'station': int(k), 'axial': float(loads['axial'][k]), 'radius': radius, 'wall': wall, 'width': width,
                 'depth': depth, 'corner': corner, 'shell': float(shell[k]), 'count': count, 'round': nozzle.channelType == 'circle',
-                **read, 'heatFlux': read['gasFilm'] * (read['gasDrives'] - hot),
+                **read, 'heatFlux': read['gasFilm'] * (read['gasDrives'] - mean),
                 'gasPressure': gas, 'coolantPressure': loads['coolantPressure'], 'inlet': float(nozzle.coolantInitialTemperature),
                 # On half a pitch: the ring check's axial stress on the area it is spread over
                 'force': stresses[1] * 2.0 * math.pi * (radius + wall + 0.5 * depth) * net / (2.0 * count),
-                'nova': {'gasSide': hot, 'coolantSide': cold, 'hoop': stresses[0],
+                'nova': {'gasSide': hot, 'gasSideMean': mean, 'coolantSide': cold, 'hoop': stresses[0],
                          'ringStress': max(stresses) - min(stresses), 'wallStress': wallStress, 'shellYield': coldYield,
                          'ringLimit': (hotYield * wall + coldYield * float(shell[k])) / net / (max(stresses) - min(stresses)),
                          'wallLimit': hotYield / wallStress, 'rib': float(ribs['rib'][j]), 'ribStress': ribStress,

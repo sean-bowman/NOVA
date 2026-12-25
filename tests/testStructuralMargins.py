@@ -933,7 +933,9 @@ class TestTheRibs:
 
         # Over the free mismatch at the section's own wall temperature
         inlet, gathered = 30.0, []
-        for entry in sections['sections']:
+        hotter = [study for study in sections['studies'] if study['coolantFilm'] < 1.0]
+        assert len(hotter) == 1 and hotter[0]['gasSide'] > 900.0
+        for entry in sections['sections'] + hotter:
             free = entry['nova']['freeStrain'] * (entry['gasSide'] - inlet) / (entry['nova']['gasSide'] - inlet)
             assert entry['strain'] < 1.1 * free
             gathered.append(entry['strainLargest'] / free)

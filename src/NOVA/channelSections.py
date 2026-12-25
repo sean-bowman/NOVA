@@ -13,8 +13,9 @@ turns the sized quantity at each station into those numbers and holds nothing el
 module and no thermal module is imported here, so both can import it.
 
     circle        A circular channel of radius r. The flow area is pi r^2 and the hydraulic
-                  diameter sqrt(4 A / pi), which is 2r. Heat enters the coolant through the half
-                  of the perimeter that faces the hot wall, pi r, and no fin is modeled.
+                  diameter sqrt(4 A / pi), which is 2r. The heated perimeter is the half of the
+                  outline that faces the hot wall, pi r. What the metal feeds into the whole
+                  outline is solved for the bore itself (`boreConduction`), and no fin is modeled.
 
     rectangular   A rectangle of width w across the circumference and depth d = 2h out from
                   the wall, corners rounded at r_c. The width fills the pitch at the cold wall

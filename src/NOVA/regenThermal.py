@@ -17,9 +17,10 @@ arrives as a RegenThermalContext.
 
 One section family is solved per run, named by `channelType` in the input dictionary. The
 family's flow area, heated area, hydraulic diameter and rib are computed by `channelSections`
-before the model sees them, so the model itself does not branch on geometry. The coolant side
-is Gnielinski with a Swamee-Jain friction factor on the hydraulic diameter for every family, and
-a rib between channels, where the family has one, is a straight fin cooled on both faces.
+before the model sees them. The coolant side is Gnielinski with a Swamee-Jain friction factor on
+the hydraulic diameter for every family. A rib between rectangular channels is a straight fin
+cooled on both faces. The wall behind a round channel is a plane conduction solution read from a
+table (`boreConduction`), which gives the hot face where it is hottest and its mean.
 Spirally fluted channels, with the blended correlation they were rated by, are kept in
 experimental/flutedChannels.py.
 
@@ -90,6 +91,11 @@ The gas-side area is the wall's, (2 pi r / N) ds_m over the wall's meridional le
 sectors tile the wall at any wrap angle and lengthening the channel path leaves it unchanged;
 both are tested.
 
+**The wall behind a round channel is a tabulated solution.** `boreConduction` carries its checks:
+closed forms for the conduction, and CalculiX sections of an engine's jacket for the station. The
+hot wall temperature reported is the hot face's highest, over the bore's middle or the web's, and
+the gas works against its mean.
+
 **Over the chamber barrel, the gas state is taken as stagnant.** The barrel's state takes the
 chamber pressure as stagnation pressure with no Rayleigh loss. What the gas-side correlation does
 over a subsonic barrel is recorded with the correlation, in `gasSideHeatTransfer`.
@@ -120,6 +126,7 @@ from . import progress
 from .fluidProperties import fluidProps
 from .errors import ConvergenceFailureError, NumericalInstabilityError, PressureDropError
 from .ablative import blowingCorrection
+from .boreConduction import boreWall
 from .channelSections import SECTIONFAMILIES, finEfficiency
 from .gasSideHeatTransfer import (GASSIDEAXIALMODELS, bartzHeatTransferCoefficient,
                                   measuredAxialFactor)
@@ -625,7 +632,8 @@ class StationWallSolution:
         Conductivity of the metal wall, the integral mean of its curve from the metal's hot face
         to the cold wall, which carries the conduction resistance exactly [W/m K].
     conductiveResistance : float
-        Conduction resistance of the wall behind this channel [K/W].
+        Conduction resistance of the wall behind this channel, from the hot wall temperature to the
+        cold [K/W].
     finEfficiency : float
         Efficiency of the rib as a fin [-]. Exactly one where there is no rib.
     heatTransfer : float
@@ -636,7 +644,12 @@ class StationWallSolution:
         no coating, and the temperature a metal wall limit applies to when there is one: the
         point of a barrier coating is that its own surface runs hotter than the metal behind it.
     hotWallTemperature, coldWallTemperature : float
-        The two faces of the wall [K].
+        The two faces of the wall, each where it is hottest [K].
+    meanWallTemperature : float
+        The gas-side surface's mean over the pitch, which the gas's film works against [K]. The hot
+        wall temperature itself where the section carries one temperature on each face.
+    hottestOverWeb : bool
+        True where the hot wall temperature is that of the metal between two round channels.
     iterations : int
         Passes the fixed point took.
     residual : float
@@ -657,7 +670,9 @@ class StationWallSolution:
     heatTransfer:                 float
     hotWallTemperature:           float
     coldWallTemperature:          float
+    meanWallTemperature:          float
     coatingInterfaceTemperature:  float
+    hottestOverWeb:               bool
     iterations:                   int
     residual:                     float
     converged:                    bool
@@ -674,6 +689,7 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
                                 filmMassFlux: float = 0.0, blowingFactor: float = 0.5,
                                 wallEmissivity: float = 0.0, gasEmissivity: float = 0.0,
                                 finHeight: float = 0.0, finThickness: float = 0.0,
+                                boreRadius: float = 0.0,
                                 prescribedGasCoefficient: float = None,
                                 gasSideAxialModel: str = 'uniform',
                                 propertyCorrection: str = 'none',
@@ -704,6 +720,11 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
     sector of that shell one channel owns, the same sector whose gas-side area is `hotWallArea`,
     so all three resistances carry the one per-channel heat flow. See
     `wallConductionResistance`.
+
+    Behind a round channel the wall is not at one temperature on each face. The metal and the
+    coolant's film together are then the plane solution of `boreConduction`, in the same network:
+    the gas works against the hot face's mean, and the two wall temperatures returned are each
+    face's highest.
 
     Parameters:
     -----------
@@ -773,6 +794,10 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         adiabatic tip [m]. It adds 2 eta H of perimeter to the coolant side, with eta taken at
         the conductivity of the previous pass's cold wall. A height of zero leaves the coolant
         side exactly as `coolantWettedArea` gives it.
+    boreRadius : float
+        Radius of a round channel [m]. `coolantWettedArea` is then half its outline over the station,
+        and through a channel split half the outline of two circles, which counts as that many bores
+        of this radius sharing the sector. Zero is a section with one temperature on each face.
     tolerance : float
         Convergence tolerance on the hot wall temperature [K].
     maximumIterations : int
@@ -790,6 +815,10 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
 
     """
 
+    # Two overlapping circles share the sector as the bores their outline amounts to
+    bores = coolantWettedArea / (math.pi * boreRadius * pathLength) if boreRadius > 0 else 0.0
+
+    # The gas-side surface as its film sees it: the mean over the pitch
     hotWallTemperatureGuess  = drivingTemperature
     coldWallTemperatureGuess = coolantTemperature
     coatingInterfaceGuess    = drivingTemperature
@@ -850,9 +879,6 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         # see materials.ConductivityCurve)
         wallConductivity = conductivityCurve.mean(metalHotFaceGuess, coldWallTemperatureGuess)
 
-        conductiveResistance = coatingResistance + wallConductionResistance(hotWallThickness, metalRadius,
-                                                                            wallConductivity, metalArea)
-
         if prescribedGasCoefficient is None and gasSideAxialModel == 'ievlev':
             raise ValueError("The 'ievlev' gas side depends on the wall upstream of the station, so "
                              'it has to arrive as a prescribed coefficient solved over the whole '
@@ -894,21 +920,39 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
 
         exhaustConvectiveResistance = 1 / (gasSideCoefficient * hotWallArea)
 
+        # From the mean of the hot face to its hottest point. A section with one temperature on each
+        # face has none, and the network below is then the three resistances alone.
+        spreadResistance = 0.0
+        hottestOverWeb   = False
+        if boreRadius > 0:
+            metal = boreWall(boreRadius, hotWallThickness, metalRadius, metalArea / (pathLength * bores),
+                             coolantConvectiveCoefficient,
+                             1 / ((exhaustConvectiveResistance + coatingResistance) * metalArea), wallConductivity)
+            perBore = 1.0 / (bores * pathLength)
+            coolantConvectiveResistance = metal.coolantSide * perBore
+            conductiveResistance        = coatingResistance + (metal.hottest - metal.coolantSide) * perBore
+            spreadResistance            = (metal.hottest - metal.mean) * perBore
+            hottestOverWeb              = metal.overWeb
+        else:
+            conductiveResistance = coatingResistance + wallConductionResistance(hotWallThickness, metalRadius,
+                                                                                wallConductivity, metalArea)
+
         heatTransfer = (gasSideTemperature - coolantTemperature) / \
-                       (coolantConvectiveResistance + conductiveResistance
+                       (coolantConvectiveResistance + conductiveResistance - spreadResistance
                         + exhaustConvectiveResistance)
-        hotWallTemperature  = gasSideTemperature - (heatTransfer * exhaustConvectiveResistance)
+        meanWallTemperature = gasSideTemperature - (heatTransfer * exhaustConvectiveResistance)
+        hotWallTemperature  = meanWallTemperature + heatTransfer * spreadResistance
         coldWallTemperature = coolantTemperature + (heatTransfer * coolantConvectiveResistance)
 
         # Without a coating the interface is the hot wall, so every result below is unchanged.
         coatingInterfaceTemperature = hotWallTemperature - heatTransfer*coatingResistance
 
-        residual = abs(hotWallTemperatureGuess - hotWallTemperature)
+        residual = abs(hotWallTemperatureGuess - meanWallTemperature)
 
         if residual < tolerance:
             converged = True
         else:
-            hotWallTemperatureGuess  = hotWallTemperature
+            hotWallTemperatureGuess  = meanWallTemperature
             coldWallTemperatureGuess = coldWallTemperature
             coatingInterfaceGuess    = coatingInterfaceTemperature
 
@@ -917,7 +961,7 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         exhaustConvectiveCoefficient = exhaustConvectiveCoefficient,
         radiationCoefficient         = radiationCoefficient,
         radiativeHeatTransfer        = radiationCoefficient * hotWallArea
-                                       * (gasStaticTemperature - hotWallTemperature),
+                                       * (gasStaticTemperature - meanWallTemperature),
         blowingReduction             = blowingReduction,
         wallConductivity             = wallConductivity,
         conductiveResistance         = conductiveResistance,
@@ -925,7 +969,9 @@ def solveStationWallTemperature(drivingTemperature, gasStaticTemperature, gasMac
         heatTransfer                 = heatTransfer,
         hotWallTemperature           = hotWallTemperature,
         coldWallTemperature          = coldWallTemperature,
+        meanWallTemperature          = meanWallTemperature,
         coatingInterfaceTemperature  = coatingInterfaceTemperature,
+        hottestOverWeb               = hottestOverWeb,
         iterations                   = convergenceIteration,
         residual                     = residual,
         converged                    = converged)
@@ -942,6 +988,12 @@ def _hasFin(inputs):
     '''True when the dictionary carries a rib to treat as a fin.'''
 
     return read(inputs, 'finHeight') is not None
+
+def _hasBore(inputs):
+
+    '''True when the dictionary carries the radius of a round channel.'''
+
+    return read(inputs, 'boreRadius') is not None
 
 def _hasDrivingTemperature(inputs):
 
@@ -1016,6 +1068,8 @@ regenThermalRules = (
     arrayRule('finHeight', 'Rib height', units = 'm', sameLengthAs = 'xHotWall3D', when = _hasFin),
     arrayRule('finThickness', 'Rib thickness', units = 'm', sameLengthAs = 'xHotWall3D',
               when = _hasFin),
+    arrayRule('boreRadius', 'Round channel radius', units = 'm', sameLengthAs = 'xHotWall3D',
+              when = _hasBore, note = 'Zero for a section that is not round'),
 
     # -- What the solve can be given, and runs without -- #
     #
@@ -1215,6 +1269,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     # A family without a rib carries none, and zero height leaves the coolant side untouched.
     finHeight      = optionalInput('finHeight', 0.0)
     finThickness   = optionalInput('finThickness', 0.0)
+    # Zero is a section with one temperature on each face of its wall
+    boreRadius     = optionalInput('boreRadius', 0.0)
 
     # Temperature-dependent wall thermal conductivity for the selected alloy, from
     # materials.wallMaterialCurves. Legacy 'cu' / 'al' / 'in' keys still resolve. The curve is
@@ -1235,8 +1291,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     coolantTemperature, coolantPressure, coolantVelocity, \
     coolantMachNumber, coolantReynoldsNumber, coolantNusseltNumber, \
     coolantConvectiveHeatTransferCoef, exhaustConvectiveHeatTransferCoef, heatTransfer, wallConductivity, \
-    hotWallTemperature, coldWallTemperature, metalWallTemperature \
-    = [np.zeros(numCrossSections) for _ in range(13)]
+    hotWallTemperature, coldWallTemperature, metalWallTemperature, meanWallTemperature \
+    = [np.zeros(numCrossSections) for _ in range(14)]
 
     coolantTemperature[-1] = coolantInitialTemperature
     coolantPressure[-1]    = coolantInitialPressure
@@ -1254,7 +1310,10 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
     # shows how much of the coefficient it removed. Inert values unless asked for.
     radiativeHeatTransfer = np.zeros(numCrossSections)
     blowingReduction      = np.ones(numCrossSections)
+    hottestOverWeb        = np.zeros(numCrossSections, dtype = bool)
     ribHeatTransfer       = np.zeros(numCrossSections)
+    # The coolant a station's wall is solved on, which is what enters it
+    enteringTemperature   = np.zeros(numCrossSections)
 
     # Adiabatic Cold Wall Properties
     adiabaticConvectiveHeatTransferCoef, adiabaticHeatTransfer, \
@@ -1427,6 +1486,7 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                 # The solve raises on a NaN wall temperature rather than letting one propagate
                 # a hundred stations downstream. Catching it here is what lets the local state
                 # be written out, since the solve sees only the station it was handed.
+                enteringTemperature[i] = coolantTemperature[i]
                 try:
                     solution = solveStationWallTemperature(
                         drivingTemperature         = drivingTemperature[i],
@@ -1467,6 +1527,7 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                                                       else float(prescribedGasCoefficient[i])),
                         finHeight                  = finHeight[i],
                         finThickness               = finThickness[i],
+                        boreRadius                 = float(boreRadius[i]),
                         tolerance                  = 0.01)
                 except ValueError as error:
                     raise ValueError(f'{error} Station {i}, {channelType} channel.') from error
@@ -1477,6 +1538,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
                 heatTransfer[i]                      = solution.heatTransfer
                 hotWallTemperature[i]                = solution.hotWallTemperature
                 coldWallTemperature[i]               = solution.coldWallTemperature
+                meanWallTemperature[i]               = solution.meanWallTemperature
+                hottestOverWeb[i]                    = solution.hottestOverWeb
                 # The metal's own hot face, under the coating where there is one. Without a
                 # coating it is the hot wall temperature itself.
                 metalWallTemperature[i]              = solution.coatingInterfaceTemperature
@@ -1576,7 +1639,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
             'coolantTemperature':  coolantTemperature,
             'hotWallTemperature':  hotWallTemperature,
             'coldWallTemperature': coldWallTemperature,
-            'metalWallTemperature': metalWallTemperature
+            'metalWallTemperature': metalWallTemperature,
+            'hottestOverWeb':      hottestOverWeb
         }
         plotOutputs = {
             'xHotWall3D'                        : xHotWall3D,
@@ -1598,7 +1662,11 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
             'drivingTemperature'                : drivingTemperature,
             'coldWallTemperature'               : coldWallTemperature,
             'metalWallTemperature'              : metalWallTemperature,
-            'ribHeatTransfer'                   : ribHeatTransfer
+            'meanWallTemperature'               : meanWallTemperature,
+            'ribHeatTransfer'                   : ribHeatTransfer,
+            'enteringTemperature'               : enteringTemperature,
+            # The hot face each channel owns, square to it [m]: a channel that leans has less than its share of the circumference
+            'channelPitch'                      : hotWallArea / differentialPathLength
         }
 
     else:
@@ -1607,7 +1675,8 @@ def regenHeatTransferModel(context, inputsDict: dict, constantColdWallTemperatur
             'coolantTemperature':  coolantTemperature,
             'hotWallTemperature':  hotWallTemperature,
             'coldWallTemperature': coldWallTemperature,
-            'metalWallTemperature': hotWallTemperature
+            'metalWallTemperature': hotWallTemperature,
+            'hottestOverWeb':      hottestOverWeb
         }
         plotOutputs = {
             'xHotWall3D'                          : xHotWall3D,

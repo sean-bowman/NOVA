@@ -119,14 +119,14 @@ class TestTheCoolantCeilings:
 
     def testTheThermalSizingHoldsTheColdWallAtItsCeiling(self):
 
-        # Sized against an 800 K hot wall with a 200 K cold wall ceiling, the ceiling binds: the
+        # Sized against an 800 K hot wall with a 300 K cold wall ceiling, the ceiling binds: the
         # channels shrink until the coolant face sits at it, and the hot wall is left below 800 K
         state = solveBarrel('counterflow', channelSizingMode = 'thermal',
-                            maxWallTemperature = 800.0, maxColdWallTemperature = 200.0)
+                            maxWallTemperature = 800.0, maxColdWallTemperature = 300.0)
 
         coldWall = np.asarray(state.channelThermalResults['coldWallTemperature'])
         hotWall = np.asarray(state.channelWallTemperature)
-        assert coldWall.max() == pytest.approx(200.0, abs = 0.5)
+        assert coldWall.max() == pytest.approx(300.0, abs = 0.5)
         assert hotWall.max() < 800.0
 
 @pytest.fixture(scope = 'module')
