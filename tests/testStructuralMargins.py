@@ -22,7 +22,6 @@ import glob
 import json
 import math
 import os
-import re
 import warnings
 from types import SimpleNamespace
 
@@ -840,31 +839,38 @@ class TestThePartsCut:
                 found[os.path.splitext(os.path.basename(path))[0]] = json.load(handle)
         return found
 
-    def testTheMouthHoldsTheFactorAllTheWayRound(self, runs):
-
-        '''The channels' mouth, which no closed form checks, holds the factor on yield round the outlet volute.'''
-
-        slices = [run['collapse']['times'] for name, run in runs.items() if re.fullmatch(r'slice\d{3}', name)]
-        assert len(slices) == 7 and structuralMargins.SafetyFactors().onYield < min(slices) == pytest.approx(1.36, abs = 0.01)
-
-    def testTheMouthsLimitIsTheMeshs(self, runs):
-
-        limits = [runs[name]['collapse']['times'] for name in ('slice030', 'slice030mouth060', 'slice030mouth040')]
-        assert max(limits) / min(limits) < 1.01
-
     def testTheScrollOutlastsItsMouth(self, runs):
 
-        assert runs['slice030scroll']['collapse']['times'] == pytest.approx(2.5)
+        '''With the jacket and the mouth kept elastic, the scroll carries every load tried.'''
+
+        assert runs['sliceScroll']['collapse']['times'] == pytest.approx(2.5)
+
+    def testTheLineTakesNothingOffTheMouth(self, runs):
+
+        '''The wedge with the outlet's line in it collapses at its mouth, over the slices on the same neck.'''
+
+        slices = [entry['solved'] for entry in runs['mouths']['slices'] if entry['engine'] == 'NOVANozzle' and entry['heldBy'] == 'neck']
+        assert len(slices) == 3 and max(slices) < runs['wedge']['collapse']['times'] < 1.1 * min(slices)
+
+    def testHardeningCarriesTheSinglePassPastYield(self, runs):
+
+        '''At its own pressure the thin mouth strains as far as the alloy stretches, the shipped engine's a few percent.'''
+
+        def strain(run):
+            return np.interp(1.0, run['collapse']['timesSolved'], run['collapse']['plasticStrain'])
+
+        assert strain(runs['singlePassHardening']) == pytest.approx(0.29, abs = 0.02)
+        assert strain(runs['sliceHardening']) < 0.05
 
     def testTheLinesCrotchIsUnderItsBound(self, runs):
 
-        '''The factor times the wall's stress bounds the line's fillet, and not the forward one on the neck.'''
+        '''The factor times the wall's stress bounds the line's fillet and the aft one, and not the forward one on the neck.'''
 
         allowable = 177.61 / 1.5
         for run in (runs['wedge'], runs['wedgeFine']):
             over = {entry['name']: entry['principal_MPa'] / (entry['factor'] * allowable) for entry in run['pressure']}
             assert over['outlet line blend'] < 0.65 and over['outlet volute aft blend'] < 0.45
-            assert over['outlet volute forward blend'] > 1.7
+            assert 1.3 < over['outlet volute forward blend'] < 1.5
 
 class TestTheRibs:
 

@@ -4,12 +4,15 @@
 
 The cut `cut.py` makes of the fused part, meshed by Gmsh and solved by CalculiX.
 
-**Loads.** The coolant's outlet pressure on every passage and the gas's pressure on the hot wall. The line's cut face pulls with the
-pressure on its bore, as a line that goes on to a closed end does. The cut across the jacket pulls with the gas's push on the walls
-downstream, the ring check's axial load, and with the coolant's on the channels cut there. Forward of the chamber's first station,
-where the injector stands, the wall carries no gas pressure and takes no heat. The forward rim is held, as the injector it is joined
-to would hold it. The plane the line leaves in and the plane 60 degrees round are planes of symmetry; the second is one
-only as far as the scroll's taper is slow.
+**Loads.** The coolant's pressure on every passage and the gas's on the hot wall. The line's cut face pulls with the pressure on its
+bore, as a line that goes on to a closed end does. The cut across the jacket pulls with the gas's push on the walls downstream, the
+ring check's axial load, and with the coolant's on the channels cut there. Forward of the chamber's first station, where the injector
+stands, the wall carries no gas pressure and takes no heat. The two radial planes are planes of symmetry, the second only as far as
+the scroll's taper is slow.
+
+**What holds the part.** The far rim of what is joined to it past the scroll: the injector's or the extension's flange where one is
+drawn, and otherwise a plain neck that runs on along the gas side and leaves the scroll and the channels' climb free. Nothing joins the
+aft end of a jacket with no extension, so an inlet there is held by the jacket.
 
 **Three solutions.**
 - *Elastic, under pressure.* The stress at each fillet, against the factor and the stress NOVA gives it (`NOVA.blends`).
@@ -19,13 +22,13 @@ only as far as the scroll's taper is slow.
   kept elastic, so the answer is the volute's end of the part and not the jacket's; `../pitchSection` has the jacket's. The metal
   that is left stands within a few kelvin of the coolant, where the alloy's yield is that at room temperature.
 
-    python solve.py <folder> [largest element, mm] [threads] [elastic] [finer=0.4] [mouth=0.4] [still=350] [slope=1100]
+    python solve.py <folder> [largest element, mm] [threads] [elastic | limit] [finer=0.4] [mouth=0.4] [still=350] [slope=1100]
 
-`elastic` leaves the collapse out. `finer=` meshes each fillet's worst place, as the run before left it in found.json, with elements of
-that size [mm] in a ball 4 mm in radius. `mouth=` meshes the channels' whole mouth into the scroll that fine, which only the slice
-`halfPitch.py` makes is small enough for. `still=` is how far forward of the throat [mm] the jacket is kept elastic at collapse. Past the
-mouth, it leaves the scroll's own limit. `slope=` has the metal harden by that many megapascals a unit of plastic strain, which finds no
-limit but strains as the alloy would.
+`elastic` leaves the collapse out and `limit` leaves out all else. `finer=` meshes each fillet's worst place, as the run before left
+it in found.json, with elements of that size [mm] in a ball 4 mm in radius. `mouth=` meshes the channels' whole mouth into the scroll
+that fine, which only a slice is small enough for. `still=` is how far forward of the throat [mm] the jacket is kept elastic at
+collapse: past the mouth, it leaves the scroll's own limit. `slope=` has the metal harden by that many megapascals a unit of plastic
+strain, which finds no limit but strains as the alloy would.
 
 Reads what `cut.py` left in the folder. Writes there found.json, stress.npz with every node's results, and section.npz with what
 featureShowcase/buildFiniteElementShowcase.py draws.
@@ -57,7 +60,7 @@ rimWidth = 3.0                                          # [mm] of the forward ri
 smallest, perTurn = 0.8, 14                             # [mm] the least element, and elements to a full turn of a curved face
 faceCorners = ((0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0))      # C3D10's faces P1 to P4
 temperatures = [28.0, 100.0, 200.0, 293.0, 373.0, 473.0, 573.0, 673.0, 773.0, 873.0, 973.0, 1073.0]                # [K]
-strains = [-0.324, -0.286, -0.163, 0.0, 0.136, 0.306, 0.476, 0.66, 0.85, 1.05, 1.26, 1.48]                         # [%] from 293 K, copper's
+strains = [-0.324, -0.286, -0.163, 0.0, 0.136, 0.306, 0.476, 0.66, 0.85, 1.05, 1.26, 1.48]                        # [%] from 293 K, copper's
 conductivities = [330.0, 300.0, 290.0, 289.0, 301.0, 310.0, 313.0, 312.0, 308.0, 301.0, 293.0, 284.0]              # [W/m/K], GRCop-42's
 
 def principal(stress: np.ndarray) -> np.ndarray:
@@ -98,13 +101,10 @@ class Cut:
                         gmsh.model.mesh.field.setNumber(ball, name, value)
                 self._sizeBy(balls, finer)
             if mouth is not None:
-                # The forward fillet's face marks where the hot wall meets the scroll
-                with np.load(os.path.join(folder, 'fillets.npz')) as grids:
-                    face = grids['outlet volute forward blend'].reshape(-1, 3)
-                x, r = np.median(face[:, 0]), np.median(np.hypot(face[:, 1], face[:, 2]))
+                (aft, forward), (low, high) = self.given['mouth']
                 box = gmsh.model.mesh.field.add('Box')
-                for name, value in (('VIn', mouth), ('VOut', largest), ('XMin', x - 14.0), ('XMax', x + 6.0), ('YMin', -20.0),
-                                    ('YMax', 20.0), ('ZMin', r - 8.0), ('ZMax', r + 9.0), ('Thickness', 12.0)):
+                for name, value in (('VIn', mouth), ('VOut', largest), ('XMin', aft), ('XMax', forward), ('YMin', -20.0),
+                                    ('YMax', 20.0), ('ZMin', low), ('ZMax', high), ('Thickness', 12.0)):
                     gmsh.model.mesh.field.setNumber(box, name, value)
                 self._sizeBy([box], mouth)
             gmsh.model.mesh.generate(3)
@@ -196,7 +196,8 @@ class Cut:
         # What the coolant opens of the ring at the cut across the jacket [mm^2]
         cut = np.hypot(y, z)[self.on['aft']]
         self.opened = 0.5 * sweep * (cut.max()**2 - cut.min()**2) - self.areas['aft']
-        self.skin = np.unique(np.concatenate([corners.ravel() for tag, corners in triangles.items() if kind.get(tag) in ('wet', 'outside')]))
+        self.skin = np.unique(np.concatenate([corners.ravel() for tag, corners in triangles.items()
+                                              if kind.get(tag) in ('wet', 'outside')]))
 
     def deck(self, conduction: bool = False) -> str:
 
@@ -204,18 +205,18 @@ class Cut:
         text = '*NODE, NSET=ALL\n' + '\n'.join(f'{k + 1}, {a:.9g}, {b:.9g}, {c:.9g}' for k, (a, b, c) in enumerate(self.nodes))
         text += f'\n*ELEMENT, TYPE={kind}, ELSET=PART\n'
         text += '\n'.join(f'{k + 1}, ' + ', '.join(str(n + 1) for n in element) for k, element in enumerate(self.elements)) + '\n'
-        for name in ('near', 'far', 'rim'):
+        for name in ('near', 'far', 'rim', 'aft'):
             text += f'*NSET, NSET={name.upper()}\n' + '\n'.join(str(n + 1) for n in self.on[name]) + '\n'
         return text
 
     def held(self) -> str:
 
-        '''The two planes of symmetry and the forward rim.'''
+        '''The two planes of symmetry, and the forward rim or the cut across the jacket.'''
 
         across, along = math.sin(self.given['sweep']), math.cos(self.given['sweep'])
         turned = f'*TRANSFORM, NSET=FAR, TYPE=R\n1., 0., 0., 0., {across:.12g}, {along:.12g}\n'
         # In FAR's own axes 1 is x, 2 is the radius and 3 is round the axis
-        return turned + '*BOUNDARY\nNEAR, 2, 2\nFAR, 3, 3\nRIM, 1, 3\n'
+        return turned + '*BOUNDARY\nNEAR, 2, 2\nFAR, 3, 3\n' + ('AFT, 1, 1\n' if self.given.get('held') == 'jacket' else 'RIM, 1, 3\n')
 
     def loads(self, share: float = 1.0) -> str:
 
@@ -232,7 +233,7 @@ class Cut:
 
     def conduct(self, folder: str, threads: int) -> np.ndarray:
 
-        '''The steady temperatures on the jacket's films [K]. Lengths are in millimeters, so films and conductivities carry 1e-6 and 1e-3.'''
+        '''The steady temperatures on the jacket's films [K]. Lengths are millimeters, so films and conductivities carry 1e-6 and 1e-3.'''
 
         wall = {name: np.array(values)[::-1] for name, values in self.given['hotWall'].items()}
         text = self.deck(True) + '*MATERIAL, NAME=ALLOY\n*CONDUCTIVITY\n'
@@ -367,7 +368,7 @@ def forTheFigure(path: str, nodes: np.ndarray, elements: np.ndarray, stress: np.
                         plane = nodes[used][:, [0, 2]].astype(np.float32), planeTriangles = renumbered.reshape(-1, 3).astype(np.int32),
                         planeStress = equivalent[used].astype(np.float32), **kept)
 
-def main(folder: str, largest: float = 5.0, threads: int = 5, elasticOnly: bool = False, finer: float = None,
+def main(folder: str, largest: float = 5.0, threads: int = 5, elasticOnly: bool = False, limitOnly: bool = False, finer: float = None,
          mouth: float = None, still: float = None, slope: float = None) -> None:
 
     began = time.time()
@@ -376,19 +377,21 @@ def main(folder: str, largest: float = 5.0, threads: int = 5, elasticOnly: bool 
           {name: round(area) for name, area in cut.areas.items()}, flush = True)
     found = {'elements': len(cut.elements), 'nodes': len(cut.nodes), 'largest_mm': largest, 'finer_mm': finer, 'mouth_mm': mouth,
              'areas_mm2': cut.areas}
-    travel, stress = cut.elastic(folder, threads)
-    print(f'{time.time() - began:.0f} s elastic', flush = True)
-    found['pressure'] = fillets(cut, stress, folder)
-    for entry in found['pressure']:
-        print(entry, flush = True)
-    temperature = cut.conduct(folder, threads)
-    print(f'{time.time() - began:.0f} s heat', temperature.min(), temperature.max(), flush = True)
-    travelBoth, stressBoth = cut.elastic(folder, threads, temperature)
-    found['both'] = fillets(cut, stressBoth, folder)
-    for entry in found['both']:
-        print(entry, flush = True)
-    kept = {'nodes': cut.nodes, 'elements': cut.elements, 'skin': cut.skin, 'stress': stress, 'travel': travel,
-            'temperature': temperature, 'stressBoth': stressBoth, 'travelBoth': travelBoth}
+    stress = np.zeros((len(cut.nodes), 6))
+    kept = {'nodes': cut.nodes, 'elements': cut.elements, 'skin': cut.skin}
+    if not limitOnly:
+        travel, stress = cut.elastic(folder, threads)
+        print(f'{time.time() - began:.0f} s elastic', flush = True)
+        found['pressure'] = fillets(cut, stress, folder)
+        for entry in found['pressure']:
+            print(entry, flush = True)
+        temperature = cut.conduct(folder, threads)
+        print(f'{time.time() - began:.0f} s heat', temperature.min(), temperature.max(), flush = True)
+        travelBoth, stressBoth = cut.elastic(folder, threads, temperature)
+        found['both'] = fillets(cut, stressBoth, folder)
+        for entry in found['both']:
+            print(entry, flush = True)
+        kept.update(stress = stress, travel = travel, temperature = temperature, stressBoth = stressBoth, travelBoth = travelBoth)
     if not elasticOnly:
         elasticTo = cut.given['start'] + 45.0 if still is None else still
         shares, moved, strained, plastic = cut.collapse(folder, threads, 2.5, elasticTo, slope)
@@ -404,4 +407,5 @@ def main(folder: str, largest: float = 5.0, threads: int = 5, elasticOnly: bool 
 
 if __name__ == '__main__':
     fine = {name: float(size) for name, size in (value.split('=') for value in sys.argv[2:] if '=' in value)}
-    main(sys.argv[1], *(cast(value) for cast, value in zip((float, int), sys.argv[2:4])), elasticOnly = 'elastic' in sys.argv[2:], **fine)
+    main(sys.argv[1], *(cast(value) for cast, value in zip((float, int), sys.argv[2:4])), elasticOnly = 'elastic' in sys.argv[2:],
+         limitOnly = 'limit' in sys.argv[2:], **fine)

@@ -153,7 +153,7 @@
             "name": "Blends between bodies",
             "status": "crossCheck",
             "reference": "Pilkey's formulas for a flat bar with shoulder fillets, fitted to Peterson's charts (Table 6-1); Lame's thick cylinder; a plane-strain finite-element solution of a wall on a thick body and of a roofed bore, written for the purpose",
-            "result": "The solution comes within 1.7 percent of the published bar at a width ratio of 2 and up to 5 percent under it at 3, and within 0.02 percent of the thick cylinder. The stress factors a fillet is sized by are that solution's, tabulated over the corner's angle and the fillet's radius. The rolled geometry is held to closed forms for a disk, a tube and a ring. A solution of the fused part puts the shipped engine's outlet line at 0.6 of the factor times the wall's stress, and the outlet volute's forward fillet, on the neck the hot wall climbs by, at 2.0 times it.",
+            "result": "The solution comes within 1.7 percent of the published bar at a width ratio of 2 and up to 5 percent under it at 3, and within 0.02 percent of the thick cylinder. The stress factors a fillet is sized by are that solution's, tabulated over the corner's angle and the fillet's radius. The rolled geometry is held to closed forms for a disk, a tube and a ring. A solution of the fused part puts the shipped engine's outlet line at 0.6 of the factor times the wall's stress, and the outlet volute's forward fillet, on a 3 mm neck past the scroll, at 1.5 times it.",
             "gap": "Strain measured on a filleted joint. Where the pressure bends the metal a fillet stands on, the factor is no bound. Thermal strain and the printed surface are not counted.",
             "sources": [
                 {"path": "src/NOVA/blends.py", "quote": "**Cross-checked, not validated.**"},
@@ -226,6 +226,17 @@
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The ribs' tension is cross-checked, not validated."},
                 {"path": "validation/pitchSection/README.md", "quote": "Cross-checked, not validated."}
+            ]
+        },
+        "mouthMargins": {
+            "name": "Volute mouth margins",
+            "status": "crossCheck",
+            "reference": "NOVA's own limit analysis of slices of the fused part in Gmsh and CalculiX (validation/partCut); closed forms for a bar pulled, sheared and opened by pressure",
+            "result": "The check is the least load that takes the part apart where the channels open into a volute. On 22 slices round four scrolls of three engines it gives 0.82 to 1.02 of the load the solution collapses at, and 0.91 to 1.02 where each scroll is weakest. The search repeats the closed forms.",
+            "gap": "A printed volute on its jacket taken to burst. The strain at the ribs' ends as a mouth is filled again and again is not counted.",
+            "sources": [
+                {"path": "src/NOVA/voluteMouths.py", "quote": "**Cross-checked, not validated.**"},
+                {"path": "validation/partCut/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
         "wallLife": {

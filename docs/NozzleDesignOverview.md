@@ -1051,6 +1051,20 @@ with $p_c$ the coolant's pressure at the jacket's inlet and the strengths at the
 
 *The ribs between the shipped engine's channels at each station, one thickness from end to end and sized to their check, with the margin each leaves on yield.*
 
+### The channels' mouths
+
+Where the channels open into a volute the shell ends, and the pressure on the open scroll pulls the jacket apart along the axis. Nothing that runs round the axis resists it. A surface that parts the metal from the gas side to the outside of the scroll gives way when every load stands at $k$ times its own. Over one channel pitch,
+
+$$
+k = \min {\sum F_y\,w \sqrt{\Delta r^2 + \Delta x^2 / 3} \over F_x + p_c \sum b\,\Delta r}
+$$
+
+where $w$ is the width of metal and $b$ the width of coolant the surface passes through at each step $\Delta x$, $\Delta r$, $F_y$ the metal's yield strength and $F_x$ the pull the jacket carries there. The minimum is over every such surface. The ribs can also tear open under the scroll while the free half of the climb swings away from it, which takes a load of its own, and the lesser of the two sets the mouth's margin ([voluteMouths.py](../src/NOVA/voluteMouths.py)). Thicker ribs (`infillThickness`) raise it, as does a thicker wall under the climb (`climbWallThickness`), which takes no width from the channels.
+
+![How a mouth comes apart, and what raises its margin](../featureShowcase/voluteMouths.png)
+
+*The strain at a mouth as finite elements bring it to collapse, with the check's own mechanism over it; the load each finds at 22 mouths; and the single-pass example's margins against the wall under its climbs.*
+
 ### The jacket
 
 With one channel defined, the jacket is that channel patterned about the nozzle axis `nChannel` times.

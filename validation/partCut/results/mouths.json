@@ -1,0 +1,916 @@
+{
+ "strength_Pa": 177610000.0,
+ "slices": [
+  {
+   "engine": "novaSinglePass",
+   "side": "inlet",
+   "heldBy": "jacket",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 9112,
+   "solved": 0.671875,
+   "timesSolved": [
+    0.125,
+    0.25,
+    0.4375,
+    0.625,
+    0.671875
+   ],
+   "plasticStrain": [
+    0.0,
+    0.00314077,
+    0.0509506,
+    0.50425,
+    3.66273
+   ],
+   "checked": 0.666931186924675,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "inlet",
+   "heldBy": "jacket",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 8583,
+   "solved": 0.734375,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.65625,
+    0.6875,
+    0.734375
+   ],
+   "plasticStrain": [
+    0.0365959,
+    0.125019,
+    0.200192,
+    0.408693,
+    8.17192
+   ],
+   "checked": 0.7392975343058231,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "inlet",
+   "heldBy": "jacket",
+   "cured": false,
+   "clocking_deg": 156,
+   "mouth_mm": 1.0,
+   "elements": 8749,
+   "solved": 0.984375,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    0.90625,
+    0.9375,
+    0.984375
+   ],
+   "plasticStrain": [
+    0.00543742,
+    0.0163427,
+    0.0442249,
+    0.123107,
+    0.177682,
+    0.298776,
+    4.38624
+   ],
+   "checked": 0.9654027596362825,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 13704,
+   "solved": 0.75,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75
+   ],
+   "plasticStrain": [
+    0.0197988,
+    0.0724867,
+    1.1928
+   ],
+   "checked": 0.6853522138953938,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 13275,
+   "solved": 0.8125,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.78125,
+    0.8125
+   ],
+   "plasticStrain": [
+    0.00873766,
+    0.0292673,
+    0.107417,
+    0.19825,
+    0.566865
+   ],
+   "checked": 0.7660451334653313,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 12409,
+   "solved": 1.0625,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.03125,
+    1.0625
+   ],
+   "plasticStrain": [
+    0.002102,
+    0.117949,
+    0.227592,
+    2.37871
+   ],
+   "checked": 0.9033854756114352,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 180,
+   "mouth_mm": 1.0,
+   "elements": 12518,
+   "solved": 1.6875,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625,
+    1.65625,
+    1.6875
+   ],
+   "plasticStrain": [
+    0.0,
+    0.0054701,
+    0.0767354,
+    0.2461,
+    0.378778,
+    0.880174
+   ],
+   "checked": 1.428804660894411,
+   "way": "tear"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 14937,
+   "solved": 0.90625,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    0.90625
+   ],
+   "plasticStrain": [
+    0.00549774,
+    0.0184253,
+    0.0491042,
+    0.383698,
+    1.47358
+   ],
+   "checked": 0.9264061489981433,
+   "way": "parting"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 14443,
+   "solved": 0.9375,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    0.90625,
+    0.9375
+   ],
+   "plasticStrain": [
+    0.00403984,
+    0.0131657,
+    0.0335823,
+    0.0935698,
+    0.17339,
+    0.776856
+   ],
+   "checked": 0.9490393555404798,
+   "way": "parting"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 13770,
+   "solved": 1.1210925,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0,
+    1.03125,
+    1.0625,
+    1.109375,
+    1.1210925
+   ],
+   "plasticStrain": [
+    0.00404294,
+    0.0073868,
+    0.0115707,
+    0.0255444,
+    0.114052,
+    0.162339,
+    0.229271,
+    0.973031,
+    2.76057
+   ],
+   "checked": 1.0187644417768313,
+   "way": "parting"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 12629,
+   "solved": 0.65625,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.65625
+   ],
+   "plasticStrain": [
+    0.0466448,
+    0.899074,
+    4.30029
+   ],
+   "checked": 0.6607158759969937,
+   "way": "tear"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 11561,
+   "solved": 0.71875,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.65625,
+    0.6875,
+    0.71875
+   ],
+   "plasticStrain": [
+    0.0276581,
+    0.0925074,
+    0.162935,
+    0.574525,
+    4.68954
+   ],
+   "checked": 0.6236862920975326,
+   "way": "tear"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 10717,
+   "solved": 0.8710950000000001,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.78125,
+    0.8125,
+    0.859375,
+    0.8710950000000001
+   ],
+   "plasticStrain": [
+    0.00893631,
+    0.0243149,
+    0.0701239,
+    0.102647,
+    0.186233,
+    1.38265,
+    4.24749
+   ],
+   "checked": 0.7171630191358573,
+   "way": "tear"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 18740,
+   "solved": 1.7890625,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.125,
+    1.25,
+    1.4375,
+    1.625,
+    1.671875,
+    1.71875,
+    1.7890625
+   ],
+   "plasticStrain": [
+    0.0,
+    0.0135245,
+    0.0206586,
+    0.02955,
+    0.084686,
+    0.195881,
+    0.239211,
+    0.30472,
+    2.23221
+   ],
+   "checked": 1.7129624935221266,
+   "way": "parting"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 19086,
+   "solved": 1.875,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625,
+    1.75,
+    1.875
+   ],
+   "plasticStrain": [
+    0.0,
+    0.00680768,
+    0.0428452,
+    0.0913472,
+    0.177844,
+    3.4023
+   ],
+   "checked": 1.7628852603537584,
+   "way": "parting"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 17958,
+   "solved": 2.125,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.125
+   ],
+   "plasticStrain": [
+    0.0,
+    0.00100124,
+    0.0282222,
+    0.197089,
+    1.96436
+   ],
+   "checked": 1.944429124656107,
+   "way": "parting"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "flange",
+   "cured": false,
+   "clocking_deg": 162,
+   "mouth_mm": 1.0,
+   "elements": 17750,
+   "solved": 2.183595,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625,
+    1.75,
+    1.9375,
+    1.984375,
+    2.03125,
+    2.078125,
+    2.125,
+    2.13672,
+    2.1484375,
+    2.166015,
+    2.183595
+   ],
+   "plasticStrain": [
+    0.0,
+    0.000813628,
+    0.0263244,
+    0.0431209,
+    0.0645941,
+    0.128097,
+    0.169184,
+    0.259138,
+    0.536202,
+    1.37647,
+    1.7339,
+    2.25055,
+    3.94585,
+    11.8255
+   ],
+   "checked": 2.043234256152195,
+   "way": "parting"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 18152,
+   "solved": 1.6318350000000001,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.9375,
+    1.21875,
+    1.5,
+    1.5703125,
+    1.5878900000000002,
+    1.60547,
+    1.6318350000000001
+   ],
+   "plasticStrain": [
+    0.00646193,
+    0.0158693,
+    0.0286936,
+    0.057859,
+    0.220182,
+    0.59613,
+    0.839553,
+    0.969623,
+    1.19714,
+    3.2507
+   ],
+   "checked": 1.5754785516296912,
+   "way": "tear"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 18364,
+   "solved": 1.5878900000000002,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.9375,
+    1.21875,
+    1.5,
+    1.5703125,
+    1.5878900000000002
+   ],
+   "plasticStrain": [
+    0.00507909,
+    0.0116806,
+    0.0215394,
+    0.0450852,
+    0.151797,
+    0.535047,
+    1.12982,
+    3.4773
+   ],
+   "checked": 1.5659110866832466,
+   "way": "tear"
+  },
+  {
+   "engine": "NOVANozzle",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": false,
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 17244,
+   "solved": 1.625,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625
+   ],
+   "plasticStrain": [
+    0.00117809,
+    0.0314729,
+    0.246338,
+    2.1648
+   ],
+   "checked": 1.5297250032030085,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "inlet",
+   "heldBy": "jacket",
+   "cured": true,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 9462,
+   "solved": 1.34375,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.125,
+    1.25,
+    1.28125,
+    1.3125,
+    1.34375
+   ],
+   "plasticStrain": [
+    0.000975095,
+    0.0204075,
+    0.0399903,
+    0.108282,
+    0.176869,
+    0.366058,
+    1.74702
+   ],
+   "checked": 1.35168114557958,
+   "way": "tear"
+  },
+  {
+   "engine": "novaSinglePass",
+   "side": "outlet",
+   "heldBy": "neck",
+   "cured": true,
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 13394,
+   "solved": 1.3125,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.125,
+    1.25,
+    1.28125,
+    1.3125
+   ],
+   "plasticStrain": [
+    0.00101567,
+    0.0180028,
+    0.035869,
+    0.123646,
+    0.224024,
+    1.80352
+   ],
+   "checked": 1.305241724276769,
+   "way": "tear"
+  }
+ ],
+ "finer": {
+  "novaSinglePass inlet 30": {
+   "0.7": 0.65625,
+   "0.5": 0.6484375
+  },
+  "methaloxBooster outlet 30": {
+   "0.7": 0.9003899999999999
+  }
+ },
+ "cures": [
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 1.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.39891402375756424,
+     "ultimate": -0.10294485468163195
+    },
+    "outlet": {
+     "yield": -0.38378557289015913,
+     "ultimate": -0.08036729468574189
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 1.5,
+   "margins": {
+    "inlet": {
+     "yield": -0.3755356476871161,
+     "ultimate": -0.0680551827011221
+    },
+    "outlet": {
+     "yield": -0.34943586579606734,
+     "ultimate": -0.02910410987221712
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 2.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.351098529567609,
+     "ultimate": -0.03158545388978973
+    },
+    "outlet": {
+     "yield": -0.31659603933771663,
+     "ultimate": 0.019905743060941283
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 2.5,
+   "margins": {
+    "inlet": {
+     "yield": -0.250341483710395,
+     "ultimate": 0.1187834284094007
+    },
+    "outlet": {
+     "yield": -0.2887221620793945,
+     "ultimate": 0.061504459389111865
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 3.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.23918711353112931,
+     "ultimate": 0.13543010718345383
+    },
+    "outlet": {
+     "yield": -0.165684983740503,
+     "ultimate": 0.24512400510588006
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.0,
+   "climbWall_mm": 4.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.23918711353112931,
+     "ultimate": 0.13543010718345383
+    },
+    "outlet": {
+     "yield": -0.09103713949805181,
+     "ultimate": 0.3565277566677152
+    }
+   },
+   "spent_Pa": 87570.9377707392
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 1.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.23226629574713875,
+     "ultimate": 0.14575867156246303
+    },
+    "outlet": {
+     "yield": -0.24759219996447168,
+     "ultimate": 0.12288643401541699
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 1.5,
+   "margins": {
+    "inlet": {
+     "yield": -0.19970534445715715,
+     "ultimate": 0.1943523337765316
+    },
+    "outlet": {
+     "yield": -0.2132178382061537,
+     "ultimate": 0.17418641322154804
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 2.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.1689057787699072,
+     "ultimate": 0.24031732042625342
+    },
+    "outlet": {
+     "yield": -0.18063082488236815,
+     "ultimate": 0.22281897017355012
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 2.5,
+   "margins": {
+    "inlet": {
+     "yield": -0.0455456849481517,
+     "ultimate": 0.4244187822196819
+    },
+    "outlet": {
+     "yield": -0.14339374412846795,
+     "ultimate": 0.2783912447019603
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 3.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.03438883481415633,
+     "ultimate": 0.4410691620552114
+    },
+    "outlet": {
+     "yield": -0.002175694370781467,
+     "ultimate": 0.48914375458228365
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 1.5,
+   "climbWall_mm": 4.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.03438883481415633,
+     "ultimate": 0.4410691620552114
+    },
+    "outlet": {
+     "yield": 0.07452038406252859,
+     "ultimate": 0.6036042718853736
+    }
+   },
+   "spent_Pa": 112994.61742938869
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 1.0,
+   "margins": {
+    "inlet": {
+     "yield": -0.060784307481601574,
+     "ultimate": 0.40167680304949727
+    },
+    "outlet": {
+     "yield": -0.10842874472443453,
+     "ultimate": 0.33057268606167534
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 1.5,
+   "margins": {
+    "inlet": {
+     "yield": -0.014782507366931763,
+     "ultimate": 0.47032946359689265
+    },
+    "outlet": {
+     "yield": -0.07753593634549871,
+     "ultimate": 0.3766768272411083
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 2.0,
+   "margins": {
+    "inlet": {
+     "yield": 0.03198922424960293,
+     "ultimate": 0.5401311627886569
+    },
+    "outlet": {
+     "yield": -0.03338844152625098,
+     "ultimate": 0.44256213973515535
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 2.5,
+   "margins": {
+    "inlet": {
+     "yield": 0.1562081437769498,
+     "ultimate": 0.7255143281129979
+    },
+    "outlet": {
+     "yield": 0.013099899255997416,
+     "ultimate": 0.5119409090698266
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 3.0,
+   "margins": {
+    "inlet": {
+     "yield": 0.18504214980529454,
+     "ultimate": 0.7685459317274455
+    },
+    "outlet": {
+     "yield": 0.1645313110525033,
+     "ultimate": 0.7379357458884634
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  },
+  {
+   "rib_mm": 2.0,
+   "climbWall_mm": 4.0,
+   "margins": {
+    "inlet": {
+     "yield": 0.18504214980529454,
+     "ultimate": 0.7685459317274455
+    },
+    "outlet": {
+     "yield": 0.24839806983676116,
+     "ultimate": 0.8630977201519399
+    }
+   },
+   "spent_Pa": 204115.8886745479
+  }
+ ]
+}

@@ -9,7 +9,7 @@ firing puts it through, then three readings at stations along the engine. They a
 its pressures a section carries before it collapses, and the strain a firing puts in the hot wall.
 
 `voluteCut.png` is the outlet volute, its line and the jacket under them, cut out of the fused part (validation/partCut): the
-stress under pressure on the outside and on the plane the line leaves in.
+stress under pressure on the outside and on the plane the line leaves in, and the strain in a rib's middle as a slice collapses.
 
 Run from the NOVA root, in seconds. It reads those folders' results:
 
@@ -149,7 +149,7 @@ def cutFigure() -> None:
     axes[3].set_xlim(*neck[0])
     axes[3].set_ylim(*neck[1])
     figure.colorbar(drawn, ax = axes[3], label = 'Plastic strain [%]', pad = 0.015, fraction = 0.04, extend = 'max')
-    titles = ('The cut, from the side of the line', 'The plane the line leaves in', 'The neck between the hot wall and the scroll',
+    titles = ('The cut, from the side of the line', 'The plane the line leaves in', 'The climb under the scroll',
               'The end of a rib as the slice collapses')
     for axis, title in zip(axes, titles):
         axis.set_title(title, color = style.ink, fontsize = 9.5)
