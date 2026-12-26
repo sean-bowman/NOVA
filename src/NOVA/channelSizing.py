@@ -180,7 +180,8 @@ THERMALPLOTKEYS = ('temperature', 'pressure', 'wallTemperature', 'velocity', 'ma
                    'heatTransfer', 'density', 'viscosity', 'specificHeat', 'nusseltNumber',
                    'exhaustConvectiveHeatTransferCoef', 'coolantConvectiveHeatTransferCoef',
                    'reynoldsNumber', 'radiativeHeatTransfer', 'drivingTemperature',
-                   'coldWallTemperature', 'metalWallTemperature', 'ribHeatTransfer')
+                   'coldWallTemperature', 'metalWallTemperature', 'meanWallTemperature',
+                   'ribHeatTransfer', 'enteringTemperature', 'channelPitch')
 
 @dataclass
 class ChannelSizingState:
@@ -523,6 +524,40 @@ def wallTemperatureExceeded(stationIndex: int, wallTemperature: float, limit: fl
             wallTemperature  = float(wallTemperature),
             minChannelRadius = float(halfExtent),
             tempTolerance    = float(tolerance)),
+        thermalProperty = 'hotWallTemperature',
+        value           = float(wallTemperature),
+        limit           = float(limit))
+
+def webOverLimit(stationIndex: int, axial: float, wallTemperature: float, limit: float,
+                 halfExtent: float) -> ThermalConstraintError:
+
+    '''
+
+    The error a station raises when the metal between its round channels is over the limit at every size.
+
+    The hot face over the web is cooled round the bores' flanks. A smaller channel cools harder and leaves a wider web,
+    so there is a size that runs the coolest wall, and past it neither a larger channel nor a smaller one helps.
+
+    Parameters:
+    -----------
+    stationIndex : int
+        Station that cannot be cooled, in march order from the coolant inlet.
+    axial : float
+        Where it stands, from the throat [m].
+    wallTemperature, limit : float
+        The coolest wall any channel there gives and the limit it had to meet [K].
+    halfExtent : float
+        The channel radius that gives it [m].
+
+    '''
+
+    return ThermalConstraintError(
+        message = f'The wall at x = {1e3*axial:.1f} mm runs at {float(wallTemperature):.1f} K at the coolest, over its '
+                  f'{float(limit):.1f} K limit, with round channels of {1e3*float(halfExtent):.2f} mm radius. The hottest '
+                  f'place is the metal between two channels, which a smaller channel widens and a larger one cools '
+                  f'less. More channels, an alloy that conducts better, a coating or a film would cool it.',
+        context = createErrorContext(stationIndex = stationIndex, wallTemperature = float(wallTemperature),
+                                     channelRadius = float(halfExtent)),
         thermalProperty = 'hotWallTemperature',
         value           = float(wallTemperature),
         limit           = float(limit))
@@ -1187,6 +1222,7 @@ def solveChannelRadii(state, geometry, thermal):
         if specified(state, 'maxColdWallTemperature'):
             excess = heatTransferOutputs['coldWallTemperature'] - float(state.maxColdWallTemperature)
             hotWallTemperature = np.maximum(hotWallTemperature, float(state.maxWallTemperature) + excess)
+        heatTransferDict_i['hottestOverWeb']        = bool(heatTransferOutputs['hottestOverWeb'][0])
         heatTransferDict_i['newCoolantTemperature'] = heatTransferOutputs['coolantTemperature'][0]
         heatTransferDict_i['newCoolantPressure']    = heatTransferOutputs['coolantPressure'][0]
         # update global plot outputs
@@ -1529,6 +1565,8 @@ def solveChannelRadii(state, geometry, thermal):
             - Modifies `channelRadius[i]` and associated centerline coordinate arrays in place.
             - Updates `channelHeatTransferInputs[i]` with geometry for the converged radius.
             - Direction logic: if too hot, decrease radius; if too cold, increase radius.
+            - The metal between round channels grows as they shrink. Where it is the hottest, the search
+              starts from the largest channel and goes no smaller than the one with the coolest wall.
             - Step fraction ramps from 0.01% (near target) to 40% (far from target).
             - Backtracking halves step size up to 6 times if error doesn't improve.
             - Overshoot damping halves next step when error sign flips.
@@ -1538,6 +1576,7 @@ def solveChannelRadii(state, geometry, thermal):
 
             - `ConvergenceFailureError` - If minimum radius reached without convergence.
             - `ConvergenceFailureError` - If iteration limit exceeded without convergence.
+            - `ThermalConstraintError` - If the metal between channels is over the limit at every size.
 
             ---
 
@@ -1568,12 +1607,85 @@ def solveChannelRadii(state, geometry, thermal):
             iterationsUsed = 0
             maxSolverIterations = 50
 
+            # The largest channel tried that holds the limit, and the smallest that does not
+            holds, passes = 0.0, float('inf')
+
+            def solveAt(radius):
+
+                '''Lay the station out at a radius and solve it. Returns the radius it took, which a new largest one may cut.'''
+
+                nonlocal channelRadius, maxChannelRadius, heatTransferDict_i, heatTransferPlots, hotWallTemperature, holds, passes
+
+                channelRadius[i] = radius
+                if i < state.numCrossSections - 1:
+                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                    xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
+                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                else:
+                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                    xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
+                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                # if channelRadius was changed by smartRadii, make that the new max
+                if channelRadius[i] != radius:
+                    maxChannelRadius = channelRadius[i]
+
+                heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
+                    dcrGambit(heatTransferDict_i, heatTransferPlots, xChannelCenterline3D, yChannelCenterline3D,
+                              zChannelCenterline3D, channelRadius, state.channelType, i)
+
+                if hotWallTemperature > maxWallTemperature:
+                    passes = min(passes, channelRadius[i])
+                else:
+                    holds = max(holds, channelRadius[i])
+
+                return channelRadius[i]
+
+            def limitFallsInAJump():
+
+                '''Whether the sizes either side of the limit have closed on one another with the wall still off it.'''
+
+                return 0.0 < holds < passes <= holds*(1.0 + 1e-6)
+
+            def coolestBetween(small, large):
+
+                '''The radius between two that runs the coolest wall, by golden section, and that wall.'''
+
+                golden = 0.5*(5**0.5 - 1)
+                tried = {}
+
+                def wall(radius):
+
+                    if radius not in tried:
+                        solveAt(radius)
+                        tried[radius] = hotWallTemperature
+                    return tried[radius]
+
+                low, high = float(small), float(large)
+                left, right = high - golden*(high - low), low + golden*(high - low)
+                while high - low > 1e-3*large:
+                    if wall(left) < wall(right):
+                        high, right = right, left
+                        left = high - golden*(high - low)
+                    else:
+                        low, left = left, right
+                        right = low + golden*(high - low)
+                best = min(tried, key = tried.get)
+                solveAt(best)
+
+                return best, hotWallTemperature
+
+            # The metal between channels cools as they grow toward each other, so a station that is
+            # too hot there is searched from its largest channel down
+            if heatTransferDict_i['hottestOverWeb'] and hotWallTemperature > maxWallTemperature and channelRadius[i] < maxChannelRadius:
+                solveAt(maxChannelRadius)
+
             # Start from current values
             currentRadius = channelRadius[i]
+            lastRadius = maxChannelRadius
             currentWallTemp = hotWallTemperature
             currentError = currentWallTemp - maxWallTemperature
 
-            while abs(currentError) > tempTolerance and iterationsUsed < maxSolverIterations:
+            while abs(currentError) > tempTolerance and iterationsUsed < maxSolverIterations and not limitFallsInAJump():
                 # Compute how many tolerances away we are, then smoothly map to a step fraction
                 normalizedErrorMagnitude = abs(currentError) / max(tempTolerance, 1e-12)
                 # smooth ramp clamp 0-1
@@ -1599,26 +1711,20 @@ def solveChannelRadii(state, geometry, thermal):
                     proposedRadius = minChannelRadius
                     minMaxed = True
 
-                channelRadius[i] = proposedRadius
+                proposedRadius = solveAt(proposedRadius)
 
-                # Wrap
-                if i < state.numCrossSections - 1:
-                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                    xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                else:
-                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                    xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-
-                # if channelRadius was changed by smartRadii, make that the new max
-                if channelRadius[i] != proposedRadius:
-                    maxChannelRadius = channelRadius[i]
-                    proposedRadius = maxChannelRadius
-
-                heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                    dcrGambit(heatTransferDict_i, heatTransferPlots, \
-                              xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+                # A smaller channel that leaves the wall hotter has the metal between channels to
+                # blame. The coolest channel then lies between this size and the last one, and
+                # either holds the limit, with larger channels past it to try, or none does.
+                if (currentError > 0.0 and proposedRadius < currentRadius and heatTransferDict_i['hottestOverWeb']
+                        and hotWallTemperature - maxWallTemperature > currentError):
+                    currentRadius, currentWallTemp = coolestBetween(proposedRadius, lastRadius)
+                    currentError = currentWallTemp - maxWallTemperature
+                    iterationsUsed += 1
+                    if currentError > tempTolerance:
+                        raise webOverLimit(i, float(np.asarray(xNozzle)[marchOrder[i]]), currentWallTemp, maxWallTemperature, currentRadius)
+                    lastErrorSign = 0
+                    continue
 
                 # Backtracking: if we didn’t improve error, shrink the step and retry from the previous radius
                 backtrackCounter = 0
@@ -1637,26 +1743,7 @@ def solveChannelRadii(state, geometry, thermal):
                         proposedRadius = minChannelRadius
                         minMaxed = True
 
-                    channelRadius[i] = proposedRadius
-
-                    # Wrap
-                    if i < state.numCrossSections - 1:
-                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                        xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                    else:
-                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                        xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-
-                    # if channelRadius was changed by smartRadii, make that the new max
-                    if channelRadius[i] != proposedRadius:
-                        maxChannelRadius = channelRadius[i]
-                        proposedRadius = maxChannelRadius
-
-                    heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                        dcrGambit(heatTransferDict_i, heatTransferPlots, \
-                                  xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+                    proposedRadius = solveAt(proposedRadius)
 
                     newWallTemp = hotWallTemperature
                     newError = newWallTemp - maxWallTemperature
@@ -1687,6 +1774,7 @@ def solveChannelRadii(state, geometry, thermal):
                 lastErrorSign = newErrorSign
 
                 # Accept the move
+                lastRadius = currentRadius
                 currentRadius = proposedRadius
                 currentWallTemp = newWallTemp
                 currentError = newError
@@ -1706,25 +1794,7 @@ def solveChannelRadii(state, geometry, thermal):
                         trialRadius = minChannelRadius
                         minMaxed = True
 
-                    channelRadius[i] = trialRadius
-
-                    if i < state.numCrossSections - 1:
-                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                        xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                    else:
-                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                        xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-
-                    # if channelRadius was changed by smartRadii, make that the new max
-                    if channelRadius[i] != trialRadius:
-                        maxChannelRadius = channelRadius[i]
-                        trialRadius = maxChannelRadius
-
-                    heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                        dcrGambit(heatTransferDict_i, heatTransferPlots, \
-                                  xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+                    trialRadius = solveAt(trialRadius)
 
                     confirmationError = hotWallTemperature - maxWallTemperature
 
@@ -1734,23 +1804,16 @@ def solveChannelRadii(state, geometry, thermal):
                         currentError = confirmationError
                     else:
 
-                        channelRadius[i] = currentRadius  # revert
-
-                        # rerun algos to get back old geometries and properties
-                        if i < state.numCrossSections - 1:
-                            xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                            xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                                wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                        else:
-                            xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                            xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                                wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-
-                        heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                            dcrGambit(heatTransferDict_i, heatTransferPlots, \
-                                      xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+                        solveAt(currentRadius)  # back to the geometry and properties it had
 
                         break  # done at this station
+
+            # The wall can jump at one size: a channel that just fits runs straight, and one a hair
+            # smaller leans and turns, which the curvature correction credits. Where the limit falls
+            # in the jump no size lands on it, and the station takes the larger of the sizes that hold it.
+            if abs(currentError) > tempTolerance and limitFallsInAJump():
+                currentRadius = solveAt(holds)
+                minMaxed = True
 
             # If we exited due to iteration cap and radius is at minimum, terminate with fail state
             if iterationsUsed >= maxSolverIterations and currentRadius <= minChannelRadius:

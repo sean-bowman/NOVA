@@ -5,7 +5,7 @@
 What finite elements make of the shipped engine beside NOVA's closed forms.
 
 `jacketSections.png` is the jacket (validation/pitchSection): half a pitch of the barrel by its temperature and by the strain a
-firing puts it through, then three readings at stations along the engine. They are the hot face over a channel, how many times
+firing puts it through, then three readings at stations along the engine. They are the hot face at its highest, how many times
 its pressures a section carries before it collapses, and the strain a firing puts in the hot wall.
 
 `voluteCut.png` is the outlet volute, its line and the jacket under them, cut out of the fused part (validation/partCut): the
@@ -71,9 +71,10 @@ def drawAlong(axes) -> None:
 
     solved = dict(color = style.copper, lw = 1.8, marker = 'o', ms = 4, mec = style.panel, mew = 0.5)
     heat, limit, strain = axes
-    heat.plot(x, of('gasSide', closed = False), label = 'finite elements', **solved)
+    highest = np.maximum(of('gasSide', closed = False), of('gasSideRib', closed = False))
+    heat.plot(x, highest, label = 'finite elements', **solved)
     heat.plot(x, of('gasSide'), color = style.blue, lw = 1.8, label = 'NOVA')
-    heat.set_ylabel('Hot face over a channel [K]')
+    heat.set_ylabel('Hot face at its highest [K]')
 
     limit.plot(x, of('limit', closed = False), label = 'finite elements', **solved)
     for name, label, color, dashes in (('ringLimit', 'ring', style.blue, '-'), ('wallLimit', 'hot wall in bending', style.green, '--'),
@@ -100,8 +101,10 @@ def jacketFigure() -> None:
     layout = figure.add_gridspec(2, 6, height_ratios = (1.15, 1.0))
     drawBarrel(figure, [figure.add_subplot(layout[0, :3]), figure.add_subplot(layout[0, 3:])])
     drawAlong([figure.add_subplot(layout[1, 2 * k:2 * k + 2]) for k in range(3)])
-    figure.suptitle('The shipped engine\'s jacket in finite elements: a channel 134 mm forward of the throat, and stations along the wall',
-                    color = style.ink, fontsize = 11)
+    with open(os.path.join(sectionResults, 'jacket.json'), encoding = 'utf-8') as handle:
+        forward = -1e3 * json.load(handle)['studies'][0]['axial']
+    figure.suptitle(f'The shipped engine\'s jacket in finite elements: a channel {forward:.0f} mm forward of the throat, and stations along '
+                    'the wall', color = style.ink, fontsize = 11)
     figure.tight_layout(rect = (0.0, 0.0, 1.0, 0.98))
     figure.savefig(os.path.join(here, 'jacketSections.png'), dpi = 160, facecolor = figure.get_facecolor())
 

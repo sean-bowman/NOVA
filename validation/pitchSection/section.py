@@ -120,8 +120,8 @@ class Shape:
     '''
 
     Half a pitch: the gas side's radius, the hot wall over the channel, the channel and the shell over it [m], and how many
-    channels go round. The channel is a rectangle with sharp corners, or `round` a circle; a width of zero leaves a plain ring,
-    whose wall is the hot wall's and the shell's together.
+    pitches go round, which need not come out whole. The channel is a rectangle with sharp corners, or `round` a circle; a width
+    of zero leaves a plain ring, whose wall is the hot wall's and the shell's together.
 
     '''
 
@@ -130,7 +130,7 @@ class Shape:
     width:  float
     depth:  float
     shell:  float
-    count:  int
+    count:  float
     round:  bool = False
 
     @property

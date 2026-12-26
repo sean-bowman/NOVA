@@ -618,6 +618,9 @@ def generateCrossSections(geometry, xChannelCenterline3D, yChannelCenterline3D, 
     heatTransferDict["hydraulicDiameter"]      = section.hydraulicDiameter
     heatTransferDict["finHeight"]              = section.finHeight
     heatTransferDict["finThickness"]           = section.finThickness
+    # The wall behind a round channel is solved for the bore itself (boreConduction)
+    heatTransferDict["boreRadius"]             = section.halfExtent if crossSectionStyle == 'circle' \
+                                                 else np.zeros_like(section.halfExtent)
     heatTransferDict["differentialPathLength"] = pathLength
     heatTransferDict["distanceFromInlet"]      = distanceFromInlet if fullSweep                                                  else distanceFromInlet[-1:]
     heatTransferDict["turnAngle"]              = turnAngle

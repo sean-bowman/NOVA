@@ -151,11 +151,12 @@ class TestATwoPassJacket:
 
     def testTheHeatFluxIsTheFilms(self, twoPass):
 
-        # Side by side each channel has its share of the wall and not the share its own pass would leave it alone
+        # Side by side each channel has its share of the wall and not the share its own pass would leave it alone. The
+        # gas works against the hot face's mean.
         for one in (twoPass.up, twoPass.down):
             results = {name: np.asarray(one.results[name], dtype = float)
-                       for name in ('heatFlux', 'exhaustConvectiveHeatTransferCoef', 'drivingTemperature', 'wallTemperature')}
-            film = results['exhaustConvectiveHeatTransferCoef'] * (results['drivingTemperature'] - results['wallTemperature'])
+                       for name in ('heatFlux', 'exhaustConvectiveHeatTransferCoef', 'drivingTemperature', 'meanWallTemperature')}
+            film = results['exhaustConvectiveHeatTransferCoef'] * (results['drivingTemperature'] - results['meanWallTemperature'])
             assert results['heatFlux'] == pytest.approx(film, rel = 1e-3)
 
     def testTheRibHeatOnePassGainsTheOtherLoses(self, twoPass):
