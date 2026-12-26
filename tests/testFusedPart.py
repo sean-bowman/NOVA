@@ -702,7 +702,7 @@ def testWithoutTheKernelsItSaysWhatToInstall(tmp_path, monkeypatch):
 
 ENGINE = dict(regenTruncationType = 'er', regenTruncationValue = 6.0, makeRadiativeExtension = False,
               makeInletVolute = True, makeOutletVolute = True, filmCooling = False, numCrossSections = 30,
-              nChannel = 30, coolantCircuit = 'oneAndHalfPass', coolantInletAreaRatio = 2.5,
+              nChannel = 48, coolantCircuit = 'oneAndHalfPass', coolantInletAreaRatio = 2.5,
               inletVoluteSkirt = True, outletVoluteSkirt = True, printDatums = True, printMachiningStock = 1.0e-3)
 
 @pytest.fixture(scope = 'module')
@@ -723,9 +723,9 @@ class TestAnEngine:
         checks = engine.fusedPartReport['checks']
 
         # One circuit, sealed: the outside, and a cavity of two scroll loops joined by a path for each
-        # of the 30 channel pairs and, forward of the inlet manifold, each pair's port
+        # of the 48 channel pairs and, forward of the inlet manifold, each pair's port
         assert checks['networks'] == {'found': 1, 'expected': 1} and checks['openings'] == {'found': 0, 'expected': 0}
-        assert checks['eulerCharacteristics']['exact'] == [-60, 0]
+        assert checks['eulerCharacteristics']['exact'] == [-96, 0]
         assert abs(checks['volumeDifference']['value']) < 1e-4
 
     def testItIsLighterThanItsBodiesAndHeavierThanItsJacketCut(self, engine):

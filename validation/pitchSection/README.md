@@ -2,7 +2,7 @@
 
 NOVA checks a jacket with closed forms that take its loads apart: the ring round it, the hot wall's bending over a channel, the ribs in tension, the strain a firing puts in the wall. This folder solves one pitch of the jacket with all of them at once, in Gmsh and CalculiX, at stations along the shipped engine. The solver is first held to a NASA contractor's finite-element analyses of cooled cylinders, then run on the 17 cylinders NASA cycled to failure.
 
-**Cross-checked, not validated.** NOVA's pressure checks err to the safe side at all 30 stations. The ribs govern the bell. The strain at a round channel's thinnest wall comes to twice the free mismatch. The wall's temperature agrees with NOVA's within 3 K on the same films.
+**Cross-checked, not validated.** NOVA's pressure checks err to the safe side at all 29 stations. The ribs govern the bell. The strain at a round channel's thinnest wall comes to 1.8 times the free mismatch. The wall's temperature agrees with NOVA's within 5 K on the same films.
 
 ![The shipped engine's jacket in finite elements](../../featureShowcase/jacketSections.png)
 
@@ -61,29 +61,29 @@ Each cylinder's two published temperatures, the hot face's peak and the greatest
 
 ## The shipped engine
 
-`engineCases.py` reads each section off a run: its shape, films, pressures and what the closed forms say. The hot wall is GRCop-42, 1 mm thick, and the coolant is at its inlet pressure, as in the checks. The section stands square to the channel, on the pitch it has there: a channel that leans round the wall has less than its share of the circumference. "Collapse" is how many times its pressures the section carries on yield, with no factor of safety.
+`engineCases.py` reads each section off a run: its shape, films, pressures and what the closed forms say. The hot wall is GRCop-42, 1 mm thick, and the coolant is at its inlet pressure, as in the checks. The section stands square to the channel, on the pitch it has there. The shipped engine's channels run straight along the wall; one that leans round it has less than its share of the circumference. "Collapse" is how many times its pressures the section carries on yield, with no factor of safety.
 
 | Station, mm | Pass | Channel, mm | Hot face, highest, K | NOVA's, K | Collapse | Ring | Hot wall | Ribs | Strain, mean | Strain, largest | NOVA's |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| -253 | up | 8.6 | 798 | 800 | 1.34 | 1.12 | 5.91 | 1.66 | 2.84 % | 5.21 % | 5.85 % |
-| -75 | up | 7.1 | 798 | 800 | 1.35 | 1.12 | 7.56 | 3.12 | 2.59 % | 4.64 % | 5.85 % |
-| -3 | up | 4.1 | 800 | 800 | 2.44 | 1.49 | 7.09 | 5.20 | 1.80 % | 3.03 % | 5.85 % |
-| 67 | up | 8.5 | 694 | 695 | 2.28 | 2.62 | 3.24 | 1.54 | 2.34 % | 4.54 % | 5.06 % |
-| 136 | up | 5.7 | 309 | 309 | 2.99 | 4.42 | 6.80 | 2.64 | 0.24 % | 0.32 % | 2.12 % |
-| 154 | down | 6.2 | 237 | 237 | 2.77 | 4.40 | 6.32 | 2.43 | 0.17 % | 0.22 % | 1.58 % |
-| 357 | up | 10.7 | 271 | 271 | 1.65 | 3.31 | 3.05 | 1.41 | 0.23 % | 0.39 % | 1.83 % |
-| 587 | up | 14.0 | 255 | 255 | 1.26 | 2.71 | 2.15 | 1.07 | 0.22 % | 0.39 % | 1.71 % |
-| 803 | up | 16.2 | 243 | 243 | 1.11 | 2.42 | 1.80 | 0.92 | 0.20 % | 0.36 % | 1.62 % |
+| -253 | up | 8.6 | 797 | 800 | 1.34 | 1.12 | 5.92 | 1.68 | 2.88 % | 5.31 % | 5.85 % |
+| -75 | up | 7.0 | 800 | 800 | 1.35 | 1.12 | 7.66 | 3.25 | 2.75 % | 5.04 % | 5.85 % |
+| -3 | up | 3.7 | 795 | 800 | 2.67 | 1.51 | 7.46 | 6.87 | 1.68 % | 2.94 % | 5.85 % |
+| 67 | up | 8.5 | 694 | 695 | 2.30 | 2.62 | 3.24 | 1.54 | 2.34 % | 4.53 % | 5.06 % |
+| 136 | up | 5.7 | 309 | 309 | 3.02 | 4.42 | 6.80 | 2.64 | 0.24 % | 0.32 % | 2.12 % |
+| 154 | down | 6.2 | 237 | 237 | 2.80 | 4.40 | 6.32 | 2.43 | 0.17 % | 0.22 % | 1.58 % |
+| 357 | up | 10.7 | 271 | 271 | 1.68 | 3.31 | 3.05 | 1.41 | 0.23 % | 0.39 % | 1.83 % |
+| 587 | up | 14.0 | 254 | 254 | 1.33 | 2.72 | 2.16 | 1.11 | 0.22 % | 0.38 % | 1.70 % |
+| 803 | up | 16.0 | 239 | 240 | 1.31 | 2.44 | 1.83 | 1.11 | 0.19 % | 0.33 % | 1.59 % |
 
-- **Collapse.** The section carries 1.12 to 1.64 times what the least of the three checks gives it. The bell goes with its ribs, at 1.12 to 1.20 times their check's pressure; without that check NOVA would have put the exit at 1.80 where it collapses at 1.11. The chamber's barrel goes with its ring, at 1.2 times that check's.
-- **Temperature.** NOVA's hot face, at its highest, is within 3 K of the section's at all 30 stations, and its mean within 4 K. The heat flux agrees within 0.1 percent. The films are NOVA's own, so this holds the conduction to account and not the films ([validation/boreConduction](../boreConduction/README.md)).
-- **Strain.** The mean across the wall is at most 0.97 of the free mismatch, which is what the closed form has it carry. The strain gathers at the bore's face over the channel's middle, where the wall is thinnest, to at most 1.8 of the mismatch. `structuralMargins.strainGathers` is 2.0, which the barrel's section gives with its coolant film cut to 0.7 and its hot face at 916 K. It is read off sections like these, so it is calibrated and not validated.
-- **Life.** 253 mm forward of the throat the fatigue curve gives 90 firings at the mean strain and 13 at the largest, against `wallLife`'s 8.
-- **Thinning.** The wall there loses 9.9 um in its first firing and 0.3 in its second. With a tenth of the hardening it still loses 10 um in the third.
+- **Collapse.** The section carries 1.12 to 1.77 times what the least of the three checks gives it. From 67 mm aft of the throat to the exit it goes with its ribs, at 1.12 to 1.20 times their check's pressure from 84 mm on. The ribs there are sized to that check, so the last 250 mm of the bell collapses at 1.31 to 1.33 times its pressure against a factor of 1.10. Without the check NOVA would put the exit at 1.83. The chamber's barrel goes with its ring, at 1.2 times that check's.
+- **Temperature.** NOVA's hot face, at its highest, is within 5 K of the section's at all 29 stations, and its mean within 4 K. The most is at the throat, whose channel is narrow in its pitch; elsewhere it is within 3 K. The heat flux agrees within 0.2 percent. The films are NOVA's own, so this holds the conduction to account and not the films ([validation/boreConduction](../boreConduction/README.md)).
+- **Strain.** The mean across the wall is at most 0.98 of the free mismatch, which is what the closed form has it carry. The strain gathers at the bore's face over the channel's middle, where the wall is thinnest, to at most 1.8 of the mismatch. `structuralMargins.strainGathers` is 2.0, which the barrel's section gives with its coolant film cut to 0.7 and its hot face at 914 K. It is read off sections like these, so it is calibrated and not validated.
+- **Life.** 253 mm forward of the throat the fatigue curve gives 87 firings at the mean strain and 13 at the largest, against `wallLife`'s 8.
+- **Thinning.** The wall there loses 10 um in its first firing and 0.3 in its second. With a tenth of the hardening it still loses 11 um in the third.
 
 ## Limits
 
-- The hardening is NARloy-Z's: none of GRCop-42's was found. Twice as much takes the barrel's largest strain from 5.2 to 4.4 percent, and a tenth as much raises it to 5.7.
+- The hardening is NARloy-Z's: none of GRCop-42's was found. Twice as much takes the barrel's largest strain from 5.3 to 4.5 percent, and a tenth as much raises it to 5.9.
 - The films rise and fall with NASA's cylinder times. NOVA solves no transient.
 - One film stands on the whole of a channel's wall. A real one varies round it.
 - The two passes are solved apart, each with neighbors like itself.

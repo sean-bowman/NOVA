@@ -57,6 +57,7 @@ import numpy as np
 from .channelSections import (SECTIONFAMILIES, helicalSpacing, maxHalfExtent, rectangularWidth,
                               sectionProperties)
 from .errors import GeometricConstraintError
+from .jacketRibs import widestChannel
 
 @dataclass
 class ChannelGeometryInputs:
@@ -634,7 +635,7 @@ def generateCrossSections(geometry, xChannelCenterline3D, yChannelCenterline3D, 
 
         return heatTransferDict
 
-def getMaxChannelRadius(geometry, rNozzle, i, pitchFraction: float = 1.0):
+def getMaxChannelRadius(geometry, rNozzle, i, pitchFraction: float = 1.0, ribRatio: float = 0.0, splitBlend: float = 0.0):
 
     '''
 
@@ -645,6 +646,10 @@ def getMaxChannelRadius(geometry, rNozzle, i, pitchFraction: float = 1.0):
     radius plus the wall thickness, which is within t(1 - cos a) of the offset cold wall on a wall
     at angle a; the sizing solve itself takes it at the offset cold wall.
 
+    `pitchFraction` is the share of the pitch round the wall the channel has, and `splitBlend` how far
+    through a split it is. A rib is the infill, or `ribRatio` of the width beside it where that is more
+    (`jacketRibs`).
+
     Author: Isabella Duprey-Churn
     Date:   4/28/2026
 
@@ -652,22 +657,29 @@ def getMaxChannelRadius(geometry, rNozzle, i, pitchFraction: float = 1.0):
 
     if geometry.channelType == 'rectangular':
         width = rectangularWidth(rNozzle[i] + geometry.hotWallThickness, geometry.nChannel,
-                                 geometry.infillThickness)
+                                 geometry.infillThickness, ribRatio)
         return float(maxHalfExtent('rectangular', width, geometry.maxChannelAspectRatio,
                                    geometry.maxChannelDepth))
 
     if geometry.channelType == 'helical':
         spacing = helicalSpacing(rNozzle[i] + geometry.hotWallThickness, geometry.nChannel,
                                  geometry.channelHelixAngle)
-        return float(maxHalfExtent('helical', spacing - geometry.infillThickness,
+        return float(maxHalfExtent('helical', widestChannel(spacing, geometry.infillThickness, ribRatio),
                                    geometry.channelAspectRatio, geometry.maxChannelDepth))
 
     offsetHotWallThickness = geometry.hotWallThickness - geometry.infillThickness
     # Through a channel split a daughter has the parent pitch less the separation already spent
-    arcAngle = 2*np.pi / geometry.nChannel * pitchFraction
+    arcAngle = 2*np.pi / geometry.nChannel * pitchFraction * (1.0 - 0.5*splitBlend)
     theta = arcAngle/2
     R = rNozzle[i] + offsetHotWallThickness
     r = R*np.sin(theta) / (1 - np.sin(theta))
     maxCircleChannelRadius = r - geometry.infillThickness / 2
+
+    if ribRatio > 0.0:
+        # The widest is a share of the pitch, and the pitch grows with the channel's own radius
+        parent = 2.0*np.sin(np.pi / geometry.nChannel * pitchFraction)
+        share  = float(widestChannel(parent, 0.0, ribRatio, 0.5*splitBlend*parent))
+        maxCircleChannelRadius = min(maxCircleChannelRadius,
+                                     share*(rNozzle[i] + geometry.hotWallThickness) / (2.0 - share))
 
     return maxCircleChannelRadius

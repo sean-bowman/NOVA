@@ -111,6 +111,7 @@ from .geometryTools import DCM, parallelOffset, sizedThroatRadius, throatStation
 from .errors import (ConvergenceFailureError, createErrorContext, GeometricConstraintError,
                      InvalidInputError, PressureDropError, ThermalConstraintError)
 from .materials import wallMaterialCurves
+from .structuralMargins import SafetyFactors
 from .channelGeometry import generateCrossSections as buildCrossSections
 from .channelProfile import (CHANNELSIZINGMODES, evaluateProfile, profileConfigurationBlock,
                              profileDocument, readProfile, stationKeys)
@@ -119,6 +120,7 @@ from .channelSections import (depthLimitedHalfExtent, helicalSpacing, loxodromeW
 from .regenThermal import hotWallSectorArea
 from .regenThermal import regenHeatTransferModel as solveRegenHeatTransfer
 from .channelSplit import splitBlend, splitSeparation
+from .jacketRibs import leanCosine, ribBeside, ribRatio, widestChannel
 from .validation import specified
 
 def _zeroIfUnset(value) -> float:
@@ -325,6 +327,12 @@ class ChannelSizingState:
     stationRise:                            Any   = None
     hotWallThickness:                       float = 0.0
     infillThickness:                        float = 0.0
+    # How the ribs are set (jacketRibs): 'uniform', infillThickness everywhere, or 'sized' to the rib
+    # check at ribMargin, the coolant pushing at ribPressure
+    ribSizing:                              str   = 'uniform'
+    ribMargin:                              float = 0.0
+    ribPressure:                            float = float('nan')    # [Pa]
+    ribFactors:                             Any   = None            # structuralMargins.SafetyFactors
     material:                               str   = 'GRCop-42'
     coolant:                                str   = ''
     coolantMassFlow:                        float = float('nan')
@@ -355,6 +363,8 @@ class ChannelSizingState:
 
     # -- What the solve produces -- #
     channelSplitBlend:                      Any   = None   # [-], progress through a channel split
+    channelRibRatio:                        Any   = None   # [-], the rib's thickness over the width beside it, one per station
+    channelLean:                            Any   = None   # [-], cosine of the channel's angle round the wall, one per station
     channelRadius:                          Any   = None   # [m], one per station
     channelWidth:                           Any   = None   # [m], one per station, rectangles and helices
     channelRibThickness:                    Any   = None   # [m], one per station, helices only
@@ -378,7 +388,8 @@ channelSizingOutputs = (
     'channelThermalResults', 'channelProfilePoints', 'nChannel', 'coolantExitPressure', 'coolantExitTemperature',
     'wallMaterialResolved', 'tempRangeKelvin', 'wallThermalConductivityData',
     'wallThermalConductivityInterpolator', 'wallCTEInterpolator',
-    'wallYieldStrengthInterpolator', 'wallFractureStrainInterpolator', 'channelSplitBlend')
+    'wallYieldStrengthInterpolator', 'wallFractureStrainInterpolator', 'channelSplitBlend', 'channelRibRatio',
+    'channelLean')
 
 def wallTemperatureLimit(state) -> float:
 
@@ -529,14 +540,15 @@ def wallTemperatureExceeded(stationIndex: int, wallTemperature: float, limit: fl
         limit           = float(limit))
 
 def webOverLimit(stationIndex: int, axial: float, wallTemperature: float, limit: float,
-                 halfExtent: float) -> ThermalConstraintError:
+                 halfExtent: float, spent: bool = False) -> ThermalConstraintError:
 
     '''
 
     The error a station raises when the metal between its round channels is over the limit at every size.
 
     The hot face over the web is cooled round the bores' flanks. A smaller channel cools harder and leaves a wider web,
-    so there is a size that runs the coolest wall, and past it neither a larger channel nor a smaller one helps.
+    so there is a size that runs the coolest wall, and past it neither a larger channel nor a smaller one helps. The
+    coolant can also run out of pressure on the way down to that size.
 
     Parameters:
     -----------
@@ -548,14 +560,17 @@ def webOverLimit(stationIndex: int, axial: float, wallTemperature: float, limit:
         The coolest wall any channel there gives and the limit it had to meet [K].
     halfExtent : float
         The channel radius that gives it [m].
+    spent : bool
+        Whether a smaller channel spends all of the coolant's pressure at the station.
 
     '''
 
+    smaller = 'spends all of the coolant\'s pressure' if spent else 'widens'
     return ThermalConstraintError(
         message = f'The wall at x = {1e3*axial:.1f} mm runs at {float(wallTemperature):.1f} K at the coolest, over its '
                   f'{float(limit):.1f} K limit, with round channels of {1e3*float(halfExtent):.2f} mm radius. The hottest '
-                  f'place is the metal between two channels, which a smaller channel widens and a larger one cools '
-                  f'less. More channels, an alloy that conducts better, a coating or a film would cool it.',
+                  f'place is the metal between two channels: a larger channel cools it less and a smaller one {smaller}'
+                  f'{"" if spent else " it"}. More channels, an alloy that conducts better, a coating or a film would cool it.',
         context = createErrorContext(stationIndex = stationIndex, wallTemperature = float(wallTemperature),
                                      channelRadius = float(halfExtent)),
         thermalProperty = 'hotWallTemperature',
@@ -969,9 +984,11 @@ def solveChannelRadii(state, geometry, thermal):
         This method generates the pathline angles for wrapping cooling channels around a rocket nozzle. Based on the current
         radius of the channel at the current station compared to the maximum radius the channel could be and still fit given
         an infill thickness and number of channel, a projection angle is calculated which represents the angle the channel
-        would have to turn to ensure the circumferential space around the nozzle is filled. If the current channel radius is
-        larger than the maximum radius of the channel that would fit, the radius is reduced so that it fits perfectly with no
-        projection angle (straight channel).
+        would have to turn to ensure the circumferential space around the nozzle is filled: square to a channel at that angle
+        its pitch is the channel and the infill. If the current channel radius is larger than the maximum radius of the
+        channel that would fit, the radius is reduced so that it fits perfectly with no projection angle (straight channel).
+
+        Where two passes share the wall their channels run straight, side by side, each in its own slot of the pitch.
 
         A rectangle fills its pitch by construction, so it runs straight: no projection and no
         wrap, and the largest it may be is set by its aspect ratio and depth limits. A helix
@@ -980,9 +997,10 @@ def solveChannelRadii(state, geometry, thermal):
 
         '''
 
+        ratio = state.dcrData['ribRatio'][i]
         if state.channelType == 'helical':
             if findMaxRadius:
-                return float(maxHalfExtent('helical', state.dcrData['passSpacing'][i] - state.infillThickness,
+                return float(maxHalfExtent('helical', widestChannel(state.dcrData['passSpacing'][i], state.infillThickness, ratio),
                                            state.channelAspectRatio, state.maxChannelDepth))
             state.dcrData['projectionAngle'][i] = np.deg2rad(state.channelHelixAngle)
             helixPath[i] = state.dcrData['helicalWrap'][i]
@@ -998,6 +1016,14 @@ def solveChannelRadii(state, geometry, thermal):
             state.dcrData['projectionAngle'][i] = 0.0
             state.dcrData['helixPath'][i]       = helixPath[i]
             return helixPath, channelRadius
+
+        def shareAt(rPathline):
+
+            '''The parent pitch here, the separation a split has spent of it and the widest channel that leaves its rib [m].'''
+
+            pitch      = 2*np.pi*rPathline/pitchCountAt(i, nChannel)
+            separation = splitSeparation(state.dcrData['splitBlend'][i], rPathline, nChannel)
+            return pitch, separation, widestChannel(pitch, state.infillThickness, ratio, separation)
 
         def tryMakeFit(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, xPathline2D, rPathline2D, i, nozzleArcSlice):
             # use current arc slice to solve for max channel radius that fits here
@@ -1016,8 +1042,7 @@ def solveChannelRadii(state, geometry, thermal):
             rNozzleStep = rPathline2D[2] - rPathline2D[1]
 
             # Calculate the arc length of the nozzle region allocated to each channel.
-            nozzleArcSlice = 2*np.pi*rPathline2D[1]/pitchCountAt(i, nChannel) - state.infillThickness \
-                - splitSeparation(state.dcrData['splitBlend'][i], rPathline2D[1], nChannel)
+            _, _, nozzleArcSlice = shareAt(rPathline2D[1])
 
             # Calculate the arc length of the channel.
             channelArcLength = 4* rPathline2D[1] * np.arccos((2 * rPathline2D[1]**2 - (channelDiameter/4)**2) / (2 * rPathline2D[1]**2))
@@ -1036,8 +1061,7 @@ def solveChannelRadii(state, geometry, thermal):
 
         # Calculate the arc length of the nozzle region allocated to each channel.
         # Through a split the pair has the parent pitch less the separation already spent
-        nozzleArcSlice = 2*np.pi*rPathline2D[1]/pitchCountAt(i, nChannel) - state.infillThickness \
-            - splitSeparation(state.dcrData['splitBlend'][i], rPathline2D[1], nChannel)
+        _, _, nozzleArcSlice = shareAt(rPathline2D[1])
 
         # Calculate the diameter of each channel perpendicular to the pathline.
         channelDiameter = 2 * channelRadius[i]
@@ -1077,9 +1101,12 @@ def solveChannelRadii(state, geometry, thermal):
                         f"diff = {diff:.3e}"
                     )
 
-        # Calculate the projection angle required to make the channel cross-section
-        # equivalent to the region of the nozzle allocated to it.
-        projectionAngle = np.real(np.arccos(channelArcLength/nozzleArcSlice))
+        # Calculate the projection angle required to make the channel cross-section and the rib
+        # beside it equivalent to the region of the nozzle allocated to them.
+        projectionAngle = 0.0
+        if state.pitchChannelCount is None and channelArcLength < nozzleArcSlice:
+            pitch, separation, _ = shareAt(rPathline2D[1])
+            projectionAngle = float(np.arccos(leanCosine(channelArcLength, pitch, state.infillThickness, ratio, separation)))
         state.dcrData['projectionAngle'][i] = projectionAngle
 
         # Calculate the arc length of channel movement in the x direction projected on the pathline.
@@ -1099,7 +1126,8 @@ def solveChannelRadii(state, geometry, thermal):
         else:
             helixPath[i] = ((helixPath[i-1] * rPathline2D[0]) - np.sqrt(xArc**2 + rArc**2)) / rPathline2D[0]
 
-        # if 0 < i < state.numCrossSections - 1:
+        # Where the channel leaves this station for the next, which its length here is measured to
+        if i < state.numCrossSections - 1:
             helixPath[i+1] = ((helixPath[i] * rPathline2D[1]) - np.sqrt(xArc**2 + rArc**2)) / rPathline2D[1]
 
         state.dcrData['helixPath'][i] = helixPath[i]
@@ -1180,7 +1208,8 @@ def solveChannelRadii(state, geometry, thermal):
                                                                          if specified(state, 'ribFaceCount') else 1.0])
             if state.stationRise is not None:
                 heatTransferDict_i["stationRise"]            = np.array([state.stationRise[marchOrder[i]]])
-            heatTransferDict_i["ribThickness"]               = np.array([state.infillThickness])
+            heatTransferDict_i["ribThickness"]               = np.array([ribBeside(2.0*channelRadius[i], state.infillThickness,
+                                                                                   state.dcrData['ribRatio'][i])], dtype = float)
 
         # get geometry properties for heat transfer
         # A helix's width follows the depth being tried, and its rib is what the pass spacing leaves
@@ -1188,6 +1217,8 @@ def solveChannelRadii(state, geometry, thermal):
         if channelType == 'helical':
             channelWidth = 2*channelRadius/state.channelAspectRatio
             ribThickness = state.dcrData['passSpacing'] - channelWidth
+        elif channelType == 'rectangular':
+            ribThickness = ribBeside(channelWidth, state.infillThickness, state.dcrData['ribRatio'])
 
         # Through a split the section is the daughters' union, at their separation across the
         # leaning channel
@@ -1277,6 +1308,33 @@ def solveChannelRadii(state, geometry, thermal):
     # and the room it has change through the transition.
     state.channelSplitBlend = channelSplitBlend(state, xNozzle, rNozzle)
     state.dcrData['splitBlend'] = state.channelSplitBlend[marchOrder]
+
+    # The rib's thickness over the width beside it, zero where the ribs are uniform. A sized rib
+    # answers to the metal's temperature at its root, which each station's solve returns; the march
+    # starts from the coolant's
+    ribsAreSized, ribPasses, ribTolerance = state.ribSizing == 'sized', 12, 1e-4
+    state.dcrData['ribRatio'] = np.zeros(state.numCrossSections)
+
+    def ribRatioAt(rootTemperature) -> float:
+
+        '''The rib's thickness over the width beside it at a root temperature [K].'''
+
+        pressure = state.ribPressure if np.isfinite(state.ribPressure) else state.coolantInitialPressure
+        factors = SafetyFactors() if state.ribFactors is None else state.ribFactors
+        # Over by the tolerance the solve and the ratio settle to, so the check is met and not just missed
+        return (1.0 + ribTolerance)*ribRatio(pressure, rootTemperature, state.material, state.ribMargin, factors)
+
+    def setRibRatio(i: int, ratio: float) -> None:
+
+        '''The ratio at march station i, with the width of a rectangle that fills the pitch less its rib.'''
+
+        state.dcrData['ribRatio'][i] = ratio
+        if state.channelType == 'rectangular':
+            state.dcrData['channelWidth'][i] = rectangularWidth(state.dcrData['coldWallRadius'][i], state.nChannel,
+                                                                state.infillThickness, ratio)
+
+    if ribsAreSized:
+        state.dcrData['ribRatio'][:] = ribRatioAt(state.coolantInitialTemperature)
 
     # Temperature-dependent wall alloy properties, sampled from
     # materials.wallMaterialCurves so the model is not tied to one alloy. The legacy
@@ -1390,6 +1448,7 @@ def solveChannelRadii(state, geometry, thermal):
             # offset by its thickness, so the rib at its root is the infill thickness. Held in
             # march order, which is the order every station array in the solve is written in.
             _, rColdWall = parallelOffset(xNozzle, rNozzle, state.hotWallThickness)
+            state.dcrData['coldWallRadius'] = rColdWall[marchOrder]
             state.dcrData['channelWidth'] = rectangularWidth(rColdWall, nChannel, state.infillThickness)[marchOrder]
         else:
             throatRadius = min(rNozzle)
@@ -1529,6 +1588,13 @@ def solveChannelRadii(state, geometry, thermal):
         helixPath = np.zeros(state.numCrossSections)
         xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D = [np.zeros((state.numCrossSections)) for _ in range(3)]
 
+        def largestAt(i: int) -> float:
+
+            '''The largest channel that fits at march station i, the channel there left as it was [m].'''
+
+            return kineosAlgorithm_oneStation(xNozzle, rNozzle, channelRadius.copy(), nChannel, helixPath, xChannelCenterline2D,
+                                              rChannelCenterline2D, i, findMaxRadius = True)
+
         # --------------------- Dynamic convergence loop for channelRadius --------------------- #
         def dynamicConvergenceLoop_channelRadius(channelRadius, nChannel, minChannelRadius, maxChannelRadius, i, heatTransferDict_i, heatTransferPlots, hotWallTemperature):
 
@@ -1616,22 +1682,34 @@ def solveChannelRadii(state, geometry, thermal):
 
                 nonlocal channelRadius, maxChannelRadius, heatTransferDict_i, heatTransferPlots, hotWallTemperature, holds, passes
 
-                channelRadius[i] = radius
-                if i < state.numCrossSections - 1:
-                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                    xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                else:
-                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                    xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-                # if channelRadius was changed by smartRadii, make that the new max
-                if channelRadius[i] != radius:
-                    maxChannelRadius = channelRadius[i]
+                widest = radius >= maxChannelRadius
+                for _ in range(ribPasses):
+                    channelRadius[i] = radius
+                    if i < state.numCrossSections - 1:
+                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                        xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
+                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                    else:
+                        xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                        xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
+                            wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                    # if channelRadius was changed by smartRadii, make that the new max
+                    if channelRadius[i] != radius:
+                        maxChannelRadius = channelRadius[i]
 
-                heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                    dcrGambit(heatTransferDict_i, heatTransferPlots, xChannelCenterline3D, yChannelCenterline3D,
-                              zChannelCenterline3D, channelRadius, state.channelType, i)
+                    heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
+                        dcrGambit(heatTransferDict_i, heatTransferPlots, xChannelCenterline3D, yChannelCenterline3D,
+                                  zChannelCenterline3D, channelRadius, state.channelType, i)
+
+                    # A sized rib answers to the metal's temperature at its root, which this size set
+                    if not ribsAreSized:
+                        break
+                    ratio = ribRatioAt(heatTransferPlots['coldWallTemperature'][marchOrder[i]])
+                    if abs(ratio - state.dcrData['ribRatio'][i]) <= ribTolerance*ratio:
+                        break
+                    setRibRatio(i, ratio)
+                    maxChannelRadius = largestAt(i)
+                    radius = maxChannelRadius if widest else min(radius, maxChannelRadius)
 
                 if hotWallTemperature > maxWallTemperature:
                     passes = min(passes, channelRadius[i])
@@ -1679,6 +1757,10 @@ def solveChannelRadii(state, geometry, thermal):
             if heatTransferDict_i['hottestOverWeb'] and hotWallTemperature > maxWallTemperature and channelRadius[i] < maxChannelRadius:
                 solveAt(maxChannelRadius)
 
+            # The station was laid out on the last one's rib
+            if ribsAreSized:
+                solveAt(channelRadius[i])
+
             # Start from current values
             currentRadius = channelRadius[i]
             lastRadius = maxChannelRadius
@@ -1711,7 +1793,13 @@ def solveChannelRadii(state, geometry, thermal):
                     proposedRadius = minChannelRadius
                     minMaxed = True
 
-                proposedRadius = solveAt(proposedRadius)
+                try:
+                    proposedRadius = solveAt(proposedRadius)
+                except PressureDropError as spent:
+                    if currentError > 0.0 and heatTransferDict_i['hottestOverWeb']:
+                        raise webOverLimit(i, float(np.asarray(xNozzle)[marchOrder[i]]), currentWallTemp, maxWallTemperature,
+                                           currentRadius, spent = True) from spent
+                    raise
 
                 # A smaller channel that leaves the wall hotter has the metal between channels to
                 # blame. The coolest channel then lies between this size and the last one, and
@@ -1887,6 +1975,10 @@ def solveChannelRadii(state, geometry, thermal):
 
             heatTransferDict_i = dynamicConvergenceLoop_channelRadius(channelRadius, nChannel, minHalfExtent, maxChannelRadius, i, heatTransferDict_i, heatTransferPlots, hotWallTemperature)
 
+            # The next station's rib starts from this one's
+            if ribsAreSized and i < state.numCrossSections - 1:
+                setRibRatio(i + 1, state.dcrData['ribRatio'][i])
+
         # The station loop marches from the coolant inlet, and each station is written
         # into heatTransferPlots reversed, at N - 1 - i. That puts the inlet at the last
         # index and the exit at the first, which is the convention the model's own
@@ -1977,38 +2069,50 @@ def solveChannelRadii(state, geometry, thermal):
             station   = marchOrder[i]
             requested = float(halfExtent[station])
 
-            maxChannelRadius = kineosAlgorithm_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, i, findMaxRadius=True)
+            for _ in range(ribPasses):
+                maxChannelRadius = kineosAlgorithm_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, i, findMaxRadius=True)
 
-            if requested < minHalfExtent:
-                refuseStation(station, requested, minHalfExtent, 'smallest the process can build',
-                              'That is below the process minimum.')
-            if requested > maxChannelRadius:
-                refuseStation(station, requested, maxChannelRadius, 'largest that fits',
-                              'That does not fit between its neighbors.')
+                if requested < minHalfExtent:
+                    refuseStation(station, requested, minHalfExtent, 'smallest the process can build',
+                                  'That is below the process minimum.')
+                if requested > maxChannelRadius:
+                    refuseStation(station, requested, maxChannelRadius, 'largest that fits',
+                                  'That does not fit between its neighbors.')
 
-            channelRadius[i] = requested
+                channelRadius[i] = requested
 
-            # Wrap
-            if i < state.numCrossSections - 1:
-                xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
-                    wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
-            else:
-                xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
-                xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
-                    wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                # Wrap
+                if i < state.numCrossSections - 1:
+                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[0] if i == 0 else arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                    xChannelCenterline3D[i:i+2], yChannelCenterline3D[i:i+2], zChannelCenterline3D[i:i+2], channelRadius = \
+                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
+                else:
+                    xChannelCenterline2D[i], rChannelCenterline2D[i] = (arr[1] for arr in findChannelCenterline_oneStation(xNozzle, rNozzle, channelRadius, xChannelCenterline2D, rChannelCenterline2D, i))
+                    xChannelCenterline3D[i], yChannelCenterline3D[i], zChannelCenterline3D[i], channelRadius = \
+                        wrapSingleChannel_oneStation(xNozzle, rNozzle, channelRadius, nChannel, helixPath, xChannelCenterline2D, rChannelCenterline2D, xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, i)
 
-            # The wrap reduces a circular channel that fills more than its share of the
-            # circumference rather than reporting it. The bound above is the fixed point of a
-            # separate iteration, so a size right at it can still be nudged here, and a size
-            # that moved by more than rounding is one the station will not carry.
-            if abs(channelRadius[i] - requested) > 1e-9*requested:
-                refuseStation(station, requested, channelRadius[i], 'largest that fits',
-                              'The wrap could not lay that size on the wall.')
+                # The wrap reduces a circular channel that fills more than its share of the
+                # circumference rather than reporting it. The bound above is the fixed point of a
+                # separate iteration, so a size right at it can still be nudged here, and a size
+                # that moved by more than rounding is one the station will not carry.
+                if abs(channelRadius[i] - requested) > 1e-9*requested:
+                    refuseStation(station, requested, channelRadius[i], 'largest that fits',
+                                  'The wrap could not lay that size on the wall.')
 
-            heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
-                dcrGambit(heatTransferDict_i, heatTransferPlots, \
-                          xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+                heatTransferDict_i, heatTransferPlots, hotWallTemperature = \
+                    dcrGambit(heatTransferDict_i, heatTransferPlots, \
+                              xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D, channelRadius, state.channelType, i)
+
+                # A sized rib answers to the metal's temperature at its root, which the solve returned
+                if not ribsAreSized:
+                    break
+                ratio = ribRatioAt(heatTransferPlots['coldWallTemperature'][station])
+                if abs(ratio - state.dcrData['ribRatio'][i]) <= ribTolerance*ratio:
+                    break
+                setRibRatio(i, ratio)
+
+            if ribsAreSized and i < state.numCrossSections - 1:
+                setRibRatio(i + 1, state.dcrData['ribRatio'][i])
 
             # Accept new coolant temperature and pressure as next station initial conditions.
             # Coolant that has reached the wall's own limit puts the wall over it by itself, so
@@ -2051,6 +2155,8 @@ def solveChannelRadii(state, geometry, thermal):
         = marchResult
 
     state.channelRadius = channelRadius.copy()
+    state.channelRibRatio = toWallOrder(state.dcrData['ribRatio'])
+    state.channelLean     = np.cos(toWallOrder(state.dcrData['projectionAngle']))
     if state.channelType == 'rectangular':
         state.channelWidth = toWallOrder(state.dcrData['channelWidth'])
     elif state.channelType == 'helical':

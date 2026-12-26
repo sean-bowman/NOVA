@@ -59,6 +59,7 @@ from .boltedJoint import FLANGESEALS, boltGrades, boltSizes, sealSections
 from .errors import InvalidInputError
 from .fusedPart import kernelsInstalled
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
+from .jacketRibs import RIBSIZINGMODES
 from .jacketShell import SHELLSIZINGMODES, readShellProfile
 from .materials import shellCurves
 from .channelSections import SECTIONFAMILIES
@@ -110,6 +111,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
     Regenerative Cooling Jacket:
         - Wall dimensions (hotWallThickness, shellThickness)
         - The shell along the jacket (shellSizing, shellProfile, shellProfileKey, shellMargin)
+        - The ribs between the channels (infillThickness, ribSizing, ribMargin)
         - Channel geometry (channelType, nChannel, numCSPointsChannel, numCrossSections)
         - Thermal constraints (maxWallTemperature, minCoolantExitTemperature)
         - Coolant properties (coolant, coolantChoice, coolantInitialTemperature, etc.)
@@ -133,7 +135,8 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
     Notes:
     ------
     - None/NaN values in dict input are automatically converted to np.nan for compatibility
-    - maxWallTemperature and infillThickness are single values, one per jacket, not per station
+    - maxWallTemperature and infillThickness are single values, one per jacket, not per station; ribSizing
+      thickens the ribs over infillThickness where their load asks for it
 
     Raises:
     -------
@@ -252,6 +255,9 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.shellProfileKey                = nameOr('shellProfileKey', 'areaRatio')
         nozzle.shellMargin                    = valueOr('shellMargin', 0.0)
         nozzle.infillThickness                = inputsPath['infillThickness']
+        # How the ribs between the channels are set (jacketRibs). Absent is 'uniform', infillThickness everywhere
+        nozzle.ribSizing                      = nameOr('ribSizing', 'uniform')
+        nozzle.ribMargin                      = valueOr('ribMargin', 0.0)
         nozzle.material                       = inputsPath['material']
         nozzle.nChannel                       = inputsPath['nChannel']
         nozzle.channelType                    = inputsPath['channelType']
@@ -730,6 +736,14 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                     message = f"shellProfileKey must be one of {', '.join(PROFILEKEYS)}.",
                     parameterName = 'shellProfileKey', value = nozzle.shellProfileKey, validRange = ', '.join(PROFILEKEYS))
             readShellProfile(nozzle.shellProfile)
+        if nozzle.ribSizing not in RIBSIZINGMODES:
+            raise InvalidInputError(
+                message = f"ribSizing must be one of {', '.join(RIBSIZINGMODES)}.",
+                parameterName = 'ribSizing', value = nozzle.ribSizing, validRange = ', '.join(RIBSIZINGMODES))
+        if nozzle.ribSizing == 'sized' and not nozzle.ribMargin >= 0.0:
+            raise InvalidInputError(
+                message = 'ribMargin is the least margin a sized rib meets at every station, zero or more.',
+                parameterName = 'ribMargin', value = nozzle.ribMargin, validRange = '>= 0 [-]')
         if nozzle.shellSizing == 'sized' and not nozzle.shellMargin >= 0.0:
             raise InvalidInputError(
                 message = 'shellMargin is the least margin a sized shell meets at every station, zero or more.',

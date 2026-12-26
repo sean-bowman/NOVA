@@ -73,6 +73,8 @@ strippedToContour = {
     'shellProfileKey'               : None,
     'shellMargin'                   : None,
     'infillThickness'               : None,
+    'ribSizing'                     : None,
+    'ribMargin'                     : None,
     'maxWallTemperature'            : None,
     'coolantClass'                  : None,
     'coolant'                       : None,
@@ -363,8 +365,9 @@ harnessCases = {
         },
     },
     # Thirty down and thirty up channels to an area ratio of ten, the coolant turning in a ring at
-    # the aft end; and the same with the inlet at an area ratio of three. They pin the two passes,
-    # the rib between them and the turnaround.
+    # the aft end; and forty-eight of each with the inlet at an area ratio of three, forward of which
+    # the up channels have the whole pitch to cool. They pin the two passes, the rib between them and
+    # the turnaround.
     'regenTwoPass': {
         'config': 'NOVANozzle.json',
         'description': 'Two-pass jacket of 30 down and 30 up channels turning in return bends at the aft end',
@@ -375,7 +378,7 @@ harnessCases = {
         'config': 'NOVANozzle.json',
         'description': 'One-and-a-half-pass jacket with its inlet manifold at an area ratio of 3',
         'overrides': {**regenOverrides, 'regenTruncationType': 'er', 'regenTruncationValue': 10.0,
-                      'nChannel': 30, 'coolantCircuit': 'oneAndHalfPass', 'coolantInletAreaRatio': 3.0},
+                      'nChannel': 48, 'coolantCircuit': 'oneAndHalfPass', 'coolantInletAreaRatio': 3.0},
     },
     # The jacket cut at an area ratio of three and the extension cooled to twelve by a circuit of
     # its own, 0.5 kg/s of hydrogen at 40 K coflow through 90 channels, dumped as a film over the

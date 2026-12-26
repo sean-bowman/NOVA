@@ -286,9 +286,9 @@ A roof costs far more than its hoop wall. Pressure bends a teardrop toward a cir
 
 Under a uniform 2 mm shell the jacket's ring is at -0.41 on yield on the chamber's barrel, 134 mm forward of the throat. The shipped engine's shell is sized to the check instead (S12).
 
-The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain at a point is at most 5.8 percent, just forward of the throat, with +0.65 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, costs the shipped ring 0.015 on yield on the barrel. Its shell is sized to a margin of 0.02 (`shellMargin`) to cover that, which leaves +0.005 with both loads counted; a test holds every station to zero or better (`tests/testStructuralMargins.py`).
+The shipped engine's hot wall holds +0.66 on yield under pressure, at the exit, where the channels are 16 mm wide over a 1 mm wall. Its thermal strain at a point is at most 5.8 percent, just forward of the throat, with +0.65 against the elongation. The beam runs 1.15 to 2.6 times the bending of a plane-strain finite-element solution of a pitch of the jacket ([validation/hotWall](../validation/hotWall/README.md)). The two checks on the hot wall's section, its bending and the ring's hoop force, stand apart. Taking the bending out of the hot wall's share of the ring, by the limit of a rectangular section under both, costs the shipped ring 0.015 on yield on the barrel. Its shell is sized to a margin of 0.02 (`shellMargin`) to cover that, which leaves +0.005 with both loads counted; a test holds every station to zero or better (`tests/testStructuralMargins.py`).
 
-**The shipped engine's ribs are its least margin**, -0.16 on yield at the exit, where 1.0 mm of metal stands between channels 16 mm wide and carries 193 MPa. The margin is negative over the last 235 mm of the bell, in both passes. Finite elements put the exit's section at 1.11 times its pressures on yield, about level with the factor of 1.10 (S9). Ribs or channels sized to that load are S15.
+**The shipped engine's ribs are sized to their load** (S15). One millimeter thick from end to end they would be its least margin, -0.16 on yield at the exit, where the channels are 16 mm wide, and under zero over the last 235 mm of the bell. Finite elements put a section with such ribs at 1.12 to 1.20 times the pressure their check gives (S9).
 
 The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 253 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
 
@@ -304,11 +304,11 @@ The closed forms of S8 treat each body alone. Finite elements in Gmsh and Calcul
 
 **The solver** is held to a ring's exact limit within 0.01 percent and to NASA's own finite-element analyses of Quentmeyer's cylinders [3]: temperatures within 16 K, the wall's movement within 0.3 percent, strain ranges 9 to 28 percent over. On the 17 cylinders that were cycled, its strain on the alloys' fatigue curves gives 0.47 to 1.17 of the measured life for the OFHC copper that broke, and 4.5 to 9.7 times it for half-hard Amzirc. Strain on a fatigue curve is therefore no life to design by, and `wallLife`'s closed form stays.
 
-**The jacket**, a pitch at 30 stations ([validation/pitchSection](../validation/pitchSection/README.md)):
-- The ring, the hot wall and the ribs together err to the safe side. The section carries 1.1 to 1.6 times what the least of the three checks gives.
+**The jacket**, a pitch at 29 stations ([validation/pitchSection](../validation/pitchSection/README.md)):
+- The ring, the hot wall and the ribs together err to the safe side. The section carries 1.1 to 1.8 times what the least of the three checks gives.
 - The ribs govern the bell. S8 had no check of them and has one from this.
 - The strain over a round channel gathers at the wall's thinnest place, to 1.8 times the free mismatch at 800 K. S8 doubles it.
-- The hot face is within 3 K of the jacket solve's on the same films (S14).
+- The hot face is within 5 K of the jacket solve's on the same films (S14).
 
 ![The shipped engine's jacket in finite elements](../featureShowcase/jacketSections.png)
 
@@ -366,7 +366,7 @@ The shell is set once the channels are sized, since a sized shell reads the solv
 
 The ring check runs at each station on the depth the shell closes over there (`channelDepthTrimmed`), the larger family's where two run side by side.
 
-The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.04 mm at 253 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 800 K under a 90 mm radius. Toward the injector face the hot wall cools to 573 K and the shell thins to 3.84 mm; through the contraction the pressure falls, and the shell is down to 2.01 mm 23 mm forward of the throat and at its 2 mm floor from the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
+The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.03 mm at 253 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 800 K under a 90 mm radius. Toward the injector face the hot wall cools to 573 K and the shell thins to 3.84 mm; through the contraction the pressure falls, and the shell is at its 2 mm floor from 23 mm forward of the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
 
 | Shell | Least margin of the jacket's ring | Part |
 | --- | --- | --- |
@@ -408,9 +408,9 @@ The heat a round channel's wall takes in over the channel's middle has a thin wa
 
 ![The wall behind a round channel in two metals](../featureShowcase/boreConduction.png)
 
-The solution reproduces three closed forms, and S9's 30 sections put the hot face within 3 K of the jacket solve's ([validation/boreConduction](../validation/boreConduction/README.md)). The section behind each stands square to the channel, because a channel that leans round the wall has up to 17 percent less pitch than its share of the circumference.
+The solution reproduces three closed forms, and S9's 29 sections put the hot face within 5 K of the jacket solve's ([validation/boreConduction](../validation/boreConduction/README.md)). The section behind each stands square to the channel, because one that leans round the wall has less than its share of the circumference.
 
-On the shipped engine the up pass runs from 4.1 mm wide at the throat to 16.2 mm at the exit, spends 0.64 MPa over both passes and leaves the hydrogen at 254 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
+On the shipped engine the up pass runs from 3.6 mm wide at the throat to 16.0 mm at the exit, spends 0.77 MPa over both passes and leaves the hydrogen at 254 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
 
 **A poor conductor has a coolest channel.** In a copper alloy a smaller channel runs a cooler wall. In Inconel the metal between two channels is the hottest place, and a smaller channel leaves more of it. The sizing finds the size with the coolest wall and stops with an error where even that is over the limit. The F-1-like example's flat Inconel wall stops at 1339 K, so its channels are bored in GRCop-42.
 
@@ -418,11 +418,27 @@ What is left: the film. One coefficient stands on the whole bore, and a coolant 
 
 ### S15. Ribs sized to their load
 
-Open. The rib between two channels is `infillThickness` thick at every station, and carries the coolant's pressure over a channel's width. The shipped engine's channels widen to 16 mm toward the exit, so its 1 mm ribs fall to -0.16 on yield there (S8). Three things would close it, and the choice is the design's:
+The coolant's pressure pushes the shell off the hot wall over a channel's width, and the rib beside it holds the two together. The rib's thickness is set at each station of the jacketed wall ([jacketRibs.py](../src/NOVA/jacketRibs.py)), and `ribSizing` says how:
 
-- a thicker `infillThickness` for the whole jacket, which costs flow area at the throat, where the ribs have margin to spare;
-- a rib thickness that follows its load along the wall, as the shell does (S12);
-- more channels where the wall is wide, as the channel split already gives below a chosen station.
+- **Uniform.** `infillThickness` at every station, the default for a configuration that does not say.
+- **Sized.** The thinnest rib at each station whose check meets `ribMargin`, never thinner than `infillThickness`, which is then the thinnest the process prints.
+
+A rib of thickness t beside a width w meets a margin m where t is at least k w, with k = p (1 + m) FS / F, at the coolant's inlet pressure and the strengths of the metal at the rib's root. The channel gives up the width, so the ribs belong to the sizing march and not to a pass after it. The march solves a station, reads k off the root's temperature and solves the station again until k stands still. All three channel shapes take it, as do both passes of a two-pass jacket and a channel through its split.
+
+| Engine | Ribs | Least rib margin | Pressure spent | Coolant leaves at |
+| --- | --- | --- | --- | --- |
+| Shipped | 1 mm | -0.16 | 0.774 MPa | 253.9 K |
+| Shipped | Sized | +0.005 | 0.775 MPa | 254.0 K |
+| F-1-like example | 1 mm | -0.71 | 1.86 MPa | 356.4 K |
+| F-1-like example | Sized | +0.001 | 2.25 MPa | 356.6 K |
+
+The shipped engine's ribs thicken over the last 250 mm of the bell only, to 1.2 mm at the exit. S9's sections put that stretch at 1.31 to 1.33 times its pressure on yield, against a factor of 1.10.
+
+![The ribs between the shipped engine's channels](../featureShowcase/jacketRibs.png)
+
+**A leaning channel's rib.** A circle narrower than its share of the wall leans round it until the pitch square to it holds the channel and its rib, so the rib between two leaning channels is the one asked for. The channels of a jacket with two passes run straight, in the solve as in the part. Where one pass has the wall to itself, as the shipped engine's up pass does forward of its inlet, a straight channel leaves the metal beside it that it does not fill: 2 mm over the chamber, and 2.3 mm just forward of the throat.
+
+What is left: more channels where the wall is wide, which the split gives a single pass only.
 
 ### S16. Channels' mouth into a volute
 

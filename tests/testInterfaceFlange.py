@@ -427,9 +427,9 @@ class TestAnEngine:
         assert len(mesh.networks()) == 1
         holes = sum(flange.joint.bolts.count for flange in engine.interfaceFlanges.values())
         assert sum('flange hole' in body.name for body in bodies.trims) == 2 * holes
-        # The passages' surface is the one it has without flanges, and the outside is a ring's still: no
-        # handle joins the flange to the volute round a gap
-        assert sorted(mesh.surfaces()) == [-60, 0]
+        # The passages' surface is the one it has without flanges, two less for each channel, and the outside is a
+        # ring's still: no handle joins the flange to the volute round a gap
+        assert sorted(mesh.surfaces()) == [-2 * engine.nChannel, 0]
 
     def testItsFilesAndItsReportCarryThem(self, engine):
 

@@ -139,7 +139,7 @@ class SectionProperties:
     finHeight:         np.ndarray
     finThickness:      np.ndarray
 
-def rectangularWidth(coldWallRadius, nChannel: int, infillThickness: float):
+def rectangularWidth(coldWallRadius, nChannel: int, infillThickness: float, ribRatio = 0.0):
 
     '''
 
@@ -147,9 +147,12 @@ def rectangularWidth(coldWallRadius, nChannel: int, infillThickness: float):
 
         w = 2 pi r_cw / N - t_rib
 
+    The rib is `infillThickness`, or `ribRatio` of the width where that is more (`jacketRibs.ribRatio`).
+
     '''
 
-    return 2*np.pi*np.asarray(coldWallRadius, dtype = float)/nChannel - infillThickness
+    pitch = 2*np.pi*np.asarray(coldWallRadius, dtype = float)/nChannel
+    return np.minimum(pitch - infillThickness, pitch/(1.0 + np.asarray(ribRatio, dtype = float)))
 
 def helicalSpacing(coldWallRadius, nChannel: int, helixAngle: float):
 

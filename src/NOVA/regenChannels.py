@@ -76,7 +76,9 @@ from .channelGeometry import (ChannelGeometryInputs,
 from .channelSizing import ChannelSizingState, channelSizingOutputs, channelSplitBlend, solveChannelRadii
 from .channelSplit import daughterCenterlines, splitSeparation
 from .coolantCircuit import COOLANTCIRCUITS, passStations, solveCoolantCircuit
+from .jacketRibs import RIBSIZINGMODES, leanCosine, ribBeside, widestChannel
 from .jacketShell import SHELLSIZINGMODES, shellAlongJacket
+from .structuralMargins import safetyFactorsOf
 from .turnaround import returnBendSweep, truncateAt, wallCut
 from .errors import InvalidInputError
 from . import progress
@@ -125,6 +127,9 @@ class RegenChannelState:
     gasConstantRegenSection:                   Any = None
     hotWallThickness:                          Any = None
     infillThickness:                           Any = None
+    # How the ribs between the channels are set (jacketRibs)
+    ribSizing:                                 Any = None
+    ribMargin:                                 Any = None
     inletVoluteAxialOffset:                    Any = None
     inletVoluteCrossSection:                   Any = None
     inletVoluteFlareLength:                    Any = None
@@ -189,6 +194,8 @@ class RegenChannelState:
     # -- Read and written as the build proceeds -- #
     channelRadius:                             Any = None
     channelRibThickness:                       Any = None
+    channelRibRatio:                           Any = None
+    channelLean:                               Any = None
     channelWidth:                              Any = None
     channelWallTemperature:                    Any = None
     channelThermalResults:                     Any = None
@@ -381,6 +388,11 @@ regenChannelRules = (
                 minimum = 0.5e-3, exclusiveMinimum = False),
     numericRule('infillThickness', 'Rib thickness between channels', units = 'm',
                 minimum = 0.5e-3, exclusiveMinimum = False),
+    choiceRule('ribSizing', 'Rib sizing', choices = RIBSIZINGMODES, required = False,
+               note = 'Absent is infillThickness at every station'),
+    numericRule('ribMargin', 'Rib margin', minimum = 0, exclusiveMinimum = False, required = False,
+                when = lambda source: read(source, 'ribSizing') == 'sized',
+                note = 'The least margin each station of a sized rib is sized to. Absent is zero'),
     numericRule('shellThickness', 'Shell thickness', units = 'm', minimum = 0,
                 note = 'The shell at every station, or the thinnest a sized shell may be'),
     choiceRule('shellSizing', 'Shell sizing', choices = SHELLSIZINGMODES, required = False,
@@ -791,6 +803,11 @@ def _sizingState(state) -> 'ChannelSizingState':
         stationRise                        = None,
         hotWallThickness                   = state.hotWallThickness,
         infillThickness                    = state.infillThickness,
+        ribSizing                          = state.ribSizing if isinstance(state.ribSizing, str) else 'uniform',
+        ribMargin                          = valueOrDefault(state.ribMargin, 0.0),
+        # The rib check takes the coolant at the jacket's inlet, in every pass
+        ribPressure                        = float(state.coolantInitialPressure),
+        ribFactors                         = safetyFactorsOf(state),
         material                           = state.material,
         coolant                            = state.coolant,
         coolantMassFlow                    = state.coolantMassFlow,
@@ -914,9 +931,35 @@ def solveRegenChannels(state, thermal):
                                   channelRadius, crossSectionStyle, i = i, channelWidth = channelWidth,
                                   ribThickness = ribThickness)
 
-    def getMaxChannelRadius(rNozzle, i, pitchFraction: float = 1.0):
+    def getMaxChannelRadius(rNozzle, i, pitchFraction: float = 1.0, ribRatio: float = 0.0, splitBlend: float = 0.0):
 
-        return maxChannelRadius(_geometryInputs(state), rNozzle, i, pitchFraction)
+        return maxChannelRadius(_geometryInputs(state), rNozzle, i, pitchFraction, ribRatio, splitBlend)
+
+    def halfExtentLimits(ribRatio):
+
+        '''
+
+        The largest half-extent at every station of the interfaced line [m], with the ribs at a thickness over the width
+        beside them.
+
+        A rectangle's width, and a helix's pass spacing, is set at the cold wall along the whole line, flares included,
+        and the depth may not pass its limits there. A circle answers to the room between its neighbors and to the depth
+        limit every family shares, which is the only thing bounding it on a wide bell.
+
+        '''
+
+        geometry = _geometryInputs(state)
+        if state.channelType in ('rectangular', 'helical'):
+            _, rColdWall = parallelOffset(state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.hotWallThickness)
+            if state.channelType == 'rectangular':
+                return maxHalfExtent('rectangular', rectangularWidth(rColdWall, state.nChannel, state.infillThickness, ribRatio),
+                                     geometry.maxChannelAspectRatio, geometry.maxChannelDepth)
+            spacing = helicalSpacing(rColdWall, state.nChannel, geometry.channelHelixAngle)
+            return maxHalfExtent('helical', widestChannel(spacing, state.infillThickness, ribRatio), geometry.channelAspectRatio,
+                                 geometry.maxChannelDepth)
+        blend, share, deepest = splitBlendOnInterfacedWall(), pitchShareOnInterfacedWall(), depthLimitedHalfExtent(state.maxChannelDepth)
+        return np.array([min(getMaxChannelRadius(state.rRegenNozzleInterfaced, i, share[i], ribRatio[i], blend[i]), deepest)
+                         for i in range(len(state.rRegenNozzleInterfaced))])
 
     def splitBlendOnInterfacedWall():
 
@@ -1153,7 +1196,7 @@ def solveRegenChannels(state, thermal):
         # -- Helper Methods -- #
         # ------------------------------------------------------------------------------------------------------------------------------------ #
 
-        def kineosAlgorithm(xCenterline2D, rCenterline2D, channelRadius):
+        def kineosAlgorithm(xCenterline2D, rCenterline2D, channelRadius, ribRatio):
 
             '''
                 Generates the pathline angles for wrapping cooling channels around a rocket nozzle.
@@ -1165,6 +1208,7 @@ def solveRegenChannels(state, thermal):
                     xCenterline2D (array)       : Distance of slices along the nozzle axis.
                     rCenterline2D (array)       : Radial distance of slices from the nozzle axis.
                     channelRadius (array)       : Radii of channel cross sections.
+                    ribRatio (array)            : Rib thickness over the width beside it, where that is more than the infill.
 
                 Expected nozzle object properties:
                     nChannel (int)              : Number of cooling channels.
@@ -1187,8 +1231,9 @@ def solveRegenChannels(state, thermal):
 
             # Calculate the arc length of the nozzle region allocated to each channel.
             # Through a split the pair has the parent pitch less the separation already spent
-            nozzleArcSlice = 2*np.pi*rCenterline2D/state.nChannel - state.infillThickness \
-                - splitSeparation(state.channelSplitBlend, rCenterline2D, state.nChannel)
+            pitch          = 2*np.pi*rCenterline2D/state.nChannel
+            separation     = splitSeparation(state.channelSplitBlend, rCenterline2D, state.nChannel)
+            nozzleArcSlice = widestChannel(pitch, state.infillThickness, ribRatio, separation)
 
             # Calculate the diameter of each channel perpendicular to the pathline.
             channelDiameter = 2 * channelRadius
@@ -1200,9 +1245,10 @@ def solveRegenChannels(state, thermal):
             indeces = np.where(channelArcLength > nozzleArcSlice)[0]
             channelArcLength[indeces] = nozzleArcSlice[indeces]
 
-            # Calculate the projection angle required to make the channel cross-section
-            # equivalent to the region of the nozzle allocated to it.
-            projectionAngle = np.real(np.arccos(channelArcLength/nozzleArcSlice))
+            # Calculate the projection angle required to make the channel cross-section and the
+            # rib beside it equivalent to the region of the nozzle allocated to them.
+            projectionAngle = np.where(channelArcLength < nozzleArcSlice,
+                                       np.arccos(leanCosine(channelArcLength, pitch, state.infillThickness, ribRatio, separation)), 0.0)
 
             # Calculate the arc length of channel movement in the x direction projected on the pathline.
             xArc = 2 * rCenterline2D * np.arccos((2*rCenterline2D**2 - ((xCenterline2DStep*np.tan(projectionAngle))/2)**2)/ (2 * rCenterline2D**2))
@@ -1278,29 +1324,9 @@ def solveRegenChannels(state, thermal):
         state.channelRadius = np.concatenate([np.ones(forwardCount)*state.channelRadius[0],
                                              state.channelRadius,
                                              np.ones(aftCount)*state.channelRadius[-1]])
-        if state.channelType in ('rectangular', 'helical'):
-            # The width, or for a helix the pass spacing, is set at the cold wall along the whole
-            # interfaced line, flares included, and the depth may not pass its limits there.
-            _, rColdWall = parallelOffset(state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.hotWallThickness)
-            geometry  = _geometryInputs(state)
-            if state.channelType == 'rectangular':
-                halfLimit = maxHalfExtent('rectangular', rectangularWidth(rColdWall, state.nChannel, state.infillThickness),
-                                          geometry.maxChannelAspectRatio, geometry.maxChannelDepth)
-            else:
-                spacing   = helicalSpacing(rColdWall, state.nChannel, geometry.channelHelixAngle)
-                halfLimit = maxHalfExtent('helical', spacing - state.infillThickness, geometry.channelAspectRatio,
-                                          geometry.maxChannelDepth)
-            state.channelRadius = np.minimum(state.channelRadius, halfLimit)
-        else:
-            # A circle answers to the room between its neighbors and to the depth limit every
-            # family shares, which is the only thing bounding it on a wide bell.
-            splitBlend, pitchShare = splitBlendOnInterfacedWall(), pitchShareOnInterfacedWall()
-            for i in range(len(state.channelRadius)):
-                maxChannelRadius = min(getMaxChannelRadius(state.rRegenNozzleInterfaced, i,
-                                                           (1.0 - 0.5*splitBlend[i])*pitchShare[i]),
-                                       depthLimitedHalfExtent(state.maxChannelDepth))
-                if state.channelRadius[i] > maxChannelRadius:
-                    state.channelRadius[i] = maxChannelRadius
+        ribRatio = np.zeros(len(state.xRegenNozzleTrimmed)) if state.channelRibRatio is None else np.asarray(state.channelRibRatio)
+        ribRatio = np.concatenate([np.full(forwardCount, ribRatio[0]), ribRatio, np.full(aftCount, ribRatio[-1])])
+        state.channelRadius = np.minimum(state.channelRadius, halfExtentLimits(ribRatio))
 
         # The interfaced line is resampled by arc length, each interface on stations of its own
         # and the jacket evenly between (`interfacedStationFractions`). The radius and the two
@@ -1319,24 +1345,8 @@ def solveRegenChannels(state, thermal):
 
         # Interpolated onto new stations, a size held at its limit on either side can pass the
         # limit at the station between, so every family is held to its limit again there
-        if state.channelType in ('rectangular', 'helical'):
-            _, rColdWall = parallelOffset(state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.hotWallThickness)
-            geometry = _geometryInputs(state)
-            if state.channelType == 'rectangular':
-                halfLimit = maxHalfExtent('rectangular', rectangularWidth(rColdWall, state.nChannel, state.infillThickness),
-                                          geometry.maxChannelAspectRatio, geometry.maxChannelDepth)
-            else:
-                halfLimit = maxHalfExtent('helical', helicalSpacing(rColdWall, state.nChannel, geometry.channelHelixAngle)
-                                          - state.infillThickness, geometry.channelAspectRatio, geometry.maxChannelDepth)
-            state.channelRadius = np.minimum(state.channelRadius, halfLimit)
-        else:
-            splitBlend, pitchShare = splitBlendOnInterfacedWall(), pitchShareOnInterfacedWall()
-            for i in range(len(state.channelRadius)):
-                maxChannelRadius = min(getMaxChannelRadius(state.rRegenNozzleInterfaced, i,
-                                                           (1.0 - 0.5*splitBlend[i])*pitchShare[i]),
-                                       depthLimitedHalfExtent(state.maxChannelDepth))
-                if state.channelRadius[i] > maxChannelRadius:
-                    state.channelRadius[i] = maxChannelRadius
+        ribRatio = np.interp(fractionNew, fractionOld, ribRatio)
+        state.channelRadius = np.minimum(state.channelRadius, halfExtentLimits(ribRatio))
 
         forwardCount, aftCount = interfaceCountsByEnd(state)
         if forwardCount > 0:
@@ -1354,8 +1364,8 @@ def solveRegenChannels(state, thermal):
         # diameter; a helix's rib is what its pass spacing leaves.
         xColdWall, rColdWall = parallelOffset(state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, state.hotWallThickness)
         if state.channelType == 'rectangular':
-            state.channelWidth        = rectangularWidth(rColdWall, state.nChannel, state.infillThickness)
-            state.channelRibThickness = np.full(state.numCrossSections, float(state.infillThickness))
+            state.channelWidth        = rectangularWidth(rColdWall, state.nChannel, state.infillThickness, ribRatio)
+            state.channelRibThickness = ribBeside(state.channelWidth, float(state.infillThickness), ribRatio)
         elif state.channelType == 'helical':
             state.channelWidth        = 2*state.channelRadius/valueOrDefault(state.channelAspectRatio, 1.0)
             state.channelRibThickness = helicalSpacing(rColdWall, state.nChannel, state.channelHelixAngle) - state.channelWidth
@@ -1377,7 +1387,7 @@ def solveRegenChannels(state, thermal):
             state.wrapAngles = loxodromeWrap(meridional, rColdWall, state.channelHelixAngle, active = onWall)
         else:
             state.channelSplitBlend = splitBlendOnInterfacedWall()
-            state.wrapAngles = kineosAlgorithm(state.xChannelCenterline2D,state.rChannelCenterline2D,state.channelRadius)
+            state.wrapAngles = kineosAlgorithm(state.xChannelCenterline2D,state.rChannelCenterline2D,state.channelRadius,ribRatio)
             # The two families of a multi-pass jacket run straight along the meridian side by
             # side; each is held inside its slot of the shared pitch, which a lean would leave
             if state.coolantCircuitSolution is not None:

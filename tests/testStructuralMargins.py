@@ -17,6 +17,7 @@ Author: Sean Bowman
 '''
 
 # Standard library imports
+import copy
 import glob
 import json
 import math
@@ -896,14 +897,15 @@ class TestTheRibs:
         assert only['opened'] == pytest.approx([0.006, 0.006, 0.006 + 0.125 * parent, 0.006 + 0.25 * parent, 0.012, 0.012])
         assert only['opened'] + only['rib'] == pytest.approx(np.full(6, parent))
 
-    @pytest.mark.parametrize('between', [None, np.full(6, 0.0025)])
-    def testARibOfItsOwnThickness(self, between):
+    @pytest.mark.parametrize('angle', [0.0, 40.0])
+    def testAHelixsRibIsWhatItsSpacingLeaves(self, angle):
 
         engine = splitJacket(channelType = 'helical', channelAspectRatio = 1.5, channelCornerRadius = 0.0005, channelSplitBlend = None,
-                             channelRibThickness = between)
+                             channelHelixAngle = angle)
         only, = structuralMargins.channelRibs(engine)
         assert only['opened'] == pytest.approx(np.full(6, 0.004))
-        assert only['rib'] == pytest.approx(np.full(6, 0.001 if between is None else 0.0025))
+        spacing = 2.0 * np.pi * 0.081 * np.cos(np.radians(angle)) / 30
+        assert only['rib'] == pytest.approx(np.full(6, spacing - 0.004))
 
     def testWithoutASolvedJacketThereAreNone(self):
 
@@ -918,7 +920,7 @@ class TestTheRibs:
 
         # The ring, the hot wall's bending and the ribs, each on the hot wall's own temperature, against all three in one solution
         ratios = [entry['limit'] / entry['closedAtThisTemperature'] for entry in sections['sections']]
-        assert len(ratios) == 30 and 1.0 < min(ratios) and max(ratios) < 1.75
+        assert len(ratios) == 29 and 1.0 < min(ratios) and max(ratios) < 1.8
 
     def testTheBellCollapsesWithItsRibs(self, sections):
 
@@ -980,10 +982,17 @@ class TestOnTheEngine:
 
         ribs = [margin for margin in volutes.structuralMargins if margin.model == 'ribMargins']
         assert [margin.mode for margin in ribs] == ['yield', 'ultimate']
-        # The bell's channels widen toward the exit on ribs of one thickness
-        assert ribs[0].stress == pytest.approx(193.0e6, rel = 0.01) and ribs[0].value < 0.0
+        # The ribs are sized to the check, so the least of them meets it and has nothing over
+        assert volutes.ribSizing == 'sized' and 0.0 <= ribs[0].value < 0.01
         _, summary, warning = structuralMargins.checkRibs(volutes)
-        assert 'Jacket ribs: least margin -' in summary and 'infillThickness' in warning
+        assert 'Jacket ribs: least margin +' in summary and warning is None
+
+    def testARibUnderItsLoadIsWarnedOf(self, volutes):
+
+        harder = copy.copy(volutes)
+        harder.coolantInitialPressure = 1.2 * volutes.coolantInitialPressure
+        _, summary, warning = structuralMargins.checkRibs(harder)
+        assert 'Jacket ribs: least margin -' in summary and 'ribSizing' in warning and 'infillThickness' in warning
 
     def testTheRoofedWallsAreSizedToTheVolutesFactor(self, volutes):
 

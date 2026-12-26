@@ -300,7 +300,13 @@ What is recorded is the sizing stage's own answer, and that is the array to star
 
 ### Wrapping the channel
 
-A circle does not fill its share of the circumference, so it is wrapped around the wall: Kineo's Algorithm (named for Kineo, who wrote it and is the only person who really knows how it works) turns each station through the angle that makes the channel's projection fill its pitch, so there are no gaps between channels.
+A circle does not fill its share of the circumference, so it is wrapped around the wall: Kineo's Algorithm (named for Kineo, who wrote it and is the only person who really knows how it works) turns each station through the angle at which the channel and its rib fill the pitch square to them:
+
+$$
+\cos\psi = {2r + t_{rib} \over 2\pi R / N - d}
+$$
+
+with $r$ the channel's radius, $t_{rib}$ the rib beside it, $R$ the radius of the channel's centerline and $d$ the separation of a split channel's daughters. So the rib between two leaning channels is the one asked for. The channels of a two-pass or a one-and-a-half-pass jacket run straight, in the solve as in the part.
 
 A rectangle fills its pitch by construction, so it runs straight.
 
@@ -342,7 +348,7 @@ $$
 
 with each channel's face its half perimeter toward that neighbor and $t$ the thinnest web. Against a two-dimensional conduction solve of the web between two circular channels this runs 2 to 40 percent high, the most for large channels at high coolant coefficients, where conduction through the web rather than the coolant limits the exchange. Each family needs the other's coolant along the whole wall, so the two are marched in turn, the down family beside the up family's profile at the middle of each station and the up family beside the new down family, until the up coolant moves by less than 0.05 [K]. The up profile the down family is marched beside is Anderson's combination of the last four up passes, which takes the methalox booster's extension circuit from 10 passes to 5 and settles on the same circuit as the plain iteration. The heat the two coolants take on together then matches what the wall gives them to 0.2 percent, and the rib heat one family gains the other loses.
 
-A two-pass jacket costs throat room. On the reference hydrogen engine, 60 down and 60 up channels put 120 around the throat and the down family runs out of pressure before it gets there; 30 and 30 put the single pass's 60 there and close. A one-and-a-half pass leaves the throat to its up family alone, so the shipped engine runs 60 and 60: 120 channels aft of its inlet at an area ratio of three, 60 at the throat, and 0.64 [MPa] over the whole circuit. The families are drawn running straight along the meridian side by side, the down family one slot round from the up, and at the aft end each down channel turns into the up channel beside it through a return bend of the channel's bore. A multi-pass jacket is built of circular channels, counterflow in its up family; a one-and-a-half-pass jacket's inlet is a ring scroll on the shell over the down channels' forward ends, which a port from each down channel opens into.
+A two-pass jacket costs throat room. On the reference hydrogen engine, 60 down and 60 up channels put 120 around the throat and the down family runs out of pressure before it gets there; 30 and 30 put the single pass's 60 there and close. A one-and-a-half pass leaves the throat to its up family alone, so the shipped engine runs 60 and 60: 120 channels aft of its inlet at an area ratio of three, 60 at the throat, and 0.77 [MPa] over the whole circuit. The families are drawn running straight along the meridian side by side, the down family one slot round from the up, and at the aft end each down channel turns into the up channel beside it through a return bend of the channel's bore. A multi-pass jacket is built of circular channels, counterflow in its up family; a one-and-a-half-pass jacket's inlet is a ring scroll on the shell over the down channels' forward ends, which a port from each down channel opens into.
 
 ### The cross sections
 
@@ -358,8 +364,22 @@ $$
 
 with $w$ the width across the wall, $d$ the depth outward from it, and $r_c$ the corner radius, clamped to half the smaller side. Each family sets $w$ and $d$ its own way:
 
-- **Rectangular:** the width fills the pitch at the cold wall less the rib, $w = 2\pi r_{cw} / N - t_{infill}$, so the rib at its root is exactly `infillThickness`, and the depth $d = 2 \cdot$ `channelRadius` is sized.
-- **Helical:** the passes sit $s = 2\pi r_{cw} \cos\phi / N$ apart measured across the channel. The width is sized, the depth is `channelAspectRatio` times it, and the rib is what the spacing leaves, $t_{rib} = s - w$, never less than `infillThickness`.
+- **Rectangular:** the width fills the pitch at the cold wall less the rib, $w = 2\pi r_{cw} / N - t_{rib}$, so the rib at its root is exactly $t_{rib}$, and the depth $d = 2 \cdot$ `channelRadius` is sized.
+- **Helical:** the passes sit $s = 2\pi r_{cw} \cos\phi / N$ apart measured across the channel. The width is sized, the depth is `channelAspectRatio` times it, and the rib is what the spacing leaves, $s - w$, never less than $t_{rib}$.
+
+### The ribs
+
+The coolant's pressure pushes the shell off the hot wall over a channel's width, and the rib beside it holds the two together. A rib of thickness $t_{rib}$ beside a width $w$ meets its check with a margin $m$ where
+
+$$
+t_{rib} \ge k\,w, \qquad k = p_c (1 + m) \max\left({FS_y \over F_y}, {FS_u \over F_u}\right)
+$$
+
+with $p_c$ the coolant's pressure at the jacket's inlet and the strengths at the temperature of the metal at the rib's root. `ribSizing` says how thick the ribs stand: `uniform` is `infillThickness` everywhere, and `sized` is the larger of that and $k\,w$, with $m$ given by `ribMargin`. The widest channel in a pitch $P$ is then the lesser of $P - t_{infill}$ and $P / (1 + k)$. The root's temperature follows the channel's size, so the march solves a station, reads $k$ off it and solves it again until $k$ stands still.
+
+![The ribs along the shipped engine's jacket](../featureShowcase/jacketRibs.png)
+
+*The ribs between the shipped engine's channels at each station, one thickness from end to end and sized to their check, with the margin each leaves on yield.*
 
 ### The jacket
 
@@ -447,7 +467,7 @@ What a rough wall is allowed to do to the heat transfer is the least settled par
 
 The two hardware comparisons bracket the answer rather than agreeing on it. Carlile and Quentmeyer's wall temperatures want more coolant-side heat transfer than a smooth wall gives: crediting nothing puts 2 of their 13 measurements below the predicted band. The hydrogen coefficients of TN D-7207 want less: against those, crediting nothing lands nearest and the default runs 1.4 to 1.8 times high. A coefficient that is too high cools the wall, so the two datasets pull in opposite directions, and the default sits between them. The accounts are in [carlileQuentmeyer_2026-09-22.md](./reports/carlileQuentmeyer_2026-09-22.md) and [coolantSideAgainstTND7207_2026-09-22.md](./reports/coolantSideAgainstTND7207_2026-09-22.md).
 
-The wall behind a round channel is cross-checked and not validated. The conduction reproduces a row of line sinks, the film alone and a plain slab in closed form ([validation/boreConduction](../validation/boreConduction/README.md)). On the films, metal and shape of 30 sections of the shipped engine's jacket, CalculiX puts the hot face's highest within 3 K of NOVA's ([validation/pitchSection](../validation/pitchSection/README.md)). What neither can say is how the film varies round the bore. One coefficient stands on all of it, and a coolant heated from one side runs hotter there and cools less. No jacket with round channels has been compared with a measurement.
+The wall behind a round channel is cross-checked and not validated. The conduction reproduces a row of line sinks, the film alone and a plain slab in closed form ([validation/boreConduction](../validation/boreConduction/README.md)). On the films, metal and shape of 29 sections of the shipped engine's jacket, CalculiX puts the hot face's highest within 5 K of NOVA's ([validation/pitchSection](../validation/pitchSection/README.md)). What neither can say is how the film varies round the bore. One coefficient stands on all of it, and a coolant heated from one side runs hotter there and cools less. No jacket with round channels has been compared with a measurement.
 
 Three more things the model does not see, and it is the onus of the designer to allow for them:
 
