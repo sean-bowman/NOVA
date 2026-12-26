@@ -209,15 +209,15 @@ def roughnessTable(surface: str = 'drawn tube') -> float:
 # Each entry carries its temperature grid in degrees Celsius (converted to kelvin on read),
 # thermal conductivity in W/m-K, and, where an entry is a scalar rather than an array, that
 # scalar is held constant across the grid. Yield strength, CTE and elongation are secondary
-# outputs, off the thermal solution path; only GRCop-42 carries real temperature curves for
-# them and the rest are held at their room-temperature value with that stated in `source`.
+# outputs, off the thermal solution path. An alloy without a curve for one of them holds its
+# room-temperature value, with that stated in `source`.
 #
 # Conductivity curves are validated against their cited sources in tests/testMaterials.py.
 #
 # A property written as a list is a measured curve. A property written as a scalar is one
 # value held flat across the grid, and `wallMaterialCurves` reports which is which in its
-# 'measured' map, because the two are the same shape once broadcast. Twenty-seven of the
-# forty properties here are held flat, and none of the grids reaches cryogenic temperature.
+# 'measured' map, because the two are the same shape once broadcast. Of the forty conductivities,
+# yields, expansions and elongations here, sixteen are held flat. Five of the ten grids reach -253 degC.
 # docs/materialsDatabaseRoadmap.md carries what closing those gaps would take.
 
 _WALLCURVEDATA = {
@@ -272,18 +272,22 @@ _WALLCURVEDATA = {
         # mean from 20 degC is undefined.
         'cte':                 [1.5788e-05, 1.6184e-05, 1.6678e-05, 1.7173e-05,
                                 1.7668e-05, 1.8162e-05, 1.8657e-05],   # [1/K]
-        'yieldStrength':       350.0e6,   # [Pa], solution treated and aged, held constant
+        # The average of solution annealed and aged bar: 292.19 - 0.13931 T - 2.2847e-4 T^2 MPa, T in degC
+        'yieldStrength':       [289.3e6, 276.0e6, 255.2e6, 229.8e6, 199.9e6, 165.4e6, 126.4e6],   # [Pa]
         'elongation':          20.0,
         'density':             8900.0,
         'elasticModulus':      128.0e9,
         'source':              'ITER Material Properties Handbook, CuCrZr (C18150), solution annealed '
-                               'and aged (k, strength). Expansion from de Groh, Ellis and Loewenthal, '
+                               'and aged (k, elongation). Yield from Zhang et al., the EUROfusion material '
+                               'property handbook of CuCrZr. Expansion from de Groh, Ellis and Loewenthal, '
                                'NASA/TM-2007-214663 Table 5.',
         'provenance': {
             'thermalConductivity': ('ITER Material Properties Handbook, CuCrZr (C18150), '
                                     'solution annealed and aged.', (20, 600)),
-            'yieldStrength':       ('ITER handbook room-temperature value, held flat. No '
-                                    'temperature-resolved source located.', (20, 20)),
+            'yieldStrength':       ('Zhang, Gaganidze and Gorley, Fusion Engineering and Design 144 (2019), '
+                                    'eq. 3: the average of solution annealed and aged bar, 0.2 % offset, with '
+                                    'a standard deviation of 25 MPa over 20 to 700 degC. Cold work before '
+                                    'aging adds about 100 MPa.', (20, 600)),
             'cte':                 ('de Groh, Ellis and Loewenthal, NASA/TM-2007-214663, Table 5, '
                                     'Cu-1Cr-0.1Zr quadratic expansion fit, stated +/-1 %.', (20, 600)),
             'elongation':          ('ITER handbook room-temperature value, held flat.', (20, 20)),
@@ -301,21 +305,28 @@ _WALLCURVEDATA = {
                                 1.5632e-05, 1.6062e-05, 1.6425e-05, 1.7000e-05, 1.7000e-05,
                                 1.7000e-05, 1.7000e-05, 1.7000e-05, 1.7000e-05, 1.7000e-05,
                                 1.7000e-05, 1.7000e-05, 1.7000e-05],   # [1/K], mean from 293 K
-        'yieldStrength':       70.0e6,    # [Pa], annealed, held constant
+        # Annealed, 0.2 percent offset, read off CR-134806's Fig. 24
+        'yieldStrength':       [63.8e6, 63.4e6, 61.3e6, 60.6e6, 59.3e6, 57.6e6, 55.8e6, 54.2e6, 52.9e6, 51.7e6, 48.6e6, 44.6e6,
+                                39.1e6, 33.2e6, 30.9e6, 30.9e6, 30.9e6, 30.9e6],   # [Pa]
         'elongation':          45.0,
         'density':             8940.0,
         'elasticModulus':      117.0e9,
         'source':              'NIST Cryogenic Material Properties Database, OFHC copper '
                                'C10100/C10200 (k below 300 K, expansion); Touloukian TPRC / CRC '
-                               'Handbook above room temperature. Strength and elongation are the '
-                               'room-temperature annealed values held flat.',
+                               'Handbook above room temperature (k); Esposito and Zabora, NASA '
+                               'CR-134806 (1975), annealed (yield). Elongation is the '
+                               'room-temperature annealed value held flat.',
         'provenance': {
             'thermalConductivity': ('NIST cryogenic database, RRR = 50 fit, 4-300 K, stated 2 %; '
                                     'Touloukian TPRC above 298 K. STRONGLY purity dependent: at '
                                     '20 K the NIST fit spans 1368 to 3245 W/m-K over RRR 50 to '
                                     '150, and room temperature cannot distinguish them.',
                                     (-253.1, 900)),
-            'yieldStrength':       ('Annealed room-temperature value, held flat.', (25, 25)),
+            'yieldStrength':       ('Esposito and Zabora, NASA CR-134806 (1975), Fig. 24, annealed, 0.2 % '
+                                    'offset, read off the figure to 0.4 MPa. The report\'s table gives 53 '
+                                    'MPa at room temperature. Cold work raises it to 310 MPa and a braze '
+                                    'takes that away. Held flat above 538 degC, where it goes on falling.',
+                                    (-240, 538)),
             'cte':                 ('NIST cryogenic database expansion fit, 4-300 K, stated 5 % '
                                     'above 50 K; held flat above 25 degC.', (-253.1, 25)),
             'elongation':          ('Annealed room-temperature value, held flat.', (25, 25)),
@@ -323,23 +334,31 @@ _WALLCURVEDATA = {
     },
 
     'NARloy-Z': {
-        'temperatureC':        [25, 100, 200, 300, 400, 500, 600, 700, 800],
-        'thermalConductivity': [290, 296, 304, 310, 314, 316, 316, 314, 311],   # [W/m-K], approximate
-        'yieldStrength':       100.0e6,   # [Pa], held constant
+        'temperatureC':        [25, 100, 200, 300, 400, 482, 500, 538, 593, 600, 700, 800],
+        'thermalConductivity': [290, 296, 304, 310, 314, 315.64, 316, 316, 316, 316, 314, 311],   # [W/m-K], approximate
+        # Solution treated and aged, 0.2 percent offset. Two NASA reports overlap from room temperature to
+        # 538 degC, and the lower stands
+        'yieldStrength':       [193.4e6, 185.1e6, 173.8e6, 162.4e6, 150.7e6, 136.4e6, 131.0e6, 119.5e6, 106.5e6, 106.5e6,
+                                106.5e6, 106.5e6],   # [Pa]
         'cte':                 18.0e-6,
         'elongation':          20.0,
         'density':             8940.0,
         'elasticModulus':      110.0e9,
         'source':              'NARloy-Z (Cu-3Ag-0.5Zr), SSME main combustion chamber alloy. '
                                'Room-temperature k ~290 W/m-K is well established; the temperature '
-                               'trend here is approximate and is NOT independently validated.',
+                               'trend here is approximate and is NOT independently validated. Yield from '
+                               'NASA CR-134806 (1975) and CR-134627 (1974).',
         'provenance': {
             'thermalConductivity': ('Room-temperature value well established; the trend is '
                                     'approximate and NOT independently validated.', (25, 800)),
-            'yieldStrength':       ('Room-temperature value held flat. Literature reports yield '
-                                    'roughly flat to 500 degC then halving by 600-700 degC, but no '
-                                    'tabulated curve on a single product form was located.',
-                                    (25, 25)),
+            'yieldStrength':       ('To 538 degC, Esposito and Zabora, NASA CR-134806 (1975), Fig. 15, '
+                                    'solution treated and aged, read off the figure to 0.4 MPa; its table '
+                                    'gives 192 MPa at room temperature. At 593 degC, the mean of two bars '
+                                    'in Conway, Stentz and Berling, NASA CR-134627 (1974), Table 1. That '
+                                    'report\'s bars yield 2 % over the figure at room temperature and 9 % over '
+                                    'at 482 and 538 degC. Held flat above 593 degC, where it goes on falling. '
+                                    'The figure climbs to 223 MPa at 33 K, which this grid does not reach.',
+                                    (25, 593)),
             'cte':                 ('Room-temperature value held flat.', (25, 25)),
             'elongation':          ('Room-temperature value held flat.', (25, 25)),
         },
@@ -548,19 +567,23 @@ _ULTIMATESTRENGTH = {
         'strength':     [404.9e6, 370.8e6, 328.2e6, 285.6e6, 242.9e6, 200.3e6, 157.7e6, 115.0e6],
         'source':       ('Average of solution annealed and aged bar, 413.45 - 0.42631 T(degC) MPa with a standard deviation of '
                          '25 MPa over 20 to 700 degC: Zhang et al., the EUROfusion material property handbook of CuCrZr, eq. 5. '
-                         'The same fit gives an average yield of 289 MPa at 20 degC, under the 350 MPa the curve above holds flat.'),
+                         'Eq. 3 of the same paper is the yield curve above.'),
     },
     'OFHC Copper': {
-        'temperatureC': [20.0],
-        'strength':     [220.6e6],
-        'source':       ('Copper Development Association, C10100 and C10200 in the annealed OS050 temper, 32 ksi typical beside '
-                         'a 10 ksi yield. Room temperature only.'),
+        'temperatureC': [-240.0, -184.4, -128.9, -73.3, -17.8, 21.1, 93.3, 148.9, 204.4, 260.0, 315.6, 371.1, 426.7, 482.2, 537.8],
+        'strength':     [411.8e6, 342.7e6, 301.1e6, 267.0e6, 239.6e6, 222.6e6, 196.2e6, 178.1e6, 162.2e6, 147.5e6, 132.9e6, 116.7e6,
+                         98.3e6, 78.8e6, 58.7e6],
+        'source':       ('Esposito and Zabora, NASA CR-134806 (1975), Fig. 24, annealed, read off the figure to 2 MPa. The Copper '
+                         'Development Association gives 32 ksi, 220.6 MPa, for C10100 in the annealed OS050 temper.'),
     },
     'NARloy-Z': {
-        'temperatureC': [20.0, 593.0],
-        'strength':     [315.0e6, 120.0e6],
-        'source':       ('Conway, Stentz and Berling, NASA CR-134627 (1974), centrifugally cast bar, the two ends of the range '
-                         'its summary gives. The same bar yields at 200 MPa, twice the value the curve above holds.'),
+        'temperatureC': [-240.0, -184.4, -128.9, -73.3, -17.8, 21.1, 93.3, 148.9, 204.4, 260.0, 315.6, 371.1, 426.7, 482.2, 537.8,
+                         593.0],
+        'strength':     [434.7e6, 404.5e6, 376.9e6, 352.6e6, 331.6e6, 318.4e6, 296.0e6, 281.8e6, 270.0e6, 260.6e6, 246.1e6, 227.4e6,
+                         205.5e6, 180.0e6, 150.7e6, 118.0e6],
+        'source':       ('To 538 degC, Esposito and Zabora, NASA CR-134806 (1975), Fig. 15, solution treated and aged, read off the '
+                         'figure to 2 MPa. At 593 degC, the mean of two bars in Conway, Stentz and Berling, NASA CR-134627 (1974), '
+                         'Table 1, whose bars come within 1.3 percent of the figure at room temperature, 482 and 538 degC.'),
     },
     'Al 6061-T6': {
         'temperatureC': [20.0],
@@ -1197,9 +1220,9 @@ def wallMaterialCurves(material) -> dict:
     property returns a constant and looks exactly like one built on real data. Anything drawing a
     conclusion from how a property changes with temperature has to check this first.
 
-    Every material carries a measured conductivity curve. Only GRCop-42 carries measured yield
-    strength, expansion and elongation; for the other nine those are room-temperature values held
-    flat. See docs/materialsDatabaseRoadmap.md for what closing that would take.
+    Every material carries a measured conductivity curve. The four copper alloys and Inconel 718 carry
+    measured yield strength; the other five hold one room-temperature value flat. See
+    docs/materialsDatabaseRoadmap.md for the whole table and what closing it would take.
 
     '''
 

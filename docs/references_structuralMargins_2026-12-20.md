@@ -67,8 +67,8 @@ These back [src/NOVA/structuralMargins.py](../src/NOVA/structuralMargins.py), it
 
 - **GRCop-42.** GRCop-42 Development and Hot-fire Testing, Gradl et al., AIAA-2019-4228 (<https://ntrs.nasa.gov/citations/20190030433>, accessed 2026-12-20). Table 3 gives 51.3 ksi ultimate and 29 ksi yield for extruded bar, and 52.0 and 51.5 ksi ultimate with 25.1 and 25.0 ksi yield for two L-PBF machines after HIP. Figures 6 and 7 draw both strengths against temperature for wrought bar without tabulating them. The wrought bar yields 14 percent higher than the printed at room temperature. NOVA's yield and ultimate curves are a manufacturer's table for the printed alloy, whose room-temperature values agree with Table 3 (25.8 ksi yield, 52.3 ksi ultimate). Above 400 degC the table's yield runs over NASA's wrought curve, 51 against 31 MPa at 800 degC; the table's publication was not located, so NOVA takes the wrought curve there, the lower of the two.
 - **CuCrZr.** Development of the material property handbook and database of CuCrZr, Zhang, Gaganidze and Gorley, Fusion Engineering and Design 144, 2019 (<https://scientific-publications.ukaea.uk/wp-content/uploads/DEVELOPMENT-OF-THE-MATERIAL-PROPERTY-HANDBOOK-AND-DATABASE-OF-CUCRZR.PDF>, accessed 2026-12-20). Eq. 5: 413.45 - 0.42631 T MPa for solution annealed and aged bar, 20 to 700 degC, standard deviation 25 MPa. Eq. 3 gives its yield, 289 MPa at 20 degC.
-- **NARloy-Z.** High-Temperature, Low-Cycle Fatigue of Advanced Copper-Base Alloys for Rocket Nozzles, Part I, Conway, Stentz and Berling, NASA CR-134627, 1974 (<https://ntrs.nasa.gov/citations/19740017910>, accessed 2026-12-20). 315 MPa ultimate and 200 MPa yield at room temperature, 120 and 105 MPa at 593 degC.
-- **OFHC copper.** Copper Development Association, C10100 (<https://alloys.copper.org/alloy/C10100>, accessed 2026-12-20). 32 ksi typical in the annealed OS050 temper, with a 10 ksi yield.
+- **NARloy-Z.** High-Temperature, Low-Cycle Fatigue of Advanced Copper-Base Alloys for Rocket Nozzles, Part I, Conway, Stentz and Berling, NASA CR-134627, 1974 (<https://ntrs.nasa.gov/citations/19740017910>, accessed 2026-12-20). 315 MPa ultimate and 200 MPa yield at room temperature, 120 and 105 MPa at 593 degC. The curve down to 33 K is NASA CR-134806's ([references_materialProperties_2026-09-08.md](references_materialProperties_2026-09-08.md)).
+- **OFHC copper.** Copper Development Association, C10100 (<https://alloys.copper.org/alloy/C10100>, accessed 2026-12-20). 32 ksi typical in the annealed OS050 temper, with a 10 ksi yield. NASA CR-134806 has both against temperature, 7.7 ksi at 0.2 percent offset at room temperature.
 - **Inconel 718 and 625.** Special Metals bulletins (<https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-718.pdf> and <https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-625.pdf>, accessed 2026-12-20). Tables 19 and 21 of the first; 120 to 150 ksi for annealed bar in the second.
 
 ## Roark's Formulas for Stress and Strain, 8th edition, W. C. Young, R. G. Budynas and A. M. Sadegh, McGraw-Hill, 2012
@@ -125,7 +125,7 @@ These back [src/NOVA/structuralMargins.py](../src/NOVA/structuralMargins.py), it
 - **Key findings:**
   - Yield, ultimate and modulus of half-hard Amzirc, NARloy-Z and annealed OFHC copper from 28 to 811 K, as curves.
   - Fatigue at 0.002/s, Figs. 10, 19 and 27. OFHC copper and NARloy-Z at 810 K: 100 cycles at 2.3 and 5.9 percent, 1000 at 0.8 and 2.0.
-  - NARloy-Z yields at 198 MPa at 255 K and 122 MPa at 811 K, over the 100 MPa NOVA's store holds flat.
+  - NARloy-Z yields at 198 MPa at 255 K and 120 MPa at 811 K, and annealed OFHC copper at 54 and 31.
 
 ## Low Cycle Fatigue Behavior of GRCop-42 at Cryogenic, Ambient, and Elevated Temperatures, G. Demeneghi, P. Gradl, A. Diaz and K. Hazeli, TMS 2024
 

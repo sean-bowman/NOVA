@@ -23,7 +23,7 @@ import pytest
 
 from NOVA.materials import (ConductivityCurve, propertyIsMeasured, propertyProvenance, wallMaterialCurves,
                             wallConductivityCurve, sampleWallMaterial, availableWallMaterials,
-                            resolveWallMaterialName, materialProperties, roughnessTable)
+                            resolveWallMaterialName, materialProperties, roughnessTable, ultimateStrength)
 
 def _conductivityAt(material: str, temperatureKelvin: float) -> float:
 
@@ -208,7 +208,7 @@ def testWhichMaterialsCarryMeasuredStrength():
     withYieldCurves = {name for name in availableWallMaterials()
                        if propertyIsMeasured(name, 'yieldStrength')}
 
-    assert withYieldCurves == {'GRCop-42', 'Inconel 718'}
+    assert withYieldCurves == {'GRCop-42', 'CuCrZr', 'OFHC Copper', 'NARloy-Z', 'Inconel 718'}
 
 def testWhichMaterialsCarryMeasuredExpansion():
 
@@ -440,6 +440,42 @@ def testInconelElongationIsNotMonotone():
 
     assert float(np.min(elongation)) == pytest.approx(5.0, abs = 0.1)
     assert float(elongation[-1]) > float(np.min(elongation))
+
+# --------------------------------------------------------------------------------------------- #
+# -- Copper alloys' strengths, against the tables beside and apart from their figures -- #
+# --------------------------------------------------------------------------------------------- #
+
+# Yield and ultimate [MPa]. The figures the curves are read off are NASA CR-134806's
+@pytest.mark.parametrize('material, kelvin, yields, ultimate, within', [
+    # The same report's tables at room temperature. Its 202 MPa for the ultimate of OFHC does not convert from the 32 ksi beside it
+    ('NARloy-Z',    294.3, 192.0, 314.0, 0.02),
+    ('OFHC Copper', 294.3, 53.0, 220.6, 0.02),
+    # Pairs of bars NASA CR-134627 pulled for itself, Table 1
+    ('NARloy-Z',    294.3, 198.3, 316.2, 0.03),
+    ('NARloy-Z',    755.2, 148.8, 179.5, 0.09),
+    ('NARloy-Z',    811.2, 130.0, 152.7, 0.09),
+    ('NARloy-Z',    866.2, 106.5, 118.0, 0.01),
+])
+def testCopperStrengthsAgainstTheTables(material, kelvin, yields, ultimate, within):
+
+    '''The yield is the lower of two reports' where both have one, so it comes in under the second by up to 9 percent.'''
+
+    assert sampleWallMaterial(material, kelvin)['yieldStrength'] / 1e6 == pytest.approx(yields, rel = within)
+    assert ultimateStrength(material, kelvin) / 1e6 == pytest.approx(ultimate, rel = 0.02)
+
+def testCuCrZrYieldIsTheHandbooksFit():
+
+    for celsius in (20.0, 200.0, 400.0, 600.0):
+        expected = 292.19 - 0.13931 * celsius - 2.2847e-4 * celsius**2
+        assert sampleWallMaterial('CuCrZr', celsius + 273.15)['yieldStrength'] / 1e6 == pytest.approx(expected, rel = 1e-3)
+
+@pytest.mark.parametrize('material', ['GRCop-42', 'CuCrZr', 'OFHC Copper', 'NARloy-Z'])
+def testCopperSoftensAsItHeats(material):
+
+    curves = wallMaterialCurves(material)
+    assert np.all(np.diff(curves['yieldStrength']) <= 0.0)
+    for kelvin, strength in zip(curves['temperatureK'], curves['yieldStrength']):
+        assert strength < ultimateStrength(material, kelvin)
 
 # --------------------------------------------------------------------------------------------- #
 # -- CuCrZr expansion, against the NASA quadratic it was built from -- #
