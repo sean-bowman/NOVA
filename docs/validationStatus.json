@@ -210,7 +210,7 @@
             "name": "Jacket ring margins",
             "status": "crossCheck",
             "reference": "A finite-element limit analysis of a pitch of the shipped engine's jacket at 30 stations, its solver held to the exact collapse pressure of a plain ring (validation/pitchSection)",
-            "result": "The hoop and axial forces are statics on the net section through a channel, held by tests to the plain cylinder's p r / t and to a cone at one pressure. The barrel, which goes with its ring, collapses at 1.2 to 1.3 times the ring's limit at the same wall temperature, so the check errs to the safe side there.",
+            "result": "The hoop and axial forces are statics on the net section through a channel, held by tests to the plain cylinder's p r / t and to a cone at one pressure. The barrel, which goes with its ring, collapses at 1.2 times the ring's limit, so the check errs to the safe side there.",
             "gap": "A printed jacket section taken to burst.",
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The jacket's ring check is cross-checked, not validated."},
@@ -221,7 +221,7 @@
             "name": "Jacket rib margins",
             "status": "crossCheck",
             "reference": "The same finite-element limit analysis of a pitch of the shipped engine's jacket (validation/pitchSection)",
-            "result": "The stress is statics, the coolant's pressure times the channel's width over the rib's thickness. Every section of the bell collapses with its ribs, at 1.15 to 1.20 times the pressure the check gives, so it errs to the safe side by that much.",
+            "result": "The stress is statics, the coolant's pressure times the channel's width over the rib's thickness. Every section of the bell collapses with its ribs, at 1.12 to 1.20 times the pressure the check gives, so it errs to the safe side by that much.",
             "gap": "A printed jacket section taken to burst.",
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The ribs' tension is cross-checked, not validated."},
@@ -232,7 +232,7 @@
             "name": "Hot wall life under repeated firings",
             "status": "compared",
             "reference": "NASA's thermally cycled cylinders (Quentmeyer, NASA TM X-73665, 1977), and the worked examples of the method's source (Porowski, Badlani and Kasraie, NASA CR-165585, 1981)",
-            "result": "Reproduces the source's two worked examples within 1 percent. Against 17 cylinders of copper alloys it gives 0.04 to 1.4 times the measured cycles, and with the standard's factors it is under every one. A bound to design by, not a prediction. Over the shipped engine's round channels it gives 8 firings, where finite elements read on the same fatigue curve give 6 at the wall's largest strain and 44 at its mean (validation/pitchSection).",
+            "result": "Reproduces the source's two worked examples within 1 percent. Against 17 cylinders of copper alloys it gives 0.04 to 1.4 times the measured cycles, and with the standard's factors it is under every one. A bound to design by, not a prediction. Over the shipped engine's round channels it gives 8 firings, where finite elements read on the same fatigue curve give 13 at the wall's largest strain and 90 at its mean (validation/pitchSection).",
             "gap": "A cycled chamber with round channels, or of printed GRCop-42: the cylinders had neither.",
             "sources": [
                 {"path": "src/NOVA/wallLife.py", "quote": "Against 17 of the copper cylinders NASA cycled to failure it is a rule to design by and not a prediction."},
@@ -243,8 +243,8 @@
             "name": "Hot wall margins",
             "status": "crossCheck",
             "reference": "A plane-strain finite-element solution of one pitch of the jacket written for the purpose, its solver held to Jeffery's exact stress over a pressurized hole near a free face (Phil. Trans. R. Soc. A 221, 1921) (validation/hotWall); the fixed beam in closed form (Roark)",
-            "result": "Under pressure, the beam's bending is 1.15 to 2.6 times the solution's over circles and rectangles 2 to 16 walls wide, on the safe side in every case. The solver reproduces Jeffery within 0.12 percent, and the beam the fixed beam's closed form. The thermal strain is the free mismatch held in two directions, doubled over a round channel. An elastic-plastic solution of the shipped engine's sections puts the mean across the wall at up to 1.07 of that mismatch and the bore's face at up to 2.0, so the doubling is calibrated there (validation/pitchSection).",
-            "gap": "The wall's temperature over a wide round channel, which finite elements put up to 129 K over the jacket solve's on the same films. A printed hot wall taken to failure under pressure.",
+            "result": "Under pressure, the beam's bending is 1.15 to 2.6 times the solution's over circles and rectangles 2 to 16 walls wide, on the safe side in every case. The solver reproduces Jeffery within 0.12 percent, and the beam the fixed beam's closed form. The thermal strain is the free mismatch held in two directions, doubled over a round channel. An elastic-plastic solution of the shipped engine's sections puts the mean across the wall at up to 0.97 of that mismatch and the bore's face at up to 1.8 under a hot face at 800 K and 2.0 at 916 K, so the doubling is calibrated there (validation/pitchSection).",
+            "gap": "A printed hot wall taken to failure under pressure, or strained by its own heat with its strain measured.",
             "sources": [
                 {"path": "src/NOVA/structuralMargins.py", "quote": "The hot wall's beam is cross-checked, not validated."},
                 {"path": "validation/hotWall/README.md", "quote": "Cross-checked, not validated."},
@@ -298,6 +298,17 @@
             "sources": [
                 {"path": "src/NOVA/regenThermal.py", "quote": "so it is a sensitivity-bounded comparison, not a validation"},
                 {"path": "src/NOVA/regenThermal.py", "quote": "the default runs 1.4 to 1.8 times high"}
+            ]
+        },
+        "boreWall": {
+            "name": "Wall behind a round channel",
+            "status": "crossCheck",
+            "reference": "CalculiX sections of the shipped engine's jacket at 30 stations, on NOVA's own films (validation/pitchSection); the conduction by a row of line sinks, the film alone and a plain slab in closed form (validation/boreConduction)",
+            "result": "The hot face's highest temperature is within 3 K of the sections' and its mean within 4 K. The conduction reproduces the line sinks within 0.2 percent at a bore a fortieth of the pitch, and the table is within 0.8 percent of it anywhere between its points.",
+            "gap": "Wall temperatures measured in a chamber with round channels. The film stands evenly round the bore here, and a coolant heated from one side cools less under the hot wall.",
+            "sources": [
+                {"path": "src/NOVA/boreConduction.py", "quote": "No jacket with round channels has been compared with a measurement."},
+                {"path": "validation/boreConduction/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
         "pressureDrop": {

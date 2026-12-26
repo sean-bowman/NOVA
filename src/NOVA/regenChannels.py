@@ -864,7 +864,7 @@ def generateChannelRadiiIevlev(state, generateChannelRadii) -> None:
             state.regenSectionNearWallTemperature, state.regenSectionNearWallPressure,
             state.gammaRegenSection, state.gasConstantRegenSection, gas, stations, wall, driving)
         generateChannelRadii()
-        solved = np.asarray(state.channelWallTemperature, dtype = float)
+        solved = np.asarray(state.channelThermalResults['meanWallTemperature'], dtype = float)
         changes.append(float(np.max(np.abs(solved - wall))))
         wall = solved
         progress.iteration(len(changes), {'change': changes[-1], 'tolerance': ievlevWallTolerance}, name = 'pass')  # [K]

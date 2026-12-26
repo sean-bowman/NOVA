@@ -290,7 +290,7 @@ The shipped engine's hot wall holds +0.64 on yield under pressure, at the exit, 
 
 **The shipped engine's ribs are its least margin**, -0.16 on yield at the exit, where 1.0 mm of metal stands between channels 16 mm wide and carries 193 MPa. The margin is negative over the last 235 mm of the bell, in both passes. Finite elements put the exit's section at 1.11 times its pressures on yield, about level with the factor of 1.10 (S9). Ribs or channels sized to that load are S15.
 
-The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 134 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
+The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 253 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
 
 ![Firings the shipped engine's hot wall lasts at each station](../featureShowcase/hotWallLife.png)
 
@@ -307,8 +307,8 @@ The closed forms of S8 treat each body alone. Finite elements in Gmsh and Calcul
 **The jacket**, a pitch at 30 stations ([validation/pitchSection](../validation/pitchSection/README.md)):
 - The ring, the hot wall and the ribs together err to the safe side. The section carries 1.1 to 1.6 times what the least of the three checks gives.
 - The ribs govern the bell. S8 had no check of them and has one from this.
-- The strain over a round channel gathers at the wall's thinnest place to twice the free mismatch. S8 doubles it.
-- The barrel's hot face runs 120 K over the jacket solve's on the same films (S14).
+- The strain over a round channel gathers at the wall's thinnest place, to 1.8 times the free mismatch at 800 K. S8 doubles it.
+- The hot face is within 3 K of the jacket solve's on the same films (S14).
 
 ![The shipped engine's jacket in finite elements](../featureShowcase/jacketSections.png)
 
@@ -366,7 +366,7 @@ The shell is set once the channels are sized, since a sized shell reads the solv
 
 The ring check runs at each station on the depth the shell closes over there (`channelDepthTrimmed`), the larger family's where two run side by side.
 
-The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.05 mm at 134 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 792 K under a 90 mm radius. Toward the injector face the hot wall cools to 523 K and the shell thins to 3.81 mm; through the contraction the pressure falls, and the shell is down to 2.06 mm 23 mm forward of the throat and at its 2 mm floor from the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
+The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.04 mm at 253 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 800 K under a 90 mm radius. Toward the injector face the hot wall cools to 573 K and the shell thins to 3.84 mm; through the contraction the pressure falls, and the shell is down to 2.01 mm 23 mm forward of the throat and at its 2 mm floor from the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
 
 | Shell | Least margin of the jacket's ring | Part |
 | --- | --- | --- |
@@ -404,11 +404,17 @@ The bore's apex is a sharp inner corner that this check leaves out. S3 rounds it
 
 ### S14. Wall temperature over a wide channel
 
-Open. NOVA has the heat enter a round channel through the half of its perimeter that faces the wall, all of it at one temperature. S9's conduction solution puts the hot face over the shipped engine's barrel 120 K hotter than that, at 912 K, because a 1 mm wall over a 9 mm channel cannot carry the heat round to all of that half. The heat flux is right within 5 percent.
+The heat a round channel's wall takes in over the channel's middle has a thin wall and the film right behind it. The heat to either side has the channel's flank and the web to go to, as far as the metal carries it. The jacket solve reads both off one plane solution of half a pitch ([boreConduction.py](../src/NOVA/boreConduction.py)), tabulated over the wall, the web and the two films. The gas works against the hot face's mean. The wall temperature reported, and held to `maxWallTemperature`, is the face's highest.
 
-The rectangle already takes its side walls as fins. The circle needs the same: the share of its perimeter the wall can feed, from the wall's thickness, the channel's radius, the alloy's conductivity and the coolant's film. S9's sections hold it to a two-dimensional solution. The channels then size smaller where the wall is held to `maxWallTemperature`, which moves every circular jacket's pressure drop and mass, so it is a change to the design and not to a report.
+![The wall behind a round channel in two metals](../featureShowcase/boreConduction.png)
 
-`strainGathers` and `wallLife`'s wall temperature are read again after it.
+The solution reproduces three closed forms, and S9's 30 sections put the hot face within 3 K of the jacket solve's ([validation/boreConduction](../validation/boreConduction/README.md)). The section behind each stands square to the channel, because a channel that leans round the wall has up to 17 percent less pitch than its share of the circumference.
+
+On the shipped engine the up pass runs from 4.1 mm wide at the throat to 16.2 mm at the exit, spends 0.64 MPa over both passes and leaves the hydrogen at 254 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
+
+**A poor conductor has a coolest channel.** In a copper alloy a smaller channel runs a cooler wall. In Inconel the metal between two channels is the hottest place, and a smaller channel leaves more of it. The sizing finds the size with the coolest wall and stops with an error where even that is over the limit. The F-1-like example's flat Inconel wall stops at 1339 K, so its channels are bored in GRCop-42.
+
+What is left: the film. One coefficient stands on the whole bore, and a coolant heated from one side cools less under the hot wall. Nothing here has been held to a measured jacket with round channels.
 
 ### S15. Ribs sized to their load
 

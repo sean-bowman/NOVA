@@ -73,7 +73,7 @@ def testEverySectionAndHeadlineNumberHasItsModels(summary):
     assert titles == set(validationStatus.sectionModelIds)
     keys = set(re.findall(r"add\('(\w+)'", source)) | {'dropDown', 'dropUp'}
     assert keys == set(validationStatus.headlineModelIds)
-    standIns = {'gasSide', 'circuit', 'chamberFilm', 'margins'}
+    standIns = {'gasSide', 'circuit', 'chamberFilm', 'chamberBoreWall', 'extensionBoreWall', 'margins'}
     named = {modelId for ids in list(validationStatus.sectionModelIds.values()) + list(validationStatus.headlineModelIds.values())
              for modelId in ids} - standIns
     assert named <= set(summary['models'])
@@ -99,12 +99,15 @@ def testABadgeOfNoKnownModelIsNone(summary):
     assert validationStatus.badge(['cea'], {}) is None
 
 def testTheModelsFollowWhatTheRunUsed():
-    '''The gas-side model the run selected; the circuit and the chamber film only where the run has them.'''
+    '''The gas-side model the run selected; the circuit, the chamber film and the wall behind a round channel only where the run has them.'''
     standIns = ['gasSide', 'coolantSide', 'circuit', 'chamberFilm']
     plain = types.SimpleNamespace(gasSideAxialModel = None, filmCooling = 'off', coolantCircuitSolution = None)
     assert validationStatus.modelsFor(standIns, plain) == ['gasSideUniform', 'coolantSide']
     full = types.SimpleNamespace(gasSideAxialModel = 'ievlev', filmCooling = 'on', coolantCircuitSolution = object())
     assert validationStatus.modelsFor(standIns, full) == ['gasSideIevlev', 'coolantSide', 'coolantCircuit', 'filmChamber']
+    drawn = types.SimpleNamespace(channelType = 'rectangular', extensionChannelType = 'circle')
+    assert validationStatus.modelsFor(['chamberBoreWall', 'extensionBoreWall'], drawn) == ['boreWall']
+    assert validationStatus.modelsFor(['chamberBoreWall'], drawn) == []
     measured = types.SimpleNamespace(gasSideAxialModel = 'measured')
     assert validationStatus.modelsFor(['gasSide', 'gasSide'], measured) == ['gasSideMeasured']
 

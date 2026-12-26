@@ -50,19 +50,19 @@ constructionStatus = 'construction'
 # The gas-side model each `gasSideAxialModel` option runs
 gasSideModels = {'uniform': 'gasSideUniform', 'measured': 'gasSideMeasured', 'ievlev': 'gasSideIevlev'}
 
-# The models behind each section of the result table and each headline number. 'gasSide', 'circuit'
-# and 'chamberFilm' stand for the model the run used, or nothing where the run has none, and 'margins'
-# for the model behind each structural margin the run worked out.
+# The models behind each section of the result table and each headline number. 'gasSide', 'circuit',
+# 'chamberFilm' and the two 'BoreWall's stand for the model the run used, or nothing where the run has
+# none, and 'margins' for the model behind each structural margin the run worked out.
 sectionModelIds = {
     'Sizing': ['throatSizing', 'contour'],
     'Combustion Chamber': ['chamberGeometry'],
     'Performance: 1D estimate and delivered': ['cea', 'contour', 'friction', 'deliveredPerformance'],
     'Chamber': ['cea'],
     'Throat': ['cea'],
-    'Cooling': ['gasSide', 'coolantSide', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'ribMargins',
+    'Cooling': ['gasSide', 'coolantSide', 'chamberBoreWall', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'ribMargins',
                 'hotWallMargins', 'wallLife'],
-    'Coolant passes': ['coolantCircuit', 'coolantSide', 'pressureDrop', 'turnaround'],
-    'Extension circuit': ['extensionCircuit', 'coolantSide', 'pressureDrop'],
+    'Coolant passes': ['coolantCircuit', 'coolantSide', 'chamberBoreWall', 'pressureDrop', 'turnaround'],
+    'Extension circuit': ['extensionCircuit', 'coolantSide', 'extensionBoreWall', 'pressureDrop'],
     'Gas generator and turbine': ['gasGenerator'],
     'Films over the extension': ['extensionFilm', 'radiativeExtension'],
     'Engine flows': ['flowAccounting', 'extensionFilm', 'friction', 'deliveredPerformance'],
@@ -83,7 +83,7 @@ headlineModelIds = {
     'thrust': ['contour', 'deliveredPerformance'],
     'length': ['contour'],
     'exitDiameter': ['contour'],
-    'peakWall': ['gasSide', 'coolantSide', 'circuit', 'chamberFilm'],
+    'peakWall': ['gasSide', 'coolantSide', 'chamberBoreWall', 'circuit', 'chamberFilm'],
     'drop': ['pressureDrop'],
     'dropDown': ['pressureDrop', 'turnaround', 'coolantCircuit'],
     'dropUp': ['pressureDrop', 'turnaround', 'coolantCircuit'],
@@ -148,6 +148,9 @@ def modelsFor(ids: list, nozzle) -> list:
             modelId = 'coolantCircuit' if getattr(nozzle, 'coolantCircuitSolution', None) is not None else None
         elif modelId == 'wallLife':
             modelId = 'wallLife' if getattr(nozzle, 'hotWallLife', None) is not None else None
+        elif modelId in ('chamberBoreWall', 'extensionBoreWall'):
+            drawn = 'channelType' if modelId == 'chamberBoreWall' else 'extensionChannelType'
+            modelId = 'boreWall' if getattr(nozzle, drawn, None) == 'circle' else None
         elif modelId == 'chamberFilm':
             modelId = 'filmChamber' if _on(getattr(nozzle, 'filmCooling', 'off')) else None
         if modelId is not None and modelId not in resolved:

@@ -2020,7 +2020,8 @@ class Nozzle:
             getattr(self, 'xExtension', None), self.extensionCircuitSolution,
             getattr(self, 'extensionWallTemperature', None))
         wallTemperature = wallTemperatureProfile(
-            self.xNozzleWall, thermalResults['xHotWall3D'], thermalResults['wallTemperature'],
+            self.xNozzleWall, thermalResults['xHotWall3D'],
+            thermalResults.get('meanWallTemperature', thermalResults['wallTemperature']),
             extensionX, extensionWall)
 
         layer = solveBoundaryLayer(

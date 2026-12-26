@@ -55,6 +55,7 @@ hot, cold, rise, fall = 10.0, 5.0, 0.05, 0.3                        # [s]
 marks = [0.05, 0.1, 0.2, 0.35, 0.6, 1.0, 2.0, 5.0, 10.05, 10.15, 10.25, 10.35, 10.5, 10.8, 11.5, 15.35]                 # [s] into a firing
 firings = 3
 every = 4                   # stations apart, beside those where a check is least
+weakerFilm = 0.7            # of the coolant's film, for the hotter wall of one study
 
 def alloy(data: dict, hardens: float = 1.0) -> section.Metal:
 
@@ -177,9 +178,11 @@ def main(workers: int = 3) -> None:
                  for name in ('ringLimit', 'wallLimit', 'ribLimit', 'cycles')}
         chosen = sorted(least | set(range(0, len(here_), every)) | {len(here_) - 1})
         jobs += [(here_[k], given['metal'], 4, 1.0) for k in chosen]
-    # The barrel's section where the closed forms give the shortest life, on two more meshes and with twice the hardening
+    # The barrel's section where the closed forms give the shortest life: on two more meshes, with twice the hardening and a
+    # tenth of it, and with a weaker coolant film, whose hotter wall gathers more strain
     worst = min((case for case in given['cases']), key = lambda case: case['nova']['cycles'])
-    studies = [(worst, given['metal'], perWall, hardens) for perWall, hardens in ((3, 1.0), (6, 1.0), (4, 2.0), (4, 0.1))]
+    variants = ((3, 1.0, 1.0), (6, 1.0, 1.0), (4, 2.0, 1.0), (4, 0.1, 1.0), (4, 1.0, weakerFilm))
+    studies = [(worst | {'coolantFilm': film * worst['coolantFilm']}, given['metal'], perWall, hardens) for perWall, hardens, film in variants]
     with ProcessPoolExecutor(workers) as pool:
         sections, others = pool.map(solve, jobs), pool.map(solve, studies)
         drawn = pool.submit(solve, (worst, given['metal'], 6, 1.0), os.path.join(here, 'results', 'barrel.npz'))
@@ -194,9 +197,9 @@ def main(workers: int = 3) -> None:
                   f"{100*entry['strainLargest']:.2f}", f"free {100*nova['freeStrain']:.2f}",
                   f"cycles {entry['cycles']:.0f}/{nova['cycles']:.0f}",
                   'thinning', entry['thinning_um'], entry['elements'], entry['seconds'], flush = True)
-        for job, entry in zip(studies, others):
-            found['studies'].append({'elementsThroughWall': job[2], 'hardening': job[3], **entry})
-            print(job[2:], round(entry['gasSide']), round(entry['limit'], 3), round(100 * entry['strain'], 3), entry['thinning_um'],
+        for (perWall, hardens, film), entry in zip(variants, others):
+            found['studies'].append({'elementsThroughWall': perWall, 'hardening': hardens, 'coolantFilm': film, **entry})
+            print(perWall, hardens, film, round(entry['gasSide']), round(entry['limit'], 3), round(100 * entry['strain'], 3), entry['thinning_um'],
                   entry['seconds'], flush = True)
         drawn.result()
     with open(os.path.join(here, 'results', 'jacket.json'), 'w', encoding = 'utf-8', newline = '\n') as handle:

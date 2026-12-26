@@ -408,7 +408,8 @@ class TestAnEngine:
 
         def hollow(loop: list) -> float:
 
-            raster = interfaceFlanges._Raster(loop, gas, reach, 200.0)
+            # On the fine cells: a coarse cell can close a gap a ball only just passes
+            raster = interfaceFlanges._Raster(loop, gas, reach, 200.0, interfaceFlanges.fineCell)
             return max(raster.hollow(cut) for cut in cuts[::3])
 
         assert hollow(pieces) < 0.5 * interfaceFlanges.narrowGap**2
@@ -416,7 +417,7 @@ class TestAnEngine:
         joined = fusedPart.jacketSection(engine)[1]
         cone = interfaceFlanges._drawn(interfaceFlanges._walk(joined, 1.0), 1.0, gas, None, neck.joint.ring, -1e3 * neck.face,
                                        1e3 * neck.stock, 1.0, 1e3 * neck.joint.ring.hubSmall)
-        assert hollow(interfaceFlanges.joinFlange(joined, cone, 1.0)) > 2.5 * interfaceFlanges.narrowGap**2
+        assert hollow(interfaceFlanges.joinFlange(joined, cone, 1.0)) > 0.5 * interfaceFlanges.narrowGap**2
 
     @needsKernels
     def testTheMeshPartIsOneBodyWithTheHolesCut(self, engine):

@@ -104,7 +104,7 @@ greatest stress across a flat in every case, so the sizing errs to the safe side
 **The jacket's ring check is cross-checked, not validated.** Its hoop and axial forces are statics, and its tests hold them
 to the plain cylinder and to a cone at one pressure; that the section's limit is both ligaments yielded is
 the net section rule the standard asks for. A finite-element limit analysis of the shipped engine's barrel, which
-goes with its ring, collapses at 1.2 to 1.3 times the ring's limit (`validation/pitchSection`). No test of a printed
+goes with its ring, collapses at 1.2 times the ring's limit (`validation/pitchSection`). No test of a printed
 jacket taken to burst was found.
 
 **The hot wall's beam is cross-checked, not validated.** It is the fixed beam in closed form for a channel
@@ -112,18 +112,18 @@ with sharp corners (Roark). Over a circle it is held to a plane-strain finite-el
 of the jacket, whose solver reproduces Jeffery's exact stress over a pressurized hole near a free face
 within 0.12 percent (`validation/hotWall`): the beam's bending is 1.15
 to 2.6 times the solution's, on the safe side in every case. The thermal strain is held to an elastic-plastic
-solution of the shipped engine's sections through three firings (`validation/pitchSection`). At the same wall
-temperature the strain range over a round channel's middle, on the mean across the wall, is at most 1.07 of the free
-mismatch, and on the bore's face at most 2.0 of it over channels 5 to 9 walls wide. `strainGathers` is that last figure,
-so it is calibrated on those sections and not validated. The wall temperature it multiplies is the jacket solve's, which over
-a wide round channel is itself low. Life under repeated firings is `wallLife`'s.
+solution of the shipped engine's sections through three firings (`validation/pitchSection`). The strain range over a round
+channel's middle, on the mean across the wall, is at most 0.97 of the free mismatch, and on the bore's face at most 1.8 of
+it over channels 4 to 9 walls wide under a hot face at 800 K. At 916 K it comes to 2.0, which is `strainGathers`, so that
+factor is calibrated on such sections and not validated. The wall temperature it multiplies agrees with theirs within 3 K.
+Life under repeated firings is `wallLife`'s.
 
 **The ribs' tension is cross-checked, not validated.** Every section of the shipped engine's bell collapses with its ribs, in a
-finite-element limit analysis that puts it at 1.15 to 1.20 times the pressure the closed form gives (`validation/pitchSection`).
+finite-element limit analysis that puts it at 1.12 to 1.20 times the pressure the closed form gives (`validation/pitchSection`).
 
 **The ring, the hot wall's bending and the ribs together err to the safe side.** The same analysis has all three in one
-solution. At each of 30 sections of the shipped engine it carries 1.1 to 1.7 times what the least of the closed forms
-gives at the same wall temperature.
+solution. At each of 30 sections of the shipped engine it carries 1.1 to 1.6 times what the least of the closed forms
+gives.
 
 **The skirt's check is a bound, unvalidated.** Its test holds the bound over two rings tied together at
 any ratio of their stiffness.

@@ -269,11 +269,9 @@ harnessCases = {
         'overrides': {**regenOverrides, 'gasSideAxialModel': 'ievlev'},
     },
     # The coolant-side entrance and curvature corrections on the same jacket, which is where a
-    # correlation written for a straight developed pipe is asked about neither. The wall target is
-    # 900 K rather than the 800 K the other cases use: the entrance factor grows with the channel's
-    # own diameter, which flattens the wall temperature's response to channel size near the inlet,
-    # and at 800 K the sizing march stalls at station 51 short of its target without being at a
-    # bound. That interaction is recorded in experimental/coolingModelState.md.
+    # correlation written for a straight developed pipe is asked about neither. The wall jumps at the
+    # largest channel that fits, which runs straight where a smaller one turns, and at a 900 K target
+    # one station's limit falls inside the jump: the search takes the size that holds it.
     'regenCoolantCorrections': {
         'config': 'NOVANozzle.json',
         'description': 'Circular channels with the coolant entrance and curvature corrections',
