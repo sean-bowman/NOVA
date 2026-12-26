@@ -224,6 +224,8 @@ class Nozzle:
         station (jacketShell).
     maxWallTemperature : float
         Hot wall temperature the sizing loop solves each station to [K].
+    climbWallThickness : float | None
+        What the hot wall thickens to where the channels climb to a volute [m]. None keeps it as it is.
 
     ----------------------------------------------------------------------
                                 Primary outputs
@@ -261,6 +263,7 @@ class Nozzle:
 
         generateRegenChannels               channels and the jacket around them
         generateRegenVolutes                inlet and outlet volutes
+        checkVoluteMouths                   the jacket where its channels open into them
         generateRadiativeExtension          wall temperature of the uncooled extension
 
     Plume:
@@ -539,6 +542,7 @@ class Nozzle:
         self.minVoluteWallThickness                   = 1.0e-3   # [m]
         self.voluteFOS                                = 1.5      # []
         self.voluteRoofWall                           = 'uniform' # 'uniform' , 'tapered' wall under a volute's roof
+        self.climbWallThickness: float | None         = None     # [m] the wall under a climb to a volute, None the hot wall's
 
         self.inletVoluteCrossSection                  = None     # 'circle' , 'squarc'
         self.inletVoluteAlignment                     = None     # 'n' , 's' , 'o' , 'i' , 'no' , 'ni' , 'so' , 'si' , 'c'  (outward is 'i')
@@ -1491,6 +1495,21 @@ class Nozzle:
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)
 
+    def checkVoluteMouths(self) -> None:
+
+        '''The jacket where its channels open into a volute, against the pull across it (`voluteMouths.checkVoluteMouths`).'''
+
+        from .voluteMouths import checkVoluteMouths
+
+        found = checkVoluteMouths(self)
+        if found is None:
+            return
+        margins, summary, warning = found
+        self.keepMargins({'mouthMargins'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
     def generateInterfaceFlanges(self) -> None:
 
         '''The flanges to the injector and an extension, with their joints' margins (`interfaceFlanges.checkInterfaceFlanges`).'''
@@ -1854,7 +1873,7 @@ class Nozzle:
         for name in regenVoluteOutputs:
             value = getattr(state, name)
             if name == 'structuralMargins':
-                self.keepMargins({'voluteMargins', 'lineMargins', 'skirtMargins'}, value or [])
+                self.keepMargins({'voluteMargins', 'lineMargins', 'skirtMargins', 'mouthMargins'}, value or [])
             elif value is not None:
                 setattr(self, name, value)
 
@@ -2245,6 +2264,10 @@ class Nozzle:
 
             # The flanges stand clear of the volutes and their lines, so they come after both
             self.generateInterfaceFlanges()
+
+            # A flange holds the scroll it touches, so the channels' mouths are checked once the flanges stand
+            if self.volutesRequested():
+                self.checkVoluteMouths()
 
             # An instrument's boss stands on any of those bodies and keeps clear of the rest
             if self.instrumentPorts:

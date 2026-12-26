@@ -129,6 +129,7 @@
   "minVoluteWallThickness": 0.001,
   "voluteFOS": 1.5,
   "voluteRoofWall": "tapered",
+  "climbWallThickness": null,
   "inletVoluteCrossSection": "circle",
   "inletVoluteAlignment": "i",
   "inletVolutePrintability": "roof",

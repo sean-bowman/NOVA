@@ -1181,6 +1181,10 @@ groups = [
                      'round to what the roof\'s apex needs. Tapered keeps the wall thin round the arc and '
                      'thickens it toward the apex, by drawing the shell\'s roof steeper than the bore\'s: '
                      'about half the metal, and a taller crown. Overhang limits from 30 to 60 degrees.'),
+        Field('climbWallThickness', 'Wall under the climb', 'float', default = None, unit = 'm', showWhen = _anyVolute,
+              help = 'What the hot wall thickens to where the channels leave it and climb to a volute, reached halfway up. '
+                     'The scroll pulls on it across the channels\' mouth, so a thicker one raises that margin. '
+                     'The wall under the channels along the jacket stays as it is. Empty keeps the hot wall\'s thickness.'),
         Field('minVoluteWallThickness', 'Minimum volute wall', 'float', default = 1.0e-3,
               unit = 'm', showWhen = _anyVolute,
               help = 'Thinnest wall the process can print, which floors what the hoop stress asks '

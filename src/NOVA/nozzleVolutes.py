@@ -358,7 +358,7 @@ def manifoldEndWall(xUpLine, rUpLine, upRadius, hotWallThickness: float, slot: f
 def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: str, wallPoint,
                   shellPoint, hotWallThickness: float, shellThickness: float,
                   xGasWall = None, rGasWall = None, sectionDegree: int = 3, numAlong: int = 161,
-                  numAround: int = 96, firstStation: int = 0):
+                  numAround: int = 96, firstStation: int = 0, climbWallThickness: float | None = None):
 
     '''
 
@@ -409,6 +409,9 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
         Points the channel's fit is evaluated at along the climb and round each section.
     firstStation : int
         The wall line's station the sweep's first section sits on.
+    climbWallThickness : float | None
+        What the wall on the gas side thickens to from the hot wall's over the first half of the climb, as far as the gas-side wall
+        leaves it room [m]. None keeps the hot wall's.
 
     Returns:
     --------
@@ -494,7 +497,9 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
     wallInner = np.sum((wall - center) * normal, axis = 1)
     wallOuter = np.sum((wall + depth * wallNormal - center) * normal, axis = 1)
 
-    innerOffset = np.minimum(reach.min(axis = 0) - hotWallThickness, wallInner)
+    climbWall = hotWallThickness if climbWallThickness is None else climbWallThickness
+    climbWall = hotWallThickness + (climbWall - hotWallThickness) * np.minimum(2.0 * arc / arc[-1], 1.0)
+    innerOffset = np.minimum(reach.min(axis = 0) - climbWall, wallInner)
     outerOffset = np.maximum(reach.max(axis = 0) + shellThickness, wallOuter)
     inner = center + innerOffset[:, None] * normal
     outer = center + outerOffset[:, None] * normal
@@ -505,7 +510,21 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
         gasX, gasR = np.asarray(xGasWall, dtype = float)[order], np.asarray(rGasWall, dtype = float)[order]
         onWall = (inner[:, 0] >= gasX[0]) & (inner[:, 0] <= gasX[-1])
         inner[onWall, 1] = np.maximum(inner[onWall, 1], np.interp(inner[onWall, 0], gasX, gasR))
-    inner[0], outer[0] = wallPoint, shellPoint
+    # Each line starts on the jacket's end face, which stands as the shell does and not quite square to the channel. The first few
+    # points off the normals can fall behind it, and with them the outline would run back over itself
+    facing = np.array([-depthVector[1], depthVector[0]]) / depth
+    facing *= np.sign(facing @ (wall[1] - wall[0]))
+
+    def startedAt(line: np.ndarray, start: np.ndarray) -> np.ndarray:
+
+        ahead, across = (line - start) @ facing, np.abs((line - start) @ depthVector) / depth
+        clear = np.nonzero(ahead[1:] > 2.0 * across[1:])[0]
+        first = 1 + (clear[0] if len(clear) else 0)
+        # The two lines are read point for point, so what falls behind is laid on the way to the first clear one
+        line[:first] = start + np.linspace(0.0, 1.0, first + 1)[:-1, None] * (line[first] - start)
+        return line
+
+    inner, outer = startedAt(inner, wallPoint), startedAt(outer, shellPoint)
 
     # The cap stands square to the climb's last direction, a hot wall past the channel's farthest
     # reach along it, which a channel wrapping round the axis as it climbs need not reach at its end
@@ -680,6 +699,7 @@ class RegenVoluteState:
     outletLineForce:                       Any = None
     outletLineMoment:                      Any = None
     lineBendRadius:                        Any = None
+    climbWallThickness:                    Any = None
     yieldFOS:                              Any = None
     ultimateFOS:                           Any = None
     pressureFOS:                           Any = None
@@ -1436,7 +1456,8 @@ def solveRegenVolutes(state):
             (state.xRegenNozzleTrimmed[end], state.rRegenNozzleTrimmed[end]),
             (state.xNozzleShell[end], state.rNozzleShell[end]), state.hotWallThickness,
             shellAt(state, float(state.xRegenNozzleTrimmed[end])), state.xNozzleWall, state.rNozzleWall,
-            sectionDegree = 3 if state.channelType == 'circle' else 1, firstStation = firstStation)
+            sectionDegree = 3 if state.channelType == 'circle' else 1, firstStation = firstStation,
+            climbWallThickness = state.climbWallThickness)
         setattr(state, f'{side}ShroudOutline', outline)
 
     def roofed(side: str) -> None:

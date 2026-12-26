@@ -119,6 +119,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
     Regen Volutes:
         - Inlet volute (makeInletVolute, inletVoluteCrossSection, inletVoluteAlignment, etc.)
         - Outlet volute (makeOutletVolute, outletVoluteCrossSection, outletVoluteAlignment, etc.)
+        - The wall under the channels as they climb to a volute (climbWallThickness)
         - Lines and their fittings (inletLineFitting, inletLineSize, inletLineBore, etc.)
         - Flanges to the injector and an extension (injectorFlange, extensionFlange, flangeSeal, etc.)
         - Rings round a radiation-cooled extension (extensionRings, extensionRingCount, etc.)
@@ -433,6 +434,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
         nozzle.minVoluteWallThickness         = valueOr('minVoluteWallThickness', 1.0e-3)
         nozzle.voluteFOS                      = valueOr('voluteFOS', 1.5)
         nozzle.voluteRoofWall                 = nameOr('voluteRoofWall', 'uniform')
+        nozzle.climbWallThickness             = valueOr('climbWallThickness', None)
         nozzle.inletVoluteCrossSection        = inputsPath['inletVoluteCrossSection']
         nozzle.inletVoluteAlignment           = inputsPath['inletVoluteAlignment']
         nozzle.inletVolutePrintability        = inputsPath['inletVolutePrintability']
@@ -825,6 +827,12 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                                f'along the nozzle axis: printTilt 0 or 180, not {nozzle.printTilt:g}.'),
                     parameterName = 'printTilt', value = nozzle.printTilt,
                     validRange = '0 or 180 [deg] with a roof or a skirt')
+
+    if nozzle.climbWallThickness is not None and not nozzle.climbWallThickness >= nozzle.hotWallThickness:
+        raise InvalidInputError(
+            message = ('climbWallThickness is what the hot wall thickens to as the channels climb to a volute, so it is at least '
+                       'hotWallThickness. Leave it out to keep the hot wall as it is.'),
+            parameterName = 'climbWallThickness', value = nozzle.climbWallThickness, validRange = f'>= {nozzle.hotWallThickness:g} [m]')
 
     # A tapered roof is sized off a finite-element solution tabulated over the overhang limit
     if nozzle.voluteRoofWall not in ('uniform', 'tapered'):

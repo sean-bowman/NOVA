@@ -130,9 +130,8 @@ any ratio of their stiffness.
 
 **What is not checked** is a squircle section's flat sides in bending, the stiffening a skirt or the
 jacket gives a joint, the closeout's local bending over a rectangular channel, fatigue anywhere but in the hot
-wall, the stress concentration at a crotch or at a roof's apex, which a net section check leaves out, and the ribs' ends and
-the neck of the hot wall where the channels open into a volute. Finite elements put the shipped engine's outlet at 1.36 times
-its pressure on yield there (`validation/partCut`).
+wall, and the stress concentration at a crotch or at a roof's apex, which a net section check leaves out. The jacket where its
+channels open into a volute is `voluteMouths`'s.
 
 All units SI. Author: Sean Bowman
 

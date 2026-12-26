@@ -44,8 +44,8 @@ The geometry is held to closed forms by tests/testBlends.py: a disk on a shaft, 
 shaft. No strain measured on a filleted joint of a printed engine was found. The table's wall is straight and its load is
 even along the corner, so where the pressure bends what the wall stands on a fillet can carry more than the factor times
 the wall's nominal stress. A finite-element solution of the shipped engine's outlet (`validation/partCut`) has the line's
-crotch at 0.6 of that and the volute's forward fillet, on the thin neck the hot wall climbs by, at 2.0. Thermal strain and the surface
-a printer leaves are not counted.
+crotch at 0.6 of that and the volute's forward fillet, on a 3 mm neck past the scroll, at 1.5. Thermal strain and the
+surface a printer leaves are not counted.
 
 ----------------------------------------------------------------------
 
