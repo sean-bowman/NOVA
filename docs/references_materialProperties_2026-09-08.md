@@ -97,21 +97,31 @@ Accessed 2026-09-08 unless noted otherwise.
   - **Nothing was taken from this source.** 6061-T6 and Ti-6Al-4V yield remain held-flat room-temperature values, and their provenance says MMPDS carries the temperature dependence but is not openly available.
   - Worth noting for the 6061-T6 entry specifically: the T6 temper over-ages above roughly 200 degC, so a flat room-temperature yield is unconservative there, and the stored provenance says so.
 
-## NARloy-Z (Cu-3Ag-0.5Zr) elevated-temperature behavior
+## Copper alloys' strengths against temperature
+
+- **URL:** <https://ntrs.nasa.gov/citations/19750021165> (NASA CR-134806), <https://ntrs.nasa.gov/citations/19740017910> (NASA CR-134627), <https://scientific-publications.ukaea.uk/wp-content/uploads/DEVELOPMENT-OF-THE-MATERIAL-PROPERTY-HANDBOOK-AND-DATABASE-OF-CUCRZR.PDF> (Zhang et al., 2019)
+- **Accessed:** 2026-12-25
+- **Relevance:** The yield and ultimate curves of NARloy-Z, OFHC copper and CuCrZr the structural margins read.
+- **Key findings:**
+  - Esposito and Zabora, *Thrust Chamber Life Prediction, Volume I*, NASA CR-134806, 1975. Figures 15 and 24 draw both strengths from 33 to 811 K for NARloy-Z, solution treated and aged, and for annealed OFHC copper. Read off the scan against its own grid lines they repeat to 0.4 MPa in yield and 2 MPa in ultimate. The tables beside them give 192 and 314 MPa at room temperature for the first and 53 MPa and 32 ksi for the second, within 1.5 percent of the curves.
+  - Conway, Stentz and Berling, *High-Temperature, Low-Cycle Fatigue of Advanced Copper-Base Alloys for Rocket Nozzles, Part I*, NASA CR-134627, 1974. Table 1 gives pairs of centrifugally cast NARloy-Z bars at room temperature and at 482, 538 and 593 degC: 198, 149, 130 and 107 MPa of yield and 316, 180, 153 and 118 of ultimate. Its ultimates come within 1.3 percent of the other report's and its yields run 2 to 8 percent over. NOVA takes the lower curve to 538 degC and this one's last point.
+  - Zhang, Gaganidze and Gorley, Fusion Engineering and Design 144, 2019, eq. 3. The average yield of solution annealed and aged CuCrZr is 292.19 - 0.13931 T - 2.2847e-4 T^2 MPa over 20 to 700 degC, with a standard deviation of 25 MPa. Cold work before aging adds about 100 MPa.
+  - Annealed copper has the lowest yield in the store, and cold work multiplies it by six. A chamber brazed or bonded hot is annealed.
+
+## NARloy-Z (Cu-3Ag-0.5Zr) above 600 degC
 
 - **URL:** <https://link.springer.com/article/10.1007/s11665-019-04499-w>, <https://ntrs.nasa.gov/api/citations/20160001827/downloads/20160001827.pdf>
 - **Accessed:** 2026-09-08
-- **Relevance:** NARloy-Z is the SSME main combustion chamber alloy and is in NOVA's table with an explicitly unvalidated conductivity trend. Sought a tabulated yield curve.
+- **Relevance:** What the alloy does past the last point of its yield curve.
 - **Key findings:**
-  - The literature describes the shape consistently: yield falls only marginally from 27 to 500 degC, then roughly halves by 600-700 degC. Reported points include 146 MPa at 540 degC and 100 MPa at 640 degC in the solution-treated and aged condition, against roughly 200 MPa at room temperature.
-  - Those figures come from different studies on different product forms and conditions, including cold-spray and glazed material, so they do not form one curve.
-  - **Nothing was taken.** NARloy-Z yield stays held flat, with its provenance recording the shape the literature reports and why it was not adopted.
+  - Reported points include 146 MPa at 540 degC and 100 MPa at 640 degC in the solution treated and aged condition, on product forms that include cold spray and glazed material.
+  - **Nothing was taken.** The curve is held flat above 593 degC, at 107 MPa, and the store says so.
 
 ---
 
 ## What this left undone
 
-Yield strength against temperature is still a held-flat room-temperature value for eight of the ten alloys. The tabulated sources that would close it, ASME Section II Part D and MMPDS, are both paywalled; the producer datasheets either plot it without tabulating it (Inconel 625) or do not cover it (CuCrZr, AlSi10Mg). Filling those from journal papers on assorted product forms would produce a curve that looks authoritative and is not traceable to one condition, which is worse than a flag saying the data is absent.
+Yield strength against temperature is a held-flat room-temperature value for five of the ten alloys: AlSi10Mg, 6061-T6, Inconel 625, 316L and Ti-6Al-4V. The tabulated sources that would close it, ASME Section II Part D and MMPDS, are both paywalled; the producer datasheets either plot it without tabulating it (Inconel 625) or do not cover it (AlSi10Mg). Filling those from journal papers on assorted product forms would produce a curve that looks authoritative and is not traceable to one condition, which is worse than a flag saying the data is absent.
 
 Cryogenic data is absent for GRCop-42, CuCrZr, NARloy-Z, AlSi10Mg and Inconel 625. For the copper alloys this matters less than it might: the low-temperature conductivity peak that makes pure copper so conductive at 20 K is a purity effect, and alloying additions suppress it, so extrapolating OFHC behavior onto GRCop-42 or NARloy-Z would be wrong in a way that flatters the design.
 

@@ -47,14 +47,14 @@ This is the store production uses. `regenThermal` takes the conductivity from it
 
 The station model conducts through the metal on the curve's integral mean between the wall's two faces, `ConductivityCurve.mean`. In steady radial conduction that mean makes the constant-property resistance exact (the Kirchhoff transform), and it is a mean over temperature rather than over thickness: the thickness average of a varying conductivity overstates the heat. The fin efficiency and the conduction across a rib between passes read the curve at the cold wall, the rib's root. `tests/testMaterials.py` holds the mean to the closed-form heat through a cylinder of linearly varying conductivity at round-off, and to a finite-volume solve on OFHC copper's curve from 40 K to 800 K within 0.0007 percent; `tests/testRegenThermal.py` holds a hydrogen-cooled copper station to a cell-resolved solve of the same wall within 1e-4 K.
 
-Twenty-one of its forty properties are measured curves. The other nineteen are a single room-temperature value broadcast flat across the grid:
+Twenty-four of its forty properties are measured curves. The other sixteen are a single room-temperature value broadcast flat across the grid:
 
 | Material | Conductivity | Yield | CTE | Elongation | Grid, degC |
 |---|---|---|---|---|---|
 | GRCop-42 | curve | curve | curve | curve | 25 to 900 |
-| CuCrZr | curve | flat | curve | flat | 20 to 600 |
-| OFHC Copper | curve | flat | curve | flat | **-253** to 900 |
-| NARloy-Z | curve | flat | flat | flat | 25 to 800 |
+| CuCrZr | curve | curve | curve | flat | 20 to 600 |
+| OFHC Copper | curve | curve | curve | flat | **-253** to 900 |
+| NARloy-Z | curve | curve | flat | flat | 25 to 800 |
 | AlSi10Mg | curve | flat | flat | flat | 25 to 900 |
 | Al 6061-T6 | curve | flat | curve | flat | **-253** to 400 |
 | Inconel 718 | curve | curve | curve | curve | **-253** to 900 |
@@ -97,7 +97,7 @@ The mean runs from the hot face to the cold one, so on a hydrogen- or methane-co
 
 For the copper alloys the missing data matters less than the bare gap suggests. The low-temperature conductivity peak is a purity effect: it comes from electron scattering falling away in a nearly perfect lattice, and alloying suppresses it. Carrying OFHC's peak across to GRCop-42 or NARloy-Z would be wrong in the direction that flatters the design. Their cryogenic behavior needs measuring, not inferring.
 
-**Four interpolators are built and never read.** `channelSizing` constructs yield, elongation, CTE and conductivity interpolators, exports them on its state, declares them on two dataclasses, and evaluates none of them. The comment beside them says they are carried for downstream margin checks. Those margin checks are the missing feature, and they are the reason the strength and expansion curves would be worth having.
+**Four interpolators are built and never read.** `channelSizing` constructs yield, elongation, CTE and conductivity interpolators, exports them on its state, declares them on two dataclasses, and evaluates none of them. The comment beside them says they are carried for downstream margin checks. The margins of `structuralMargins.py` read the curves themselves.
 
 ---
 
@@ -151,7 +151,7 @@ Each step is worth doing on its own, and each is a prerequisite for the one afte
 
    One caveat that came out of doing it. Where NIST and the existing high-temperature source disagree at the 293 K join, the cryogenic segment is scaled onto the existing value so the validated hot curve is preserved. That is a normalization, not a validation. The factors run from x0.996 for OFHC copper to x1.147 for Inconel 718, and each is recorded in the entry it applies to. Inconel 718's 12.8 percent join disagreement is the one worth revisiting if a single source covering both ranges turns up.
 
-2. **Add measured yield and elongation for the eight alloys that lack them.** Inconel 718 now has both, from -253 to 816 degC, out of the Special Metals bulletin. The others are blocked on sources rather than on effort: ASME Section II Part D and MMPDS carry exactly the tables wanted for 316L, Inconel 625, 6061-T6 and Ti-6Al-4V, and both are paywalled; the Inconel 625 bulletin plots the curve without tabulating it. Filling these from assorted journal papers on different product forms would produce something that looks authoritative and is not traceable to one condition. Until a source is available `propertyIsMeasured` reports False, and that is the right answer.
+2. **Add measured yield and elongation for the alloys that lack them.** Inconel 718 has both, from -253 to 816 degC, out of the Special Metals bulletin. The copper alloys have yield: NARloy-Z and annealed OFHC copper off two NASA reports of the 1970s, and CuCrZr off the fusion handbook's fit. The other five are blocked on sources rather than on effort: ASME Section II Part D and MMPDS carry exactly the tables wanted for 316L, Inconel 625, 6061-T6 and Ti-6Al-4V, and both are paywalled; the Inconel 625 bulletin plots the curve without tabulating it. Filling these from assorted journal papers on different product forms would produce something that looks authoritative and is not traceable to one condition. Until a source is available `propertyIsMeasured` reports False, and that is the right answer.
 3. **Reconcile the two stores into one.** One entry per material carrying every property, with `materialProperties` and `wallMaterialCurves` as two views of it. This removes the 316L disagreement by construction.
 4. **Add the structured provenance record**, and with it the typical-against-allowable distinction.
 5. **Write the margin checks** that `channelSizing`'s four unused interpolators were built for. Once those exist, the strength and expansion curves are load-bearing rather than decorative, which is the point at which step 2 pays for itself.
