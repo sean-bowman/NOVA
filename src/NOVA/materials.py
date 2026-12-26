@@ -209,15 +209,15 @@ def roughnessTable(surface: str = 'drawn tube') -> float:
 # Each entry carries its temperature grid in degrees Celsius (converted to kelvin on read),
 # thermal conductivity in W/m-K, and, where an entry is a scalar rather than an array, that
 # scalar is held constant across the grid. Yield strength, CTE and elongation are secondary
-# outputs, off the thermal solution path; only GRCop-42 carries real temperature curves for
-# them and the rest are held at their room-temperature value with that stated in `source`.
+# outputs, off the thermal solution path. An alloy without a curve for one of them holds its
+# room-temperature value, with that stated in `source`.
 #
 # Conductivity curves are validated against their cited sources in tests/testMaterials.py.
 #
 # A property written as a list is a measured curve. A property written as a scalar is one
 # value held flat across the grid, and `wallMaterialCurves` reports which is which in its
-# 'measured' map, because the two are the same shape once broadcast. Twenty-seven of the
-# forty properties here are held flat, and none of the grids reaches cryogenic temperature.
+# 'measured' map, because the two are the same shape once broadcast. Of the forty conductivities,
+# yields, expansions and elongations here, sixteen are held flat. Five of the ten grids reach -253 degC.
 # docs/materialsDatabaseRoadmap.md carries what closing those gaps would take.
 
 _WALLCURVEDATA = {
@@ -355,7 +355,7 @@ _WALLCURVEDATA = {
                                     'solution treated and aged, read off the figure to 0.4 MPa; its table '
                                     'gives 192 MPa at room temperature. At 593 degC, the mean of two bars '
                                     'in Conway, Stentz and Berling, NASA CR-134627 (1974), Table 1. That '
-                                    'report\'s bars yield 2 % over the figure at room temperature and 8 % over '
+                                    'report\'s bars yield 2 % over the figure at room temperature and 9 % over '
                                     'at 482 and 538 degC. Held flat above 593 degC, where it goes on falling. '
                                     'The figure climbs to 223 MPa at 33 K, which this grid does not reach.',
                                     (25, 593)),
