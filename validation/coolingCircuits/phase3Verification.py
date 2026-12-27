@@ -62,6 +62,8 @@ def solve(name: str, overrides: dict):
 
     with open(os.path.join(root, 'src', 'NOVA', 'assets', 'examples', 'novaSinglePass.json'), encoding = 'utf-8') as handle:
         config = json.load(handle)
+    # The ribs and climbs of the jacket the results are on
+    config.update({'infillThickness': 1.0e-3, 'climbWallThickness': None})
     config.update({'plotsEnabled': False, 'export': False, 'filename': name})
     config.update(overrides)
     configPath = os.path.join(outputFolder, f'{name}.json')

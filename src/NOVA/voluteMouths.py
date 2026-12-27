@@ -11,7 +11,7 @@ it, so no hoop strength resists.
 
 Each check is kinematic: a way for the part to come apart, the work its metal takes and the work the loads do as it moves. The
 loads could grow by k, the first over the second, and the way that gives least is the one the part would go. The stress the
-margins carry is S / k, on yield, and the same on ultimate with the ultimate strengths. Two ways are tried.
+margins carry is S / k, on yield, and the same on ultimate with the ultimate strengths. Three ways are tried.
 
 **Parting** (`leastSplit`). One side moves straight off the other on a surface that starts at the gas side, passes through the
 metal and the scroll's bore, and leaves through the scroll's wall. Over one channel pitch, on a surface that rises dr and runs dx
@@ -30,6 +30,10 @@ over every surface there is.
 half of the climb swings about a hinge in what is left there, between the tear and the climb's outer face. The scroll's wall folds
 where it leaves the climb and again farther round, and the arc between the folds swings with it. This governs where the climb runs
 out radially under a scroll that is wide beside it.
+
+**Spreading** (`leastSpread`). The ribs part up to the scroll's bore, as in the first way, and the scroll opens round them like a
+clamp: its wall folds in three places, and the two arcs between the folds turn as one side moves off the other. This governs where the
+scroll is too thick to shear through and a flange or a thick climb keeps the ribs from tearing.
 
 **The section.** It is read off the bodies the run draws: the jacket's outline with its shroud and its flange, the scroll's shell
 and bore at each clocking, a port collar, and the passages of one pitch, whose width at each place is measured round the axis. So
@@ -54,14 +58,16 @@ the ribs' check (`jacketRibs`); and the stress a sharp corner gathers, which mat
                             Validation status
 ----------------------------------------------------------------------
 
-**Cross-checked, not validated.** Finite elements took 22 slices of the fused part to collapse, round four scrolls of three
-engines and with each way of holding them (`validation/partCut`). The check gives 0.82 to 1.02 of the load each collapses at, and
-0.91 to 1.02 where each scroll is weakest, with one strength for all the metal. Meshes finer at the mouth take up to 4 percent off
-the solution's load. A mouth cured by thicker ribs and a thicker wall under the climb is among them, at 1.34 times its pressure
-against the check's 1.35.
+**Cross-checked, not validated.** Finite elements took 28 slices of the fused part to collapse, round four scrolls of three
+engines and with each way of holding them (`validation/partCut`). The check gives 0.73 to 1.01 of the load each collapses at, with
+one strength for all the metal. Where each scroll is weakest it gives 0.91 to 1.01 of it for a part that parts or tears, and 0.83 to
+0.86 for one that spreads. Ribs that part cannot draw in along the cut, and so resist up to 2 / sqrt(3) times the plain tension
+counted here. The gap is widest where a thick shell meets a small scroll. Meshes finer at the mouth take up to 4 percent off the
+solution's load.
 
-tests/testVoluteMouths.py holds parting to closed forms for a bar pulled, sheared and opened by pressure, tearing to the same
-mechanism worked out by hand for a round scroll, and the widths to a circle's chords. No printed part taken to burst was found.
+tests/testVoluteMouths.py holds parting to closed forms for a bar pulled, sheared and opened by pressure, tearing and spreading to
+the same mechanisms worked out by hand for a round scroll, and the widths to a circle's chords. No printed part taken to burst was
+found.
 
 All units SI unless marked. Author: Sean Bowman
 
@@ -70,6 +76,7 @@ All units SI unless marked. Author: Sean Bowman
 # Standard library imports
 import math
 from dataclasses import dataclass
+from itertools import combinations
 
 # Third-party imports
 import numpy as np
@@ -77,7 +84,7 @@ import numpy as np
 # Local imports
 from .structuralMargins import Margin, pressureFactor, ringLoads, strengths, worst
 
-__all__ = ['MouthSection', 'Split', 'checkVoluteMouths', 'leastSplit', 'leastTear', 'mouthMargins', 'mouthSections', 'openedRound']
+__all__ = ['MouthSection', 'Split', 'checkVoluteMouths', 'leastSplit', 'leastSpread', 'leastTear', 'mouthMargins', 'mouthSections', 'openedRound']
 
 cellsThroughWall = 5        # [-] raster cells across the hot wall
 finerBy = 3                 # [-] samples a cell takes each way of an outline
@@ -85,6 +92,7 @@ clockings = 12              # [-] places round the scroll that are read
 furthestShift = 5           # [-] columns a surface can run along the axis while it rises one row
 coarseStep = 4              # [-] cells between the tears tried first
 hingesTried = 12            # [-] places across a row a hinge is tried at first
+foldsTried = 26             # [-] places round a scroll its wall is tried folding at
 passages = ('Channel', 'ChannelDown', 'ChannelSplitA', 'ChannelSplitB', 'ReturnBend', 'InletPort')
 
 @dataclass(frozen = True)
@@ -101,8 +109,12 @@ class Split:
     load, resistance : float
         Over one pitch [N].
     path : numpy.ndarray
-        (n, 2) axial and radial places [mm], in the export frame: a parting surface from the gas side out, or a tear's hinge, foot
-        and top and the scroll's two folds.
+        (n, 2) axial and radial places [mm], in the export frame: a parting surface from the gas side out, as far as the bore where the
+        scroll spreads, or a tear's hinge, foot and top and the scroll's two folds.
+    way : str
+        'parting', 'tearing' or 'spreading'.
+    folds : numpy.ndarray | None
+        (3, 2) axial and radial places [mm] a spreading scroll folds at.
 
     '''
 
@@ -110,6 +122,8 @@ class Split:
     load:       float
     resistance: float
     path:       np.ndarray
+    way:        str = 'parting'
+    folds:      np.ndarray | None = None
 
 @dataclass(frozen = True)
 class MouthSection:
@@ -155,7 +169,8 @@ class MouthSection:
 # -- The least split -- #
 #----------------------------------------------------------------------#
 
-def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, starts = 0, under: float | None = None) -> Split | None:
+def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, starts = 0, under: float | None = None,
+               held: float = 0.0) -> Split | None:
 
     '''
 
@@ -181,6 +196,8 @@ def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, st
         The row a surface starts from, one for all or at each column. None passes under it.
     under : float | None
         The most the loads may be multiplied by for a surface to count [-].
+    held : float
+        What resists whatever the surface, beside its metal [N].
 
     Returns:
     --------
@@ -209,7 +226,7 @@ def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, st
     along = summed * cell / math.sqrt(3.0)
     times, best = 10.0 if under is None else under, None
     for _ in range(30):
-        least, load = np.where(starts == 0, -times * pull, np.inf), pull.astype(float)
+        least, load = np.where(starts == 0, held - times * pull, np.inf), pull.astype(float)
         cameFrom, ranAlong = np.empty((rows, columns), dtype = int), np.empty((rows, columns), dtype = int)
         cameFrom[0], ranAlong[0] = here, here
         for j in range(1, rows):
@@ -220,7 +237,7 @@ def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, st
             least, load = tried[pick, here] - times * gained, load[came] + gained
             fresh = starts == j
             least[starts > j], came[fresh] = np.inf, here[fresh]
-            least[fresh], load[fresh] = -times * pull[fresh], pull[fresh]
+            least[fresh], load[fresh] = held - times * pull[fresh], pull[fresh]
             # Along the row either way, as a running least
             ran = here
             for turn in (slice(None), slice(None, None, -1)):
@@ -251,6 +268,32 @@ def leastSplit(axial, radial, metal, opened, strength, pressure: float, pull, st
             break
         k = cameFrom[j, k]
     return Split(times, load, resistance, np.array(path[::-1]))
+
+def _roundScroll(bore: np.ndarray, shell: np.ndarray, x: np.ndarray, r: np.ndarray, solid: np.ndarray) -> tuple:
+
+    '''
+
+    A scroll read from the bottom of its bore up the +x side and over the crown.
+
+    Returns:
+    --------
+    tuple
+        The bore's places [mm], the wall's thickness and its middle at each [mm], and whether nothing in `solid` stands against the
+        wall's outer face there.
+
+    '''
+
+    middle = bore[np.argmax(bore[:, 1]), 0]
+    bore = np.roll(bore, -int(np.argmin(bore[:, 1])), axis = 0)
+    if bore[len(bore) // 4, 0] < middle:
+        bore = np.roll(bore[::-1], 1, axis = 0)
+    offsets = shell[None, :, :] - bore[:, None, :]
+    outside = shell[np.argmin(np.linalg.norm(offsets, axis = 2), axis = 1)]
+    wall = np.linalg.norm(outside - bore, axis = 1)
+    out = bore + (outside - bore) * (1.0 + 1.5 * (r[1] - r[0]) / wall)[:, None]
+    i, j = np.searchsorted(x, out[:, 0]), np.searchsorted(r, out[:, 1])
+    bare = (i == 0) | (i >= len(x)) | (j >= len(r)) | ~solid[np.minimum(i, len(x) - 1), np.minimum(j, len(r) - 1)]
+    return bore, wall, 0.5 * (bore + outside), bare
 
 def leastTear(section: MouthSection, strength: np.ndarray, pressure: float) -> Split | None:
 
@@ -312,20 +355,8 @@ def leastTear(section: MouthSection, strength: np.ndarray, pressure: float) -> S
     held = int(np.nonzero(joined)[0][-1]) if joined.any() else 0
     cost, cold = np.where(flange, 0.0, strength * metal), float(np.max(strength))
 
-    # The bore from its bottom up the free side and over the crown, with the wall round it
-    lowest = int(np.argmin(bore[:, 1]))
-    bore = np.roll(bore, -lowest, axis = 0)
-    if bore[len(bore) // 4, 0] < middle:
-        bore = np.roll(bore[::-1], 1, axis = 0)
-    offsets = shell[None, :, :] - bore[:, None, :]
-    nearest = np.argmin(np.linalg.norm(offsets, axis = 2), axis = 1)
-    outside = shell[nearest]
-    wall = np.linalg.norm(outside - bore, axis = 1)
-    line = 0.5 * (bore + outside)
+    bore, wall, line, bare = _roundScroll(bore, shell, x, r, solid)
     # The corner is the first place whose wall has nothing against its outer face
-    out = bore + (outside - bore) * (1.0 + 1.5 * cell / wall)[:, None]
-    i, j = np.searchsorted(x, out[:, 0]), np.searchsorted(r, out[:, 1])
-    bare = (i >= len(x)) | (j >= len(r)) | ~solid[np.minimum(i, len(x) - 1), np.minimum(j, len(r) - 1)]
     corner = int(np.argmax(bare & (bore[:, 0] > middle)))
     if not bare[corner] or line[corner, 0] <= middle:
         return None
@@ -402,7 +433,108 @@ def leastTear(section: MouthSection, strength: np.ndarray, pressure: float) -> S
         step, at = step // 2 if least == at else step, least
     best = found[at]
     times, load, resistance, path = best
-    return Split(times, load, resistance, path * [-1.0, 1.0] if turned else path)
+    return Split(times, load, resistance, path * [-1.0, 1.0] if turned else path, 'tearing')
+
+def leastSpread(section: MouthSection, strength: np.ndarray, pressure: float, pull, under: float | None = None) -> Split | None:
+
+    '''
+
+    The ribs parted from the gas side to a scroll's bore while the scroll opens round them, for the least load.
+
+    One side of the mouth moves off the other along the axis by one. The scroll's wall goes with each side as far as a fold, A on the
+    side that moves and B on the other, and folds once more at Q between them. The arc from A to Q turns by a and the one from Q to B by
+    b. Q is on both, which settles them:
+
+        (1, 0) + a x (Q - A) = b x (Q - B).
+
+    The metal's work is that of `leastSplit` on the surface up to the bore, and in the scroll's wall t
+
+    - S t^2 / 4 for each unit it folds by, |a| at A, |a - b| at Q and |b| at B;
+    - S t |v| / r over the arcs, stretched round the axis by the radial speed v.
+
+    The pressure's work is that on the surface, on the bore's wall as far as A, and on the two arcs. The surface and the folds do not
+    bear on each other but through the multiple k both make up, so for a trial k the folds of least R - k L are found first, and then
+    the surface beside them.
+
+    Parameters:
+    -----------
+    section : MouthSection
+        Where the part comes apart.
+    strength : numpy.ndarray
+        (axial, radial) of the metal in tension [MPa].
+    pressure : float
+        [MPa].
+    pull : numpy.ndarray
+        The load that crosses besides the pressure's, by the column a surface starts in [N].
+    under : float | None
+        The most the loads may be multiplied by for a way to count [-].
+
+    Returns:
+    --------
+    Split | None
+        None where nothing goes under `under`, or where the scroll's crown is not free to fold.
+
+    '''
+
+    x, r, part, metal, opened = section.axial, section.radial, section.within, section.metal, section.opened
+    cell, pitch = r[1] - r[0], (metal + opened).max(axis = 0)
+    around = float(pitch[-1] / r[-1]) if pitch[-1] > 0.0 else float(np.max(pitch / r))
+    bore, wall, line, bare = _roundScroll(section.bore, section.shell, x, r, metal + opened > 0.5 * pitch)
+    # The arc with nothing against its outer face, from the side that moves over the crown to the other
+    crown, lowest = int(np.argmax(bore[:, 1])), float(bore[0, 1])
+    if not bare[crown]:
+        return None
+    first = crown + 1 - int(np.argmin(np.append(bare[crown::-1], False)))
+    last = crown + int(np.argmin(np.append(bare[crown:], False)))
+    seat = int(np.searchsorted(r, 0.5 * (bore[crown, 1] + lowest)))
+    bore, wall, line = bore[first:last], wall[first:last], line[first:last]
+    places = np.unique(np.linspace(0, len(line) - 1, foldsTried).astype(int))
+    if len(places) < 3:
+        return None
+    a, q, b = np.array(list(combinations(places, 3))).T
+    (xA, rA), (xB, rB) = (line[q] - line[a]).T, (line[q] - line[b]).T
+    turns = xB * rA - xA * rB
+    # Folds in one line lock
+    a, q, b, xA, xB, turns = (values[turns > 1e-6] for values in (a, q, b, xA, xB, turns))
+    turnA, turnB = xB / turns, xA / turns
+    step, middles, wetted = np.diff(bore, axis = 0), 0.5 * (line[1:] + line[:-1]), 0.5 * (bore[1:] + bore[:-1])
+    each = np.arange(len(step))[None, :]
+    onA, onB = (each >= a[:, None]) & (each < q[:, None]), (each >= q[:, None]) & (each < b[:, None])
+
+    def speeds(at: np.ndarray) -> tuple:
+
+        '''Axial and radial speeds of places round the scroll, for every three folds.'''
+
+        axial = onA * (1.0 - turnA[:, None] * (at[:, 1] - line[a, 1][:, None])) - onB * turnB[:, None] * (at[:, 1] - line[b, 1][:, None])
+        return axial, (onA * turnA[:, None] * (at[:, 0] - line[a, 0][:, None]) + onB * turnB[:, None] * (at[:, 0] - line[b, 0][:, None]))
+
+    cold = float(np.max(strength))
+    bend = cold * around * wall**2 / 4.0 * line[:, 1]
+    sheet = cold * around * np.linalg.norm(np.diff(line, axis = 0), axis = 1) * 0.5 * (wall[1:] + wall[:-1])
+    resists = np.abs(speeds(middles)[1]) @ sheet + bend[a] * np.abs(turnA) + bend[q] * np.abs(turnA - turnB) + bend[b] * np.abs(turnB)
+    axial, outward = speeds(wetted)
+    # The surface counts the pressure from the gas side to halfway up the bore, and the wall that goes with the side that moves from there
+    pushed = pressure * around * ((axial * step[:, 1] - outward * step[:, 0]) @ wetted[:, 1] + 0.5 * (bore[a, 1]**2 - r[seat]**2))
+
+    # A raster that ends halfway up the bore, where a surface has to have come into it
+    ribs = metal[part, :seat + 1].copy()
+    inside = opened[part] > 0.98 * pitch
+    ribs[~inside[:, seat], seat] = 1e3 * pitch[seat]
+    times, found = under, None
+    for _ in range(20):
+        k = int(np.argmin(resists - (1.0 if times is None else times) * pushed))
+        split = leastSplit(x[part], r[:seat + 1], ribs, opened[part, :seat + 1], strength[part, :seat + 1], pressure,
+                           pull[part] + pushed[k], section.starts[part], times, float(resists[k]))
+        if split is None or (found is not None and split.times > (1.0 - 1e-6) * times):
+            break
+        times, found = split.times, (split, k)
+    if found is None:
+        return None
+    split, k = found
+    # It is drawn as far as the bore
+    column, row = (np.searchsorted(values, places - 0.5 * cell) for values, places in ((x[part], split.path[:, 0]), (r, split.path[:, 1])))
+    into = int(np.argmax(inside[column, row]))
+    return Split(split.times, split.load, split.resistance, split.path[:into + 1], 'spreading', line[[a[k], q[k], b[k]]])
 
 #----------------------------------------------------------------------#
 # -- The section -- #
@@ -676,6 +808,9 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
                                pull[part], section.starts[part], None if best is None else best.times)
             if apart is not None:
                 best, place = apart, section
+            spread = leastSpread(section, field, load, pull, None if best is None else best.times)
+            if spread is not None:
+                best, place = spread, section
         return best, place
 
     rows = [('yield', 0, factors.onYield)]
@@ -711,13 +846,14 @@ def checkVoluteMouths(nozzle) -> tuple | None:
     for side, entry in found.items():
         margin = worst(entry)
         if margin.value < 0.0:
-            said = f'{margin.label}: the margin of safety is {margin.value:.2f}. Thicker ribs (infillThickness) '
+            ribs = 'ribMargin' if getattr(nozzle, 'ribSizing', None) == 'sized' else 'infillThickness'
+            said, scroll = f'{margin.label}: the margin of safety is {margin.value:.2f}. Thicker ribs ({ribs})', 'a thicker scroll (voluteFOS)'
             if getattr(nozzle, f'{side}ShroudOutline', None) is None:
-                warned.append(said + 'raise it.')
+                warned.append(f'{said} and {scroll} raise it.')
                 continue
             end, flange = ('extension', 'extensionFlange') if side == 'inlet' else ('injector', 'injectorFlange')
             free = '' if end in (getattr(nozzle, 'interfaceFlanges', None) or {}) else (
                 f' With no flange drawn there, nothing holds the scroll but the jacket ({flange}).')
-            warned.append(f'{said}and a thicker wall under the climb (climbWallThickness) raise it.{free}')
+            warned.append(f'{said}, a thicker wall under the climb (climbWallThickness) and {scroll} raise it.{free}')
     least = worst(margins)
     return margins, f'  Channels\' mouths: least margin {least.value:+.2f} ({least.body}, {least.mode})', ' '.join(warned) or None

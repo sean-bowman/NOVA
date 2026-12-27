@@ -196,6 +196,7 @@ class Cut:
         # What the coolant opens of the ring at the cut across the jacket [mm^2]
         cut = np.hypot(y, z)[self.on['aft']]
         self.opened = 0.5 * sweep * (cut.max()**2 - cut.min()**2) - self.areas['aft']
+        self.jacketDepth = float(np.ptp(cut))                           # [mm] from the gas wall to the shell's outside
         self.skin = np.unique(np.concatenate([corners.ravel() for tag, corners in triangles.items()
                                               if kind.get(tag) in ('wet', 'outside')]))
 
@@ -283,7 +284,8 @@ class Cut:
         '''
 
         middle = self.nodes[self.elements[:, :4]].mean(axis = 1)
-        kept = (middle[:, 0] < elasticTo) & (np.hypot(middle[:, 1], middle[:, 2]) < self.given['hotWall']['radius'][0] + 16.0)
+        within = self.given['hotWall']['radius'][0] + max(16.0, self.jacketDepth + 1.0)
+        kept = (middle[:, 0] < elasticTo) & (np.hypot(middle[:, 1], middle[:, 2]) < within)
         text = self.deck()
         for name, chosen in (('KEPT', kept), ('FREE', ~kept)):
             text += f'*ELSET, ELSET={name}\n' + '\n'.join(str(k + 1) for k in np.nonzero(chosen)[0]) + '\n'

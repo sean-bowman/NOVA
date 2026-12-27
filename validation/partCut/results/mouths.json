@@ -5,7 +5,7 @@
    "engine": "novaSinglePass",
    "side": "inlet",
    "heldBy": "jacket",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 9112,
@@ -25,13 +25,13 @@
     3.66273
    ],
    "checked": 0.666931186924675,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "inlet",
    "heldBy": "jacket",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 8583,
@@ -51,13 +51,13 @@
     8.17192
    ],
    "checked": 0.7392975343058231,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "inlet",
    "heldBy": "jacket",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 156,
    "mouth_mm": 1.0,
    "elements": 8749,
@@ -81,13 +81,13 @@
     4.38624
    ],
    "checked": 0.9654027596362825,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 13704,
@@ -103,13 +103,13 @@
     1.1928
    ],
    "checked": 0.6853522138953938,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 13275,
@@ -129,13 +129,13 @@
     0.566865
    ],
    "checked": 0.7660451334653313,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 150,
    "mouth_mm": 1.0,
    "elements": 12409,
@@ -153,13 +153,13 @@
     2.37871
    ],
    "checked": 0.9033854756114352,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 180,
    "mouth_mm": 1.0,
    "elements": 12518,
@@ -181,13 +181,13 @@
     0.880174
    ],
    "checked": 1.428804660894411,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 14937,
@@ -206,14 +206,14 @@
     0.383698,
     1.47358
    ],
-   "checked": 0.9264061489981433,
-   "way": "parting"
+   "checked": 0.7511924723681955,
+   "way": "spreading"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 14443,
@@ -234,14 +234,14 @@
     0.17339,
     0.776856
    ],
-   "checked": 0.9490393555404798,
-   "way": "parting"
+   "checked": 0.8193901976160741,
+   "way": "spreading"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 150,
    "mouth_mm": 1.0,
    "elements": 13770,
@@ -268,14 +268,14 @@
     0.973031,
     2.76057
    ],
-   "checked": 1.0187644417768313,
-   "way": "parting"
+   "checked": 0.9587240679367618,
+   "way": "spreading"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 12629,
@@ -291,13 +291,13 @@
     4.30029
    ],
    "checked": 0.6607158759969937,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 11561,
@@ -317,13 +317,13 @@
     4.68954
    ],
    "checked": 0.6236862920975326,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "methaloxBooster",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "thin",
    "clocking_deg": 150,
    "mouth_mm": 1.0,
    "elements": 10717,
@@ -347,13 +347,13 @@
     4.24749
    ],
    "checked": 0.7171630191358573,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 18740,
@@ -387,7 +387,7 @@
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 19086,
@@ -415,7 +415,7 @@
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 150,
    "mouth_mm": 1.0,
    "elements": 17958,
@@ -441,7 +441,7 @@
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "flange",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 162,
    "mouth_mm": 1.0,
    "elements": 17750,
@@ -485,7 +485,7 @@
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
    "elements": 18152,
@@ -515,13 +515,13 @@
     3.2507
    ],
    "checked": 1.5754785516296912,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 90,
    "mouth_mm": 1.0,
    "elements": 18364,
@@ -547,13 +547,13 @@
     3.4773
    ],
    "checked": 1.5659110866832466,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "NOVANozzle",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": false,
+   "inputs": "example",
    "clocking_deg": 150,
    "mouth_mm": 1.0,
    "elements": 17244,
@@ -571,16 +571,16 @@
     2.1648
    ],
    "checked": 1.5297250032030085,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "inlet",
    "heldBy": "jacket",
-   "cured": true,
+   "inputs": "example",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
-   "elements": 9462,
+   "elements": 9478,
    "solved": 1.34375,
    "timesSolved": [
     0.5,
@@ -592,25 +592,25 @@
     1.34375
    ],
    "plasticStrain": [
-    0.000975095,
-    0.0204075,
-    0.0399903,
-    0.108282,
-    0.176869,
-    0.366058,
-    1.74702
+    0.000962732,
+    0.0204666,
+    0.0396852,
+    0.106805,
+    0.173953,
+    0.358824,
+    1.62553
    ],
    "checked": 1.35168114557958,
-   "way": "tear"
+   "way": "tearing"
   },
   {
    "engine": "novaSinglePass",
    "side": "outlet",
    "heldBy": "neck",
-   "cured": true,
+   "inputs": "example",
    "clocking_deg": 30,
    "mouth_mm": 1.0,
-   "elements": 13394,
+   "elements": 14076,
    "solved": 1.3125,
    "timesSolved": [
     0.5,
@@ -621,15 +621,213 @@
     1.3125
    ],
    "plasticStrain": [
-    0.00101567,
-    0.0180028,
-    0.035869,
-    0.123646,
-    0.224024,
-    1.80352
+    0.000794726,
+    0.0154992,
+    0.0323651,
+    0.100593,
+    0.162185,
+    0.548313
    ],
    "checked": 1.305241724276769,
-   "way": "tear"
+   "way": "tearing"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "thicker",
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 12016,
+   "solved": 1.1875,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0,
+    1.125,
+    1.15625,
+    1.1875
+   ],
+   "plasticStrain": [
+    0.00413098,
+    0.0106383,
+    0.0246342,
+    0.0505893,
+    0.106621,
+    0.442924,
+    0.967967,
+    2.8101
+   ],
+   "checked": 1.0070335898132683,
+   "way": "spreading"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "thicker",
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 11498,
+   "solved": 1.30664,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.9375,
+    1.125,
+    1.171875,
+    1.21875,
+    1.2890625,
+    1.30664
+   ],
+   "plasticStrain": [
+    0.00449712,
+    0.00847738,
+    0.0184012,
+    0.0494507,
+    0.151406,
+    0.217064,
+    0.345158,
+    1.46445,
+    15.0079
+   ],
+   "checked": 1.082400524876303,
+   "way": "spreading"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "thicker",
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 11465,
+   "solved": 1.4208975,
+   "timesSolved": [
+    0.5,
+    0.625,
+    0.75,
+    0.9375,
+    1.125,
+    1.171875,
+    1.21875,
+    1.2890625,
+    1.3154299999999999,
+    1.3417974999999998,
+    1.3813475,
+    1.4208975
+   ],
+   "plasticStrain": [
+    0.00513623,
+    0.00960389,
+    0.015554,
+    0.0286968,
+    0.0723464,
+    0.0876485,
+    0.104571,
+    0.192839,
+    0.25187,
+    0.354053,
+    0.66019,
+    3.25242
+   ],
+   "checked": 1.2353804001461193,
+   "way": "spreading"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "example",
+   "clocking_deg": 30,
+   "mouth_mm": 1.0,
+   "elements": 12290,
+   "solved": 1.54297,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.125,
+    1.25,
+    1.4375,
+    1.484375,
+    1.53125,
+    1.54297
+   ],
+   "plasticStrain": [
+    0.000269071,
+    0.0112543,
+    0.0207537,
+    0.0384627,
+    0.149762,
+    0.367843,
+    1.25443,
+    2.44853
+   ],
+   "checked": 1.279094689649066,
+   "way": "spreading"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "example",
+   "clocking_deg": 90,
+   "mouth_mm": 1.0,
+   "elements": 12922,
+   "solved": 1.671875,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625,
+    1.65625,
+    1.671875
+   ],
+   "plasticStrain": [
+    0.000129648,
+    0.0073174,
+    0.0789086,
+    0.271238,
+    0.755466,
+    1.72165
+   ],
+   "checked": 1.3402093122196461,
+   "way": "spreading"
+  },
+  {
+   "engine": "methaloxBooster",
+   "side": "outlet",
+   "heldBy": "neck",
+   "inputs": "example",
+   "clocking_deg": 150,
+   "mouth_mm": 1.0,
+   "elements": 12551,
+   "solved": 1.9375,
+   "timesSolved": [
+    0.5,
+    1.0,
+    1.5,
+    1.625,
+    1.75,
+    1.875,
+    1.90625,
+    1.9375
+   ],
+   "plasticStrain": [
+    0.0,
+    0.00271152,
+    0.0175836,
+    0.0318865,
+    0.0676017,
+    0.199197,
+    0.32031,
+    1.14002
+   ],
+   "checked": 1.4061104770894206,
+   "way": "spreading"
   }
  ],
  "finer": {
@@ -639,12 +837,16 @@
   },
   "methaloxBooster outlet 30": {
    "0.7": 0.9003899999999999
+  },
+  "methaloxBooster outlet 30, thicker": {
+   "0.7": 1.16211
   }
  },
  "cures": [
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 1.0,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.001,
    "margins": {
     "inlet": {
      "yield": -0.39891402375756424,
@@ -655,11 +857,16 @@
      "ultimate": -0.08036729468574189
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 1.5,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.0015,
    "margins": {
     "inlet": {
      "yield": -0.3755356476871161,
@@ -670,11 +877,16 @@
      "ultimate": -0.02910410987221712
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 2.0,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.002,
    "margins": {
     "inlet": {
      "yield": -0.351098529567609,
@@ -685,11 +897,16 @@
      "ultimate": 0.019905743060941283
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 2.5,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.0025,
    "margins": {
     "inlet": {
      "yield": -0.250341483710395,
@@ -700,11 +917,16 @@
      "ultimate": 0.061504459389111865
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 3.0,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.003,
    "margins": {
     "inlet": {
      "yield": -0.23918711353112931,
@@ -715,11 +937,16 @@
      "ultimate": 0.24512400510588006
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.0,
-   "climbWall_mm": 4.0,
+   "engine": "novaSinglePass",
+   "ribs": "1 mm ribs",
+   "climbWallThickness": 0.004,
    "margins": {
     "inlet": {
      "yield": -0.23918711353112931,
@@ -730,11 +957,16 @@
      "ultimate": 0.3565277566677152
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 87570.9377707392
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 1.0,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.001,
    "margins": {
     "inlet": {
      "yield": -0.23226629574713875,
@@ -745,11 +977,16 @@
      "ultimate": 0.12288643401541699
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 1.5,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.0015,
    "margins": {
     "inlet": {
      "yield": -0.19970534445715715,
@@ -760,11 +997,16 @@
      "ultimate": 0.17418641322154804
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 2.0,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.002,
    "margins": {
     "inlet": {
      "yield": -0.1689057787699072,
@@ -775,11 +1017,16 @@
      "ultimate": 0.22281897017355012
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 2.5,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.0025,
    "margins": {
     "inlet": {
      "yield": -0.0455456849481517,
@@ -790,11 +1037,16 @@
      "ultimate": 0.2783912447019603
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 3.0,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.003,
    "margins": {
     "inlet": {
      "yield": -0.03438883481415633,
@@ -805,11 +1057,16 @@
      "ultimate": 0.48914375458228365
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 1.5,
-   "climbWall_mm": 4.0,
+   "engine": "novaSinglePass",
+   "ribs": "1.5 mm ribs",
+   "climbWallThickness": 0.004,
    "margins": {
     "inlet": {
      "yield": -0.03438883481415633,
@@ -820,11 +1077,16 @@
      "ultimate": 0.6036042718853736
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 112994.61742938869
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 1.0,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.001,
    "margins": {
     "inlet": {
      "yield": -0.060784307481601574,
@@ -835,11 +1097,16 @@
      "ultimate": 0.33057268606167534
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 204115.8886745479
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 1.5,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.0015,
    "margins": {
     "inlet": {
      "yield": -0.014782507366931763,
@@ -850,11 +1117,16 @@
      "ultimate": 0.3766768272411083
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 204115.8886745479
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 2.0,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.002,
    "margins": {
     "inlet": {
      "yield": 0.03198922424960293,
@@ -865,11 +1137,16 @@
      "ultimate": 0.44256213973515535
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 204115.8886745479
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 2.5,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.0025,
    "margins": {
     "inlet": {
      "yield": 0.1562081437769498,
@@ -880,11 +1157,16 @@
      "ultimate": 0.5119409090698266
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 204115.8886745479
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 3.0,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.003,
    "margins": {
     "inlet": {
      "yield": 0.18504214980529454,
@@ -895,11 +1177,16 @@
      "ultimate": 0.7379357458884634
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "tearing"
+   },
    "spent_Pa": 204115.8886745479
   },
   {
-   "rib_mm": 2.0,
-   "climbWall_mm": 4.0,
+   "engine": "novaSinglePass",
+   "ribs": "2 mm ribs",
+   "climbWallThickness": 0.004,
    "margins": {
     "inlet": {
      "yield": 0.18504214980529454,
@@ -910,7 +1197,191 @@
      "ultimate": 0.8630977201519399
     }
    },
+   "ways": {
+    "inlet": "tearing",
+    "outlet": "parting"
+   },
    "spent_Pa": 204115.8886745479
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1 mm ribs",
+   "voluteFOS": 1.5,
+   "margins": {
+    "outlet": {
+     "yield": -0.38055765372691197,
+     "ultimate": -0.12537273366655377
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1781227.4789282866
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1 mm ribs",
+   "voluteFOS": 2.0,
+   "margins": {
+    "outlet": {
+     "yield": -0.3410522317909228,
+     "ultimate": -0.06641513678569722
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1781227.4789282866
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1 mm ribs",
+   "voluteFOS": 2.5,
+   "margins": {
+    "outlet": {
+     "yield": -0.29734698902555035,
+     "ultimate": -0.0011645214791026204
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1781227.4789282866
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1 mm ribs",
+   "voluteFOS": 3.0,
+   "margins": {
+    "outlet": {
+     "yield": -0.2454785055767117,
+     "ultimate": 0.0762448365057602
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1781227.4789282866
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1.5 mm ribs",
+   "voluteFOS": 1.5,
+   "margins": {
+    "outlet": {
+     "yield": -0.21569398104351023,
+     "ultimate": 0.11806539117788972
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 2327401.996913165
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1.5 mm ribs",
+   "voluteFOS": 2.0,
+   "margins": {
+    "outlet": {
+     "yield": -0.17691028099294714,
+     "ultimate": 0.17594973844141037
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 2327401.996913165
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1.5 mm ribs",
+   "voluteFOS": 2.5,
+   "margins": {
+    "outlet": {
+     "yield": -0.1321788185932945,
+     "ultimate": 0.24273032923827476
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 2327401.996913165
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "1.5 mm ribs",
+   "voluteFOS": 3.0,
+   "margins": {
+    "outlet": {
+     "yield": -0.0835944062002223,
+     "ultimate": 0.3152869828380882
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 2327401.996913165
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "sized ribs, 1.3 margin",
+   "voluteFOS": 1.5,
+   "margins": {
+    "outlet": {
+     "yield": -0.0706982772911734,
+     "ultimate": 0.38688128630186247
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1906759.4856011607
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "sized ribs, 1.3 margin",
+   "voluteFOS": 2.0,
+   "margins": {
+    "outlet": {
+     "yield": 0.03754733828281376,
+     "ultimate": 0.5484260407075976
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1906759.4856011607
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "sized ribs, 1.3 margin",
+   "voluteFOS": 2.5,
+   "margins": {
+    "outlet": {
+     "yield": 0.1478987625390744,
+     "ultimate": 0.6618150114661534
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1906759.4856011607
+  },
+  {
+   "engine": "methaloxBooster",
+   "ribs": "sized ribs, 1.3 margin",
+   "voluteFOS": 3.0,
+   "margins": {
+    "outlet": {
+     "yield": 0.20174066229443754,
+     "ultimate": 0.7409348739405004
+    }
+   },
+   "ways": {
+    "outlet": "spreading"
+   },
+   "spent_Pa": 1906759.4856011607
   }
  ]
 }

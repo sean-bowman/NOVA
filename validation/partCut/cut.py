@@ -204,9 +204,10 @@ def main(run: str, folder: str, sharp: bool = False, side: str = 'outlet', slice
     stations = -1e3 * sense * np.asarray(nozzle.xRegenNozzleTrimmed, dtype = float)
     necked = side == 'outlet' and 'injector' not in (nozzle.interfaceFlanges or {})
     if necked:
-        # On the gas side's line, as a flange's own neck would stand. It starts inside the hot wall
+        # On the gas side's line, as a flange's own neck would stand. It starts inside the hot wall, and it stands off the foot of a
+        # climb that leaves the line slowly, whose surface would graze it and leave Gmsh a sliver
         start, stop = stations.max() - 5.0, (sense * shroud[..., 0]).max() + 20.0
-        inner = 1e3 * float(nozzle.rRegenNozzleTrimmed[int(np.argmax(stations))]) + 0.05
+        inner = 1e3 * float(nozzle.rRegenNozzleTrimmed[int(np.argmax(stations))]) + 0.3
         corners = [(start, inner), (start, inner + 0.5), (start + 10.0, inner + neck), (stop, inner + neck), (stop, inner)]
         corners = np.array(corners)
         sides = np.stack([corners, np.roll(corners, -1, axis = 0)], axis = 1)

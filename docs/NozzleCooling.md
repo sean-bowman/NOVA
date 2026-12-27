@@ -389,11 +389,11 @@ $$
 k = \min {\sum F_y\,w \sqrt{\Delta r^2 + \Delta x^2 / 3} \over F_x + p_c \sum b\,\Delta r}
 $$
 
-where $w$ is the width of metal and $b$ the width of coolant the surface passes through at each step $\Delta x$, $\Delta r$, $F_y$ the metal's yield strength and $F_x$ the pull the jacket carries there. The minimum is over every such surface. The ribs can also tear open under the scroll while the free half of the climb swings away from it, which takes a load of its own, and the lesser of the two sets the mouth's margin ([voluteMouths.py](../src/NOVA/voluteMouths.py)). Thicker ribs (`infillThickness`) raise it, as does a thicker wall under the climb (`climbWallThickness`), which takes no width from the channels.
+where $w$ is the width of metal and $b$ the width of coolant the surface passes through at each step $\Delta x$, $\Delta r$, $F_y$ the metal's yield strength and $F_x$ the pull the jacket carries there. The minimum is over every such surface. The ribs can also tear open under the scroll while the free half of the climb swings away from it. Or they part up to the scroll's bore while the scroll folds open round them like a clamp, in three places. Each takes a load of its own, and the least of the three sets the mouth's margin ([voluteMouths.py](../src/NOVA/voluteMouths.py)). Thicker ribs raise it (`infillThickness`, or `ribMargin` with sized ribs) and narrow the channels. A thicker wall under the climb (`climbWallThickness`) and a thicker scroll (`voluteFOS`) raise it and take no width from them.
 
 ![How a mouth comes apart, and what raises its margin](../featureShowcase/voluteMouths.png)
 
-*The strain at a mouth as finite elements bring it to collapse, with the check's own mechanism over it; the load each finds at 22 mouths; and the single-pass example's margins against the wall under its climbs.*
+*The strain at three mouths as finite elements bring them to collapse, with the check's own mechanism over each; the load each finds on 28 slices; the single-pass example's margins against the wall under its climbs; and the methalox example's against the factor its scroll is sized to. A ring marks what each example ships with.*
 
 ### The jacket
 

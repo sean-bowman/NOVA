@@ -168,6 +168,17 @@ class TestAgainstClosedForms:
         assert len(seams) == 2
         assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
 
+    def testMetalJoinedIntoNothingIsRefused(self, monkeypatch):
+
+        # The kernel can hand back an empty shape for bodies it cannot join, and say nothing
+        bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 40.0)])
+        mesh, tried = fusedPart.MeshPart(bodies), []
+        monkeypatch.setattr(fusedPart.ExactPart, '_fuse', lambda self, metal, trims: tried.append(setattr(self, 'shape', None)))
+        monkeypatch.setattr(fusedPart, 'sizesOf', lambda shape: (0.0, 0.0))
+        with pytest.raises(FusedPartError, match = 'into nothing') as raised:
+            fusedPart.ExactPart(bodies, mesh = mesh)
+        assert raised.value.check == 'exact boolean' and len(tried) == fusedPart.seamAttempts
+
     def testTurningARingsSeamLeavesTheRing(self):
 
         ring = torus(outerRadius, 8.0, 40.0)

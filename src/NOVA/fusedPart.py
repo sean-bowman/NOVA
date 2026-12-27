@@ -1452,8 +1452,11 @@ class ExactPart:
             if mesh is None:
                 break
             lost = sum(self.bodyVolumes[body.name] - mesh.bodyVolumes[body.name] for body in bodies.metal)
-            if abs((mesh.metal.volume() + lost) / sizesOf(self.shape)[0] - 1.0) < metalTolerance:
+            joined = sizesOf(self.shape)[0]
+            if abs(mesh.metal.volume() + lost - joined) < metalTolerance * joined:
                 break
+            if joined == 0.0 and attempt == seamAttempts - 1:
+                raise FusedPartError('The exact kernel joined the metal into nothing.', check = 'exact boolean')
 
     def _fuse(self, metal: list, trims: list) -> None:
 
