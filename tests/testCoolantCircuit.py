@@ -335,7 +335,7 @@ class TestTheMultiPassGeometry:
         larger[circuit.down.stations] = np.maximum(up[circuit.down.stations], np.asarray(circuit.down.state.channelRadius))
         depth = np.hypot(np.asarray(oneAndAHalf.xNozzleShell) - oneAndAHalf.xRegenNozzleTrimmed,
                          np.asarray(oneAndAHalf.rNozzleShell) - oneAndAHalf.rRegenNozzleTrimmed)
-        assert depth == pytest.approx(oneAndAHalf.hotWallThickness + 2.0 * larger + oneAndAHalf.shellThickness, rel = 1e-9)
+        assert depth == pytest.approx(oneAndAHalf.hotWallThickness + 2.0 * larger + np.asarray(oneAndAHalf.shellThicknessTrimmed), rel = 1e-9)
 
     def testTheReturnBendJoinsEachFamilyOnItsLastSection(self, oneAndAHalf):
 
