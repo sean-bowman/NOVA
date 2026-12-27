@@ -51,8 +51,9 @@ Both measured routes fused both engines into one valid solid. OpenCASCADE is the
 | [S14](#s14-wall-temperature-over-a-wide-channel) | Wall temperature over a wide channel | Medium | S9 |
 | [S15](#s15-ribs-sized-to-their-load) | Ribs sized to their load | Medium | S8, S9 |
 | [S16](#s16-channels-mouth-into-a-volute) | Channels' mouth into a volute | Medium | S1, S9 |
+| [S17](#s17-structural-jacket-of-a-second-alloy) | Structural jacket of a second alloy | Large | S1, S8, S12 |
 
-A new item takes the next number, S17.
+A new item takes the next number, S18.
 
 S1 comes first, because every other item joins something to something. The bodies follow, S2, S4 and S5, each landing with its own margin from S8. S3 follows once two bodies meet. S7 and S9 work on the fused part. S6 and S10 can land whenever their dependencies have.
 
@@ -230,17 +231,17 @@ On the shipped and example engines at the default limits (`featureShowcase/build
 | NOVANozzle | prints | outlet volute 42.5, return bend 12.0, inlet manifold 24.4 | 3.96 |
 | novaSinglePass | outlet volute 42.4, inlet volute 34.4, channel 6.8 | outlet volute 42.4, inlet volute 34.4, channel 6.0 | 4.61 |
 | novaSinglePass, squircle volutes at -45 | outlet volute 43.6, inlet volute 35.7, channel 6.5 | channel 6.5 | 4.61 |
-| keroloxF1 | return bend 13.1 | return bend 28.6 | 14.60 |
+| keroloxF1 | return bend 15.2 | return bend 24.8 | 13.86 |
 | hydroloxVulcain | prints | prints | 3.75 |
 | methaloxBooster | outlet volute 48.0, channel 5.6 | outlet volute 48.0, channel 5.6 | 2.93 |
-| ssmeNozzle | prints | prints | 1.02 |
+| ssmeNozzle | prints, with a support under the aft face | prints | 1.02 |
 
 - The shipped engine's roofs point toward its forward end, so turned over they point at the plate and its bores fail.
 - The example engines keep their volutes as drawn. A circular volute's bore, 30 to 63 mm across, fails at its crown either way up, and the channel's horizontal run into each volute port is 7 to 9 mm across. A falling flare at the single-pass example's aft volute would set the volute over its radiative extension's wall, which the volute build refuses.
 - The squircle section prints its bore with its square corner pointing up: turned 45 degrees toward the exit (`inletVoluteTilt`, `outletVoluteTilt` of -45) and standing on its forward end. At a volute tilt of 0 the corner leaves a flat top and the bore fails either way up.
-- A return bend's arch faces the plate when the exit is up, 12.0 mm wide on the shipped engine and 28.6 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 13.1 mm wide on the F-1-like example. The shipped engine's bends print with the exit down.
+- A return bend's arch faces the plate when the exit is up, 12.0 mm wide on the shipped engine and 24.8 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 15.2 mm wide on the F-1-like example. The shipped engine's bends print with the exit down.
 - The squared end face takes the F-1-like example's 3528 cm^2 of outside overhang at its aft face to none.
-- The two engines without volutes print as drawn either way up.
+- The Vulcain-like example prints as drawn either way up. The SSME-like example does standing on its forward end, which is how it ships. Its channels open through the aft face, so no stock can square that face, and on the plate the 7.6 mm of shell round them needs a support.
 
 S8 checks the strength of these shapes: a roof's flat faces in bending under the coolant's pressure, which sizes a roofed wall, and the skirt as a tie between a scroll and a jacket that run at different temperatures.
 
@@ -377,14 +378,19 @@ The shipped engine's shell is sized to a margin of 0.02, which leaves room for t
 
 A sized shell closes the margin for 2.5 kg, where a uniform one takes 23.8 kg. The slack adds 0.14 kg.
 
-The two examples that draw a volute carry sized shells as well:
+The examples carry sized shells as well:
 
 | Example | Shell | Sized to, on yield | At 2 mm throughout | Part | Of which the sizing |
 | --- | --- | --- | --- | --- | --- |
 | Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.1 kg | 2.9 kg |
 | Methalox | 2.00 to 11.88 mm | +0.05 | -0.77 | 60.2 kg | 28.7 kg |
+| Vulcain-like | 2.15 to 16.15 mm | +0.07 | -0.82 | 116.1 kg | 75.0 kg |
+| SSME-like | 7.50 to 32.91 mm | +0.02 | -0.91 | 206.8 kg | 156.2 kg |
+| F-1-like | 5.00 to 31.92 mm | +0.09 | -0.87 | 3344 kg | 1159 kg |
 
-Counting the hot wall's bending as well leaves +0.008 on each. The methalox booster needs more slack because the bending costs its ring 0.04 just past the throat, where 20 MPa of coolant stands over 1 MPa of gas and the shell is near its thinnest. Its barrel is heavy because its load is: 10 MPa of gas inside a 170 mm radius takes 10 mm of cold GRCop-42 at a factor of 1.10, before the coolant's own pressure and the hot wall's lost strength.
+Counting the hot wall's bending as well leaves +0.006 to +0.012 on each. The slack differs because the bending costs each ring something else: 0.04 on the methalox booster just past the throat, where 20 MPa of coolant stands over 1 MPa of gas and the shell is near its thinnest, 0.06 on the Vulcain-like example at the joint and 0.08 on the F-1-like example 670 mm past the throat. The methalox booster's barrel is heavy because its load is: 10 MPa of gas inside a 170 mm radius takes 10 mm of cold GRCop-42 at a factor of 1.10, before the coolant's own pressure and the hot wall's lost strength. The last three carry 1.4 to 2.7 times its pressure times radius on the same kind of metal. S17 would put a stronger one there.
+
+Two examples need more than a shell. With ribs of 1 mm the SSME-like example's hot wall would stand at -0.18 on ultimate and its ribs at -0.08 on yield; ribs sized to a margin of 0.25 narrow the channels and hold both. The F-1-like example's channels are up to 33 mm wide, over which a 1 mm hot wall would stand at -0.45 on yield. Its wall is 2 mm, 18 K hotter at its hottest and no dearer in pressure. Both also start from a thicker floor, 7.5 and 5 mm, because toward the jacket's aft end the bending takes most of the hot wall's strength and leaves the ring to the shell.
 
 What is left: the ring check is the one load the shell is sized to. The closeout's local bending over a rectangular channel is not checked (S8).
 
@@ -421,7 +427,7 @@ The solution reproduces three closed forms, and S9's 29 sections put the hot fac
 
 On the shipped engine the up pass runs from 3.6 mm wide at the throat to 16.0 mm at the exit, spends 0.77 MPa over both passes and leaves the hydrogen at 254 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
 
-**A poor conductor has a coolest channel.** In a copper alloy a smaller channel runs a cooler wall. In Inconel the metal between two channels is the hottest place, and a smaller channel leaves more of it. The sizing finds the size with the coolest wall and stops with an error where even that is over the limit. The F-1-like example's flat Inconel wall stops at 1339 K, so its channels are bored in GRCop-42.
+**A poor conductor has a coolest channel.** In a copper alloy a smaller channel runs a cooler wall. In Inconel the metal between two channels is the hottest place, and a smaller channel leaves more of it. The sizing finds the size with the coolest wall and stops with an error where even that is over the limit. In Inconel the F-1-like example's 2 mm wall stops at 1462 K, so its channels are bored in GRCop-42.
 
 What is left: the film. One coefficient stands on the whole bore, and a coolant heated from one side cools less under the hot wall. Nothing here has been held to a measured jacket with round channels.
 
@@ -438,8 +444,8 @@ A rib of thickness t beside a width w meets a margin m where t is at least k w, 
 | --- | --- | --- | --- | --- |
 | Shipped | 1 mm | -0.16 | 0.774 MPa | 253.9 K |
 | Shipped | Sized | +0.005 | 0.775 MPa | 254.0 K |
-| F-1-like example | 1 mm | -0.71 | 1.86 MPa | 356.4 K |
-| F-1-like example | Sized | +0.001 | 2.25 MPa | 356.6 K |
+| F-1-like example | 0.5 mm | -0.73 | 1.82 MPa | 356.0 K |
+| F-1-like example | Sized | +0.001 | 2.21 MPa | 356.2 K |
 
 The shipped engine's ribs thicken over the last 250 mm of the bell only, to 1.2 mm at the exit. S9's sections put that stretch at 1.31 to 1.33 times its pressure on yield, against a factor of 1.10.
 
@@ -478,6 +484,33 @@ The methalox outlet stands at 18 MPa, so it needs all three. Ribs of 2 mm throug
 
 What is left: how often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
 
+### S17. Structural jacket of a second alloy
+
+The shell carries the gas's pressure on the wall and the coolant's on the channels, and it is cold. Conducting heat is no use there and strength is. NOVA builds the whole jacket in one alloy (`material`), so an engine with a copper hot wall carries its load in copper. On the three largest examples the shell is 44 to 82 percent of the part's mass (S12).
+
+What a second alloy would save, by the ring check with the shell's strength taken from that alloy:
+
+| Example | Shell of the liner's alloy | Inconel 625 | Inconel 718 |
+| --- | --- | --- | --- |
+| Vulcain-like | 1.95 to 14.98 mm, 84 kg | 1.50 to 6.25 mm, 35 kg | 1.50 to 2.27 mm, 15 kg |
+| SSME-like | 6.64 to 32.16 mm, 164 kg | 3.01 to 13.58 mm, 64 kg | 1.50 to 4.87 mm, 23 kg |
+| F-1-like | 2.62 to 29.02 mm, 1176 kg | 1.50 to 11.85 mm, 489 kg | 1.50 to 4.35 mm, 277 kg |
+
+These are estimates. Each shell is the thinnest that takes the ring to a margin of zero on yield, 1.5 mm at the least, over the channels and hot wall the example has. The strengths are the store's, for wrought metal: 414 MPa for annealed 625 and 1115 to 1125 MPa for aged 718. Neither is a deposited alloy's. Nothing is counted for the bond, for the copper that closes the channels or for the two metals' mismatch.
+
+Both ways of making one have fired. The SSME's main combustion chamber is a NARloy-Z liner with 390 slots, a barrier of electrodeposited copper, a closeout of electrodeposited nickel and a structural shell of Inconel 718 [4]. NASA has laid jackets of Inconel 625 on printed GRCop-84 liners by directed energy deposition, and one of NASA HR-1 on a printed GRCop-42 liner by cold spray: 41 starts and 1459 s across its bimetallic chambers by August 2021 [5].
+
+What it would take:
+- **Inputs.** `shellMaterial`, null for a jacket of one alloy, and the thickness of copper left over the channels. A second alloy cannot be laid over an open channel, so the liner prints closed and the copper closeout stays under the jacket.
+- **The ring check on three ligaments.** The hot wall, the copper closeout and the shell, each at its own alloy's strength and its own temperature. The hot wall's and the shell's temperatures are apart already. The shell's sizing, its mass and the part's density follow.
+- **The mismatch.** Copper shrinks more than a nickel alloy as the coolant chills them both, so the liner pulls away from its jacket and the bond holds it. The hot wall's thermal strain and its life are taken against the cold jacket (S8), which would contract as the second alloy does. The materials store has no expansion curve below room temperature for either copper alloy, and the check needs one.
+- **The bond.** A margin in tension and in shear where the two metals meet, on a measured strength for that pair and process. NASA reports that bonds can be strong with the heat controlled, and that some pairs may need a third metal between them [5].
+- **Two solids.** The liner and the jacket share a face and go into one STEP file as two bodies, each with its own mass. Volutes, lines, flanges and ports that stand on the shell need an alloy each. The print check reads the liner alone.
+
+What would hold it: the closed form for two bonded cylinders under pressure and a change of temperature, then a section of S9 with two metals.
+
+What it would leave out: the liner's shrinkage as the jacket goes on. NASA reports that the residual stresses can be very high and the shrinkage significant [5]. NOVA has no model of a deposition.
+
 ---
 
 ## Across every item
@@ -500,3 +533,7 @@ Every new body is optional and off by default, so a configuration that names non
 [2] Porowski, J. S., Badlani, M. L., and Kasraie, B.: *Development of a Simplified Procedure for Thrust Chamber Life Prediction*. NASA CR-165585, 1981. <https://ntrs.nasa.gov/citations/19820013379>
 
 [3] Quentmeyer, R. J.: *Experimental Fatigue Life Investigation of Cylindrical Thrust Chambers*. NASA TM X-73665, 1977. <https://ntrs.nasa.gov/citations/19770024295>
+
+[4] Singh, J., Jerman, G., Bhat, B. N., and Poorman, R.: *Microstructural Evolution of NARloy-Z at Elevated Temperatures*. NASA TM-108419, 1993, figures 1a and 1b. <https://ntrs.nasa.gov/citations/19940009242>
+
+[5] Gradl, P., Teasley, T., Protz, C., Garcia, M., Kantzos, C., and Ellis, D.: *Advancing GRCop-based Bimetallic Additive Manufacturing to Optimize Component Design and Applications for Liquid Rocket Engines*. AIAA Propulsion and Energy Forum, August 2021, slides 7, 9 and 10. <https://ntrs.nasa.gov/citations/20210018647>

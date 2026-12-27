@@ -136,11 +136,11 @@
       "passage": {
         "return bend": {
           "regions": 90,
-          "widest_mm": 13.12
+          "widest_mm": 15.15
         }
       },
       "drains": true,
-      "smallestPassage_mm": 14.6,
+      "smallestPassage_mm": 13.86,
       "supportEnvelope_cm3": 0.0,
       "supportOnPlate_cm2": 0.0,
       "tallestSupport_mm": 0.0
@@ -152,11 +152,11 @@
       "passage": {
         "return bend": {
           "regions": 90,
-          "widest_mm": 28.56
+          "widest_mm": 24.84
         }
       },
       "drains": true,
-      "smallestPassage_mm": 14.6,
+      "smallestPassage_mm": 13.86,
       "supportEnvelope_cm3": 0.0,
       "supportOnPlate_cm2": 0.0,
       "tallestSupport_mm": 0.0
@@ -232,13 +232,13 @@
     "tilt 0": {
       "prints": true,
       "buildHeight_mm": 660.8,
-      "externalSupportArea_cm2": 0.0,
+      "externalSupportArea_cm2": 261.1,
       "passage": {},
       "drains": true,
       "smallestPassage_mm": 1.02,
-      "supportEnvelope_cm3": 0.0,
-      "supportOnPlate_cm2": 0.0,
-      "tallestSupport_mm": 0.0
+      "supportEnvelope_cm3": 204.1,
+      "supportOnPlate_cm2": 222.4,
+      "tallestSupport_mm": 13.4
     },
     "tilt 180": {
       "prints": true,

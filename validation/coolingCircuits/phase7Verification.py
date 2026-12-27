@@ -11,9 +11,9 @@ Figures that show two Phase 7 corrections behaving as intended.
    e+ = 5, and the expression held between smooth-wall Gnielinski and Gnielinski on the wall's
    own friction factor, which is what regenThermal.dippreySaberskyNusselt returns. The switch steps
    at e+ = 5 by an amount that grows with the Prandtl number; the bounded value is continuous.
-2. **A coated wall against its limits.** The F-1-like example's two-pass Inconel jacket under its
-   carbon layer: the metal behind the layer, which the 900 K limit applies to; the layer's own
-   gas-side surface; and the coolant-side wall against the 560 K coking ceiling, for both families.
+2. **A coated wall against its limits.** The F-1-like example's two-pass jacket under its carbon
+   layer: the metal behind the layer, which the wall limit applies to; the layer's own gas-side
+   surface; and the coolant-side wall against the 560 K coking ceiling, for both families.
 
 These are verification figures, not validations. The first is closed form, held in
 tests/testCoolantRoughness.py, and the correlation is extrapolated outside its fitted Prandtl
@@ -139,7 +139,7 @@ def coatedWallFigure() -> str:
     axis.legend(fontsize = 7, ncol = 2)
     metal = max(float(np.max(p.results['metalWallTemperature'])) for p in (circuit.down, circuit.up))
     surface = max(float(np.max(p.results['wallTemperature'])) for p in (circuit.down, circuit.up))
-    axis.set_title(f'F-1-like two-pass Inconel 718 jacket under a 60 micrometer carbon layer\n'
+    axis.set_title(f'F-1-like two-pass {nozzle.material} jacket under a 60 micrometer carbon layer\n'
                    f'metal peaks at {metal:.0f} K and the layer surface at {surface:.0f} K; the coking ceiling binds')
     path = os.path.join(outputFolder, 'coatedWallMargins.png')
     figure.savefig(path, dpi = 150)
