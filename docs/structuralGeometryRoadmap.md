@@ -362,7 +362,7 @@ The shell's thickness is set at each station of the jacketed wall ([jacketShell.
 - **Profile.** Read off `shellProfile`, a list of [key, thickness] pairs in the key `shellProfileKey` names: the signed area ratio or the fraction along the jacket, as for a manual channel profile. Linear between the points and flat outside them.
 - **Sized.** The thinnest shell at each station whose ring check meets `shellMargin`, never thinner than `shellThickness`, which is then the thinnest the process prints. A station's net section carries its own load on its own shell, so each station is sized alone, by bisection on its margin.
 
-The shell is set once the channels are sized, since a sized shell reads the solved wall temperatures. Everything built from it reads the local thickness: the jacket's outline and its STEP solid, the shroud round each flare's climb, the inlet manifold's ports over a multi-pass jacket, the end faces and their stock, and the fused part's checks. The datum band is rooted half the thinnest shell deep, so it stays inside the shell wherever it stands. A flare's turn into its volute is scaled on `shellThickness`, because the turn sets the stations the jacket is solved on.
+The shell is set once the channels are sized, since a sized shell reads the solved wall temperatures. Everything built from it reads the local thickness: the jacket's outline and its STEP solid, the shroud round each flare's climb, the inlet manifold's ports over a multi-pass jacket, the end faces and their stock, and the fused part's checks. The datum band is rooted half the thinnest shell deep, so it stays inside the shell wherever it stands. A flare's turn into its volute is scaled on `shellThickness`, because the turn sets the stations the jacket is solved on. Where the shell is thicker than the climb turns in, the shroud's outside runs up the plane of the jacket's end face, since a line stood that far off the turn would fold over the jacket.
 
 The ring check runs at each station on the depth the shell closes over there (`channelDepthTrimmed`), the larger family's where two run side by side.
 
@@ -376,6 +376,15 @@ The shipped engine's shell is sized to a margin of 0.02, which leaves room for t
 | Uniform, 3.94 mm | 0.00 on yield | 112.7 kg |
 
 A sized shell closes the margin for 2.5 kg, where a uniform one takes 23.8 kg. The slack adds 0.14 kg.
+
+The two examples that draw a volute carry sized shells as well:
+
+| Example | Shell | Sized to, on yield | At 2 mm throughout | Part | Of which the sizing |
+| --- | --- | --- | --- | --- | --- |
+| Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.1 kg | 2.9 kg |
+| Methalox | 2.00 to 11.88 mm | +0.05 | -0.77 | 60.2 kg | 28.7 kg |
+
+Counting the hot wall's bending as well leaves +0.008 on each. The methalox booster needs more slack because the bending costs its ring 0.04 just past the throat, where 20 MPa of coolant stands over 1 MPa of gas and the shell is near its thinnest. Its barrel is heavy because its load is: 10 MPa of gas inside a 170 mm radius takes 10 mm of cold GRCop-42 at a factor of 1.10, before the coolant's own pressure and the hot wall's lost strength.
 
 What is left: the ring check is the one load the shell is sized to. The closeout's local bending over a rectangular channel is not checked (S8).
 
@@ -454,7 +463,7 @@ The check finds the least load that takes the part apart, in three ways. One sid
 | Single-pass example, outlet | +0.16 | +0.74 |
 | Methalox example, outlet | +0.15 | +0.66 |
 
-On 28 slices of the fused part the check gives 0.82 to 1.01 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.49 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
+On 28 slices of the fused part the check gives 0.73 to 1.01 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 

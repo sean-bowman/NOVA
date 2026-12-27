@@ -59,11 +59,11 @@ the ribs' check (`jacketRibs`); and the stress a sharp corner gathers, which mat
 ----------------------------------------------------------------------
 
 **Cross-checked, not validated.** Finite elements took 28 slices of the fused part to collapse, round four scrolls of three
-engines and with each way of holding them (`validation/partCut`). The check gives 0.82 to 1.01 of the load each collapses at, with
+engines and with each way of holding them (`validation/partCut`). The check gives 0.73 to 1.01 of the load each collapses at, with
 one strength for all the metal. Where each scroll is weakest it gives 0.91 to 1.01 of it for a part that parts or tears, and 0.83 to
 0.86 for one that spreads. Ribs that part cannot draw in along the cut, and so resist up to 2 / sqrt(3) times the plain tension
-counted here, which would take the slices that spread from 0.83 to 0.90 of the solution to 0.90 to 0.98. Meshes finer at the mouth
-take up to 4 percent off the solution's load.
+counted here. The gap is widest where a thick shell meets a small scroll. Meshes finer at the mouth take up to 4 percent off the
+solution's load.
 
 tests/testVoluteMouths.py holds parting to closed forms for a bar pulled, sheared and opened by pressure, tearing and spreading to
 the same mechanisms worked out by hand for a round scroll, and the widths to a circle's chords. No printed part taken to burst was

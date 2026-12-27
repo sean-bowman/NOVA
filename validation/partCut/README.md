@@ -2,7 +2,7 @@
 
 NOVA checks a volute, its line, its fillets and the channels' mouths one at a time. This folder cuts pieces out of the part as it is fused, round a volute, and solves each whole in Gmsh and CalculiX. **Slices** run from the middle of a channel to the middle of the rib beside it, small enough to mesh the 1 mm walls at the mouth finely, and are taken to collapse. A **wedge** 60 degrees round takes in the outlet's line as well, elastic under pressure, elastic with the jacket's heat, and at collapse.
 
-**Cross-checked, not validated.** The mouths' check (`NOVA.voluteMouths`) gives 0.82 to 1.01 of the load each of 28 slices of three engines collapses at. No printed part taken to burst was found.
+**Cross-checked, not validated.** The mouths' check (`NOVA.voluteMouths`) gives 0.73 to 1.01 of the load each of 28 slices of three engines collapses at. No printed part taken to burst was found.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../../featureShowcase/voluteMouths.png)
 
@@ -37,14 +37,14 @@ Every load grows together until no equilibrium is found, in metal that yields at
 | Methalox, outlet, 1.5 mm ribs, thick scroll | a plain neck | 30 | 1.19 | 1.01 | Spreads |
 |  |  | 90 | 1.31 | 1.08 | Spreads |
 |  |  | 150 | 1.42 | 1.24 | Spreads |
-| Methalox example, outlet | a plain neck | 30 | 1.49 | 1.28 | Spreads |
-|  |  | 90 | 1.57 | 1.34 | Spreads |
-|  |  | 150 | 1.57 | 1.41 | Spreads |
+| Methalox example, outlet | a 6 mm neck | 30 | 1.54 | 1.28 | Spreads |
+|  |  | 90 | 1.67 | 1.34 | Spreads |
+|  |  | 150 | 1.94 | 1.41 | Spreads |
 
-- **The check errs to the safe side.** Where each scroll is weakest it comes to 0.91 to 1.01 of the solver's load for a part that parts or tears, and to 0.83 to 0.86 for one that spreads. Ribs that part cannot draw in along the cut, so they resist up to 1.15 times the plain tension the check counts. Counting it would take the slices that spread from 0.83 to 0.90 of the solver's load to 0.90 to 0.98. The slices it runs over the solver on are over by 1 percent at most.
+- **The check errs to the safe side.** Where each scroll is weakest it comes to 0.91 to 1.01 of the solver's load for a part that parts or tears, and to 0.83 to 0.86 for one that spreads. Ribs that part cannot draw in along the cut, so they resist up to 1.15 times the plain tension the check counts. The gap is widest on the methalox example away from its line, where the shell is 12 mm thick and the scroll small: 0.80 at 90 degrees and 0.73 at 150. The slices it runs over the solver on are over by 1 percent at most.
 - **With 1 mm ribs both volutes of the single pass and the methalox booster's outlet yield below their own pressure.** Their climbs are a hot wall thick there and run out radially under a plain scroll. The shipped engine's outlet climbs at 45 degrees with a wide skirt behind it.
 - **What holds the part matters.** A flange that touches the scroll stops the climb's free half from swinging, so the ribs cannot tear. That raises the methalox outlet with 1 mm ribs from 0.66 to 0.91 times.
-- **The engines hold as they ship.** Against a factor of 1.10 the single-pass example carries 1.34 times at the inlet and 1.31 at the outlet, with 2 mm ribs and 3 mm of wall under each climb. The methalox example's outlet carries 1.49, with ribs sized to a margin of 1.3, 3 mm under the climb and a scroll sized to a factor of 2.5.
+- **The engines hold as they ship.** Each is cut with the shell it ships with. Against a factor of 1.10 the single-pass example carries 1.34 times at the inlet and 1.31 at the outlet, with 2 mm ribs and 3 mm of wall under each climb. The methalox example's outlet carries 1.54, with ribs sized to a margin of 1.3, 3 mm under the climb and a scroll sized to a factor of 2.5.
 - **The methalox outlet spreads.** Its wall is thicker than the others', and with a flange or a thick climb the ribs cannot tear first. The scroll opens like a clamp on three folds while the ribs part up to its bore. The fold at the crown can stand on either side of it for the same load, within 2 percent, and the solver's is on the other side from the check's.
 - **The mesh.** Elements at the mouth are 1 mm. At 0.7 mm the single pass's inlet comes to 0.66 and at 0.5 mm to 0.65, from 0.67; the methalox outlet at 0.7 mm to 0.90, from 0.91, and with the thick scroll to 1.16, from 1.19.
 - **Past yield.** With the metal hardening by 1100 MPa a unit of strain, the slope from GRCop-42's yield to its ultimate strength at 30 percent elongation, the single pass's 1 mm ribs strain 29 percent at the inlet's own pressure, as far as the alloy stretches. The shipped engine's outlet strains 4 percent at its own.
@@ -93,8 +93,8 @@ The largest principal stress on each fillet, elastic. NOVA's figure is the fille
 
 - **Shape.** The exact kernel's own union of the jacket, the scroll, the line, a flange where one is drawn, and their fillets, less the passages. Instruments' ports and the mark are left out.
 - **Pressure.** The coolant's on every passage, at the volute's own pressure, and the gas's on the chamber's wall. Forward of the chamber's first station, where the injector stands, the wall carries no gas pressure and takes no heat.
-- **Supports.** The far rim of what is joined past the scroll is held: the flange where one is drawn, and otherwise a plain neck 3 mm thick on the gas side's line that stands clear of the scroll. An aft inlet with no extension is held by its jacket. The cut across the jacket pulls with the axial load of the ring check, and the line's cut face with the pressure on its bore. The two radial planes are planes of symmetry.
-- **Metal.** GRCop-42 at 124 GPa, yielding at 177.6 MPa. The mouth and the scroll stand within a few kelvin of the coolant, where the yield is that at room temperature. The jacket past the volute is kept elastic at collapse; [pitchSection](../pitchSection/README.md) has the jacket's own.
+- **Supports.** The far rim of what is joined past the scroll is held: the flange where one is drawn, and otherwise a plain neck on the gas side's line that stands clear of the scroll. It is 3 mm thick, and 6 mm on the methalox example, whose mouth outlasts the thinner one away from the line. At 30 degrees the mouth goes first on either, and the thicker neck adds 1 percent. An aft inlet with no extension is held by its jacket. The cut across the jacket pulls with the axial load of the ring check, and the line's cut face with the pressure on its bore. The two radial planes are planes of symmetry.
+- **Metal.** GRCop-42 at 124 GPa, yielding at 177.6 MPa. The mouth and the scroll stand within a few kelvin of the coolant, where the yield is that at room temperature. The jacket from 25 mm past the volute on is kept elastic at collapse; [pitchSection](../pitchSection/README.md) has the jacket's own.
 
 The solver is the one [pitchSection](../pitchSection/README.md) holds to a ring's exact limit, on second-order tetrahedra.
 
@@ -111,6 +111,7 @@ The solver is the one [pitchSection](../pitchSection/README.md) holds to a ring'
 `cut.py` and `mouths.py` run in NOVA's environment, the first on a pickled run whose blends are on and whose lines are drawn. `solve.py` runs where `gmsh`, `scipy` and CalculiX's `ccx` are:
 
     python cut.py <run>.pkl <slices>/tp30 slice turned=30
+    python cut.py <run>.pkl <slices>/me30 slice turned=30 neck=6
     python solve.py <slices>/tp30 6 3 limit mouth=1.0
     python mouths.py <runs> <slices>
     python cut.py <run>.pkl <wedge>

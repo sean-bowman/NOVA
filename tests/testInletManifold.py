@@ -22,7 +22,7 @@ from matplotlib.path import Path
 from NOVA.errors import InvalidInputError
 from NOVA.fluidProperties import fluidProps
 from NOVA.nozzleVolutes import (manifoldCollarOutline, manifoldEndWall, manifoldPortLayout, outlineSurface, portOverBore,
-                                portTube)
+                                portTube, unfolded)
 from NOVA.regenChannels import interfaceStations, interfacedStationFractions
 
 class TestThePortLayout:
@@ -327,6 +327,65 @@ class TestTheShroud:
         x, y, z = outlineSurface(manifold.outletShroudOutline, numAround = 40)
         assert np.allclose(np.column_stack([x[0], y[0], z[0]]), np.column_stack([x[-1], y[-1], z[-1]]))
         assert np.allclose(np.hypot(y, z)[:, 0], np.hypot(y, z)[:, 17])
+
+class TestALineStoodOffATurn:
+
+    '''
+
+    A climb that runs straight off the jacket's face, turns through an angle on a 9 mm radius and runs straight again, and the
+    line stood off its inner side. The face stands at zero along the first axis.
+
+    '''
+
+    radius, facing = 9.0, np.array([1.0, 0.0])
+
+    def climb(self, straight: float, angle: float) -> tuple:
+
+        turned = np.linspace(0.0, angle, 91)
+        arc = np.column_stack([straight + self.radius * np.sin(turned), self.radius * (1.0 - np.cos(turned))])
+        after = arc[-1] + np.linspace(0.0, 20.0, 41)[1:, None] * [np.cos(angle), np.sin(angle)]
+        before = np.column_stack([np.linspace(0.0, straight, 30)[:-1], np.zeros(29)]) if straight else np.empty((0, 2))
+        normals = np.column_stack([-np.sin(turned), np.cos(turned)])
+        normals = np.vstack([np.tile(normals[0], (len(before), 1)), normals, np.tile(normals[-1], (len(after), 1))])
+        return np.vstack([before, arc, after]), normals
+
+    def testAThinnerShellLeavesTheLineAlone(self):
+
+        points, normals = self.climb(5.0, 0.5 * np.pi)
+        line = points + 6.0 * normals
+        assert unfolded(line, self.facing) is line
+
+    def testAThickerOneCutsTheLoopOffWhereTheLineCrosses(self):
+
+        # 11 mm off a 9 mm turn that starts 5 mm out: the two straights meet 2 mm short of the turn
+        points, normals = self.climb(5.0, 0.5 * np.pi)
+        line = points + 11.0 * normals
+        left = unfolded(line, self.facing)
+        assert len(left) == len(line) and np.array_equal(left[[0, -1]], line[[0, -1]])
+        assert np.min(np.linalg.norm(left - [3.0, 11.0], axis = 1)) < 0.2
+        assert left[:, 0].max() < 3.0 + 1e-9 and left[:, 1].min() > 11.0 - 1e-9
+        # No point is nearer the climb than the shell is thick, but for the corner between two points
+        nearest = np.linalg.norm(left[:, None] - points[None], axis = 2).min(axis = 1)
+        assert nearest.min() > 11.0 - 0.1 and np.linalg.norm(line[:, None] - points[None], axis = 2).min() < 9.5
+
+    def testALoopThatStartsOnTheFaceRunsUpIt(self):
+
+        points, normals = self.climb(0.0, 0.5 * np.pi)
+        line = points + 12.0 * normals
+        left = unfolded(line, self.facing)
+        assert line[-1, 0] == pytest.approx(-3.0) and np.allclose(left[:, 0], 0.0, atol = 1e-12)
+        assert left[0] == pytest.approx(line[0]) and left[-1, 1] == pytest.approx(line[-1, 1])
+        assert np.all(np.diff(left[:, 1]) > 0.0)
+
+    def testALeaningClimbLeavesTheFaceWhereItsLineCrossesIt(self):
+
+        # The straight past the turn crosses the face (t - R)(sec(angle) - 1) up from where the line starts
+        points, normals = self.climb(0.0, np.pi / 3.0)
+        line = points + 12.0 * normals
+        left = unfolded(line, self.facing)
+        onFace = left[:, 0] < 1e-9
+        assert left[onFace, 1].max() == pytest.approx(12.0 + 3.0, abs = 0.3) and left[:, 0].min() > -1e-9
+        assert left[-1] == pytest.approx(line[-1])
 
 class TestTheInterfacedStations:
 

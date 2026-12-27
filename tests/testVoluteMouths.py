@@ -26,6 +26,7 @@ from scipy.optimize import minimize
 
 from NOVA import voluteMouths
 from NOVA.errors import InvalidInputError
+from NOVA.geometryTools import parallelOffset
 from NOVA.voluteMouths import MouthSection, leastSplit, leastSpread, leastTear, openedRound
 from testDefectGuards import runConfiguration
 
@@ -419,6 +420,17 @@ class TestOnAnEngine:
 
         return reshrouded(engine, 3.0 * engine.hotWallThickness)
 
+    @pytest.fixture(scope = 'class')
+    def heavy(self, engine):
+
+        '''The same engine in a shell of 14 mm, which is more than either climb turns in.'''
+
+        again = copy.copy(engine)
+        again.shellThicknessTrimmed = np.full(len(engine.xRegenNozzleTrimmed), 14.0e-3)
+        again.xNozzleShell, again.rNozzleShell = parallelOffset(engine.xRegenNozzleTrimmed, engine.rRegenNozzleTrimmed,
+            engine.hotWallThickness + engine.channelDepthTrimmed + again.shellThicknessTrimmed)
+        return reshrouded(again, engine.climbWallThickness)
+
     def testARunCarriesBothMouths(self, engine):
 
         found = mouths(engine)
@@ -433,11 +445,11 @@ class TestOnAnEngine:
         thicker.checkVoluteMouths()
         assert len(mouths(thicker)) == 4
 
-    def testNoOutlineRunsBackOverItself(self, engine, thicker):
+    def testNoOutlineRunsBackOverItself(self, engine, thicker, heavy):
 
         from NOVA.fusedPart import jacketSection
 
-        for nozzle in (engine, thicker):
+        for nozzle in (engine, thicker, heavy):
             loop = np.vstack([np.column_stack(piece)[:-1] for piece in jacketSection(nozzle)[1]])
             steps = np.roll(loop, -1, axis = 0) - loop
             steps = steps[np.linalg.norm(steps, axis = 1) > 1e-9]
@@ -445,6 +457,25 @@ class TestOnAnEngine:
             turns = np.degrees(np.arccos(np.clip(np.sum(steps * after, axis = 1) / np.linalg.norm(steps, axis = 1)
                                                  / np.linalg.norm(after, axis = 1), -1.0, 1.0)))
             assert turns.max() < 150.0
+
+    def testAShellThickerThanTheClimbTurnsInStaysAheadOfTheJacket(self, heavy):
+
+        for side, end in (('inlet', -1), ('outlet', 0)):
+            inner, _, outer, face = (np.column_stack(piece) for piece in getattr(heavy, f'{side}ShroudOutline'))
+            depth = face[0] - face[1]
+            square = np.array([-depth[1], depth[0]]) / np.linalg.norm(depth)
+            square *= np.sign(square @ (inner[-1] - inner[0]))
+            assert np.linalg.norm(depth) > 14.0e-3 and np.array_equal(outer[-1], face[0])
+            # The cap leans by as much as the climb's last direction does
+            assert np.min((outer - face[0]) @ square) > -5.0e-5
+            # The shell and the channel together never thin to less than the turn's own radius
+            assert np.min(np.linalg.norm(outer[:, None] - inner[None], axis = 2)) > 9.0e-3
+
+    def testTheMouthsMarginsDoNotReadTheShell(self, engine, heavy):
+
+        heavy.checkVoluteMouths()
+        for name, margin in mouths(engine).items():
+            assert mouths(heavy)[name].value == pytest.approx(margin.value, abs = 0.02)
 
     @pytest.mark.parametrize('side', ['inlet', 'outlet'])
     def testTheWallUnderTheClimbThickens(self, engine, thicker, side):
@@ -503,7 +534,7 @@ class TestAgainstTheSlices:
 
         ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'inputs', 'clocking_deg')): entry['checked'] / entry['solved']
                   for entry in compared['slices']}
-        assert len(ratios) == 28 and 0.80 < min(ratios.values()) and max(ratios.values()) < 1.03
+        assert len(ratios) == 28 and 0.72 < min(ratios.values()) and max(ratios.values()) < 1.03
 
     def testTheWeakestPlaceOfEachScrollIsCloser(self, compared):
 
@@ -533,9 +564,10 @@ class TestAgainstTheSlices:
 
         with open(os.path.join(repositoryRoot, 'src', 'NOVA', 'assets', 'examples', f'{name}.json'), encoding = 'utf-8') as handle:
             config = json.load(handle)
-        inputs = ('infillThickness', 'ribSizing', 'ribMargin', 'climbWallThickness', 'voluteFOS')
+        inputs = ('infillThickness', 'ribSizing', 'ribMargin', 'climbWallThickness', 'voluteFOS', 'shellThickness', 'shellSizing', 'shellMargin')
         assert tuple(config.get(key) for key in inputs) == {
-            'novaSinglePass': (2.0e-3, None, None, 3.0e-3, 1.5), 'methaloxBooster': (1.0e-3, 'sized', 1.3, 3.0e-3, 2.5)}[name]
+            'novaSinglePass': (2.0e-3, None, None, 3.0e-3, 1.5, 2.0e-3, 'sized', 0.02),
+            'methaloxBooster': (1.0e-3, 'sized', 1.3, 3.0e-3, 2.5, 2.0e-3, 'sized', 0.05)}[name]
 
     def testAFinerMeshTakesLittleOffIt(self, compared):
 

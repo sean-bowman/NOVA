@@ -31,7 +31,9 @@ through the fillet and flare with no jacket round them. The shroud carries the j
 climb (`shroudOutline`): a solid of revolution from the jacket's own end face, standing the hot
 wall and the shell off the channel's surface as the STEP export fits it, never thinner than the
 jacket's full depth and never inside the gas wall, and ending a hot wall past the channel's end,
-inside the volute's bore, where the passage cuts it open when the part is joined.
+inside the volute's bore, where the passage cuts it open when the part is joined. A shell thicker
+than the climb turns in cannot be stood off it all the way: there the shroud's outside runs up the
+plane of the jacket's end face (`unfolded`).
 
 **The inlet manifold of a multi-pass jacket.** A one-and-a-half-pass jacket takes its coolant in
 partway down the bell, at the down channels' forward ends, and its inlet volute is the ring scroll
@@ -355,6 +357,67 @@ def manifoldEndWall(xUpLine, rUpLine, upRadius, hotWallThickness: float, slot: f
     start = dense[crossing[-1]] if crossing.size else float(xWall[0])
     return float(np.interp(forwardEnd, xWall, arc) - np.interp(start, xWall, arc))
 
+def unfolded(line: np.ndarray, facing: np.ndarray) -> np.ndarray:
+
+    '''
+
+    A line stood off a climb, without the loops an offset makes and never behind the face it starts on.
+
+    A line stood off a turn by more than the turn's radius folds back over itself. What is left of it is the line
+    with each loop cut off where it crosses. Where a loop starts on the face itself the rest of the line passes behind
+    the face, and it runs up the face instead as far as it does.
+
+    Parameters:
+    -----------
+    line : numpy.ndarray
+        (n, 2) points, the first on the face.
+    facing : numpy.ndarray
+        Unit normal of the face, toward the climb.
+
+    Returns:
+    --------
+    numpy.ndarray
+        The line itself where it neither crosses itself nor passes behind the face, and otherwise what is left of it, laid
+        evenly along its length with as many points.
+
+    '''
+
+    def crossing(points: np.ndarray) -> tuple | None:
+
+        '''The first two segments that cross, and where.'''
+
+        start, step = points[:-1], np.diff(points, axis = 0)
+        apart = start[None, :] - start[:, None]
+        turn = step[:, None, 0] * step[None, :, 1] - step[:, None, 1] * step[None, :, 0]
+        with np.errstate(divide = 'ignore', invalid = 'ignore'):
+            onFirst = (apart[..., 0] * step[None, :, 1] - apart[..., 1] * step[None, :, 0]) / turn
+            onSecond = (apart[..., 0] * step[:, None, 1] - apart[..., 1] * step[:, None, 0]) / turn
+        # Neighbors share a point and do not cross
+        found = np.argwhere(np.triu((onFirst >= 0.0) & (onFirst <= 1.0) & (onSecond >= 0.0) & (onSecond <= 1.0), 2))
+        if not len(found):
+            return None
+        first, second = found[0]
+        return first, second, start[first] + onFirst[first, second] * step[first]
+
+    left = line
+    while (met := crossing(left)) is not None:
+        first, second, place = met
+        left = np.vstack([left[:first + 1], place, left[second + 1:]])
+    ahead = (left - left[0]) @ facing
+    behind = np.nonzero(ahead < -1e-9)[0]
+    if len(behind):
+        last = behind[-1]
+        if last == len(left) - 1:
+            left = np.vstack([left[0], left[-1] - ahead[-1] * facing])
+        else:
+            share = ahead[last] / (ahead[last] - ahead[last + 1])
+            left = np.vstack([left[0], left[last] + share * (left[last + 1] - left[last]), left[last + 1:]])
+    if left is line:
+        return line
+    along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(left, axis = 0), axis = 1))])
+    even = np.linspace(0.0, along[-1], len(line))
+    return np.column_stack([np.interp(even, along, left[:, 0]), np.interp(even, along, left[:, 1])])
+
 def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: str, wallPoint,
                   shellPoint, hotWallThickness: float, shellThickness: float,
                   xGasWall = None, rGasWall = None, sectionDegree: int = 3, numAlong: int = 161,
@@ -376,7 +439,8 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
     normal of its centerline, taken across a channel radius either side, which on a circular arc is
     the exact normal. Near the jacket, where the channel runs along
     the wall, the jacket's depth carried along the wall line holds the shroud to the jacket's shell.
-    The inner line never passes inside the gas-side wall the climb starts from.
+    The inner line never passes inside the gas-side wall the climb starts from. A shell thicker than the radius the climb
+    turns in would fold the outer line over the jacket's own shell, so there the line runs up the jacket's end face (`unfolded`).
 
     The shroud starts on the jacket's own end face, so the two share it exactly, and ends a hot wall
     past the channel's farthest reach along the climb's last direction, so it closes the whole climb. The channel ends inside its volute's bore,
@@ -533,6 +597,8 @@ def shroudOutline(channel: tuple, xLine, rLine, interfaceCount: int, jacketEnd: 
     capReach = endReach + hotWallThickness
     inner = np.vstack([inner, inner[-1] + (capReach - (inner[-1] - center[-1]) @ endTangent) * endTangent])
     outer = np.vstack([outer, outer[-1] + (capReach - (outer[-1] - center[-1]) @ endTangent) * endTangent])
+    # A shell thicker than the climb turns in folds the line it stands on
+    outer = unfolded(outer, facing)
 
     return [(inner[:, 0], inner[:, 1]),
             (np.array([inner[-1, 0], outer[-1, 0]]), np.array([inner[-1, 1], outer[-1, 1]])),
