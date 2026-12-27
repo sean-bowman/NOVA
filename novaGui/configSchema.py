@@ -1174,7 +1174,8 @@ groups = [
               help = 'Factor the alloy yield strength is divided by to size the volute wall. The '
                      'wall is sized on the warmer of the coolant and a room temperature proof '
                      'case, since a copper alloy is weaker warm. A roofed circular wall is sized '
-                     'to the same stress in the bending its flats carry.'),
+                     'to the same stress in the bending its flats carry. A higher factor also raises the '
+                     'margin where the channels open into the scroll.'),
         Field('voluteRoofWall', 'Wall under a roof', 'choice', choices = [('Uniform', 'uniform'), ('Tapered', 'tapered')],
               default = 'uniform', showWhen = _anyRoof,
               help = 'How a roofed circular scroll carries the bending its flats take. Uniform thickens the wall all '

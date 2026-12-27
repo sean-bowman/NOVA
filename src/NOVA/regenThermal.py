@@ -218,7 +218,7 @@ def taylorPropertyFactor(surfaceTemperature, bulkTemperature, diametersFromInlet
     +15.5 K to +481.9 K, with the throat taken 252 diameters from the coolant inlet, the top of
     Taylor's fit. Replacing Gnielinski with Taylor's complete correlation rather than multiplying
     the ratio term onto it is worse still, at 0 of 13 and +707.4 K. On the single-pass reference
-    jacket (assets/examples/novaSinglePass.json) at fixed geometry the peak wall goes from 758 K
+    jacket (assets/examples/novaSinglePass.json) with 1 mm ribs, at fixed geometry, the peak wall goes from 758 K
     to 1573 K, past the melting point of the alloy it is built from.
 
     The likely reason is what Taylor's surface temperature means. The fit is on **symmetrically

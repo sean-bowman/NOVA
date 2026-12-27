@@ -2,7 +2,7 @@
 
 NOVA checks a volute, its line, its fillets and the channels' mouths one at a time. This folder cuts pieces out of the part as it is fused, round a volute, and solves each whole in Gmsh and CalculiX. **Slices** run from the middle of a channel to the middle of the rib beside it, small enough to mesh the 1 mm walls at the mouth finely, and are taken to collapse. A **wedge** 60 degrees round takes in the outlet's line as well, elastic under pressure, elastic with the jacket's heat, and at collapse.
 
-**Cross-checked, not validated.** The mouths' check (`NOVA.voluteMouths`) gives 0.82 to 1.02 of the load each of 22 slices of three engines collapses at. No printed part taken to burst was found.
+**Cross-checked, not validated.** The mouths' check (`NOVA.voluteMouths`) gives 0.82 to 1.01 of the load each of 28 slices of three engines collapses at. No printed part taken to burst was found.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../../featureShowcase/voluteMouths.png)
 
@@ -12,17 +12,17 @@ Every load grows together until no equilibrium is found, in metal that yields at
 
 | Mouth | Held forward by | Degrees from the line | Finite elements | `voluteMouths` | The check's way |
 | --- | --- | --- | --- | --- | --- |
-| Single-pass example, inlet | its jacket | 30 | 0.67 | 0.67 | Tears |
+| Single pass, inlet, 1 mm ribs | its jacket | 30 | 0.67 | 0.67 | Tears |
 |  |  | 90 | 0.73 | 0.74 | Tears |
 |  |  | 156 | 0.98 | 0.97 | Tears |
-| Single-pass example, outlet | a flange | 30 | 0.75 | 0.69 | Tears |
+| Single pass, outlet, 1 mm ribs | a flange | 30 | 0.75 | 0.69 | Tears |
 |  |  | 90 | 0.81 | 0.77 | Tears |
 |  |  | 150 | 1.06 | 0.90 | Tears |
 |  |  | 180 | 1.69 | 1.43 | Tears |
-| Methalox example, outlet | a flange | 30 | 0.91 | 0.93 | Parts |
-|  |  | 90 | 0.94 | 0.95 | Parts |
-|  |  | 150 | 1.12 | 1.02 | Parts |
-| Methalox example, outlet | a plain neck | 30 | 0.66 | 0.66 | Tears |
+| Methalox, outlet, 1 mm ribs | a flange | 30 | 0.91 | 0.75 | Spreads |
+|  |  | 90 | 0.94 | 0.82 | Spreads |
+|  |  | 150 | 1.12 | 0.96 | Spreads |
+| Methalox, outlet, 1 mm ribs | a plain neck | 30 | 0.66 | 0.66 | Tears |
 |  |  | 90 | 0.72 | 0.62 | Tears |
 |  |  | 150 | 0.87 | 0.72 | Tears |
 | Shipped engine, outlet | a flange | 30 | 1.79 | 1.71 | Parts |
@@ -32,28 +32,43 @@ Every load grows together until no equilibrium is found, in metal that yields at
 | Shipped engine, outlet | a plain neck | 30 | 1.63 | 1.58 | Tears |
 |  |  | 90 | 1.59 | 1.57 | Tears |
 |  |  | 150 | 1.62 | 1.53 | Tears |
-| Single-pass example, inlet, thickened | its jacket | 30 | 1.34 | 1.35 | Tears |
-| Single-pass example, outlet, thickened | a plain neck | 30 | 1.31 | 1.31 | Tears |
+| Single-pass example, inlet | its jacket | 30 | 1.34 | 1.35 | Tears |
+| Single-pass example, outlet | a plain neck | 30 | 1.31 | 1.31 | Tears |
+| Methalox, outlet, 1.5 mm ribs, thick scroll | a plain neck | 30 | 1.19 | 1.01 | Spreads |
+|  |  | 90 | 1.31 | 1.08 | Spreads |
+|  |  | 150 | 1.42 | 1.24 | Spreads |
+| Methalox example, outlet | a plain neck | 30 | 1.49 | 1.28 | Spreads |
+|  |  | 90 | 1.57 | 1.34 | Spreads |
+|  |  | 150 | 1.57 | 1.41 | Spreads |
 
-- **The check errs to the safe side.** Where each scroll is weakest it comes to 0.91 to 1.02 of the solver's load, and it strays farthest, to 0.82, toward a scroll's tail. The slices it runs over the solver on are over by 2 percent at most.
-- **Both volutes of the single-pass example and the methalox example's outlet yield below their own pressure.** Their ribs are 1 mm and their climbs run out radially under a plain scroll. The shipped engine's outlet climbs at 45 degrees with a wide skirt behind it.
-- **What holds the part matters.** A flange that touches the scroll stops the climb's free half from swinging, so the part can only be pulled straight apart. That raises the methalox outlet from 0.66 to 0.91 times.
-- **The thickened mouths hold.** The single pass with 2 mm ribs and 3 mm of wall under each climb carries 1.34 times at the inlet and 1.31 at the outlet, against a factor of 1.10.
-- **The mesh.** Elements at the mouth are 1 mm. At 0.7 mm the single pass's inlet comes to 0.66 and at 0.5 mm to 0.65, from 0.67; the methalox outlet at 0.7 mm to 0.90, from 0.91.
-- **Past yield.** With the metal hardening by 1100 MPa a unit of strain, the slope from GRCop-42's yield to its ultimate strength at 30 percent elongation, the single pass's ribs strain 29 percent at the inlet's own pressure, as far as the alloy stretches. The shipped engine's outlet strains 4 percent at its own.
+- **The check errs to the safe side.** Where each scroll is weakest it comes to 0.91 to 1.01 of the solver's load for a part that parts or tears, and to 0.83 to 0.86 for one that spreads. Ribs that part cannot draw in along the cut, so they resist up to 1.15 times the plain tension the check counts. Counting it would take the slices that spread from 0.83 to 0.90 of the solver's load to 0.90 to 0.98. The slices it runs over the solver on are over by 1 percent at most.
+- **With 1 mm ribs both volutes of the single pass and the methalox booster's outlet yield below their own pressure.** Their climbs are a hot wall thick there and run out radially under a plain scroll. The shipped engine's outlet climbs at 45 degrees with a wide skirt behind it.
+- **What holds the part matters.** A flange that touches the scroll stops the climb's free half from swinging, so the ribs cannot tear. That raises the methalox outlet with 1 mm ribs from 0.66 to 0.91 times.
+- **The engines hold as they ship.** Against a factor of 1.10 the single-pass example carries 1.34 times at the inlet and 1.31 at the outlet, with 2 mm ribs and 3 mm of wall under each climb. The methalox example's outlet carries 1.49, with ribs sized to a margin of 1.3, 3 mm under the climb and a scroll sized to a factor of 2.5.
+- **The methalox outlet spreads.** Its wall is thicker than the others', and with a flange or a thick climb the ribs cannot tear first. The scroll opens like a clamp on three folds while the ribs part up to its bore. The fold at the crown can stand on either side of it for the same load, within 2 percent, and the solver's is on the other side from the check's.
+- **The mesh.** Elements at the mouth are 1 mm. At 0.7 mm the single pass's inlet comes to 0.66 and at 0.5 mm to 0.65, from 0.67; the methalox outlet at 0.7 mm to 0.90, from 0.91, and with the thick scroll to 1.16, from 1.19.
+- **Past yield.** With the metal hardening by 1100 MPa a unit of strain, the slope from GRCop-42's yield to its ultimate strength at 30 percent elongation, the single pass's 1 mm ribs strain 29 percent at the inlet's own pressure, as far as the alloy stretches. The shipped engine's outlet strains 4 percent at its own.
 - **The scroll holds.** With the shipped engine's jacket and mouth kept elastic, its scroll carries 2.5 times its pressure, the most that was tried, against the 1.50 it is sized to on yield.
 
 ## What raises a mouth's margin
 
-The single-pass example's margins on yield, inlet and outlet, with each metal at its own temperature:
+The single pass's margins on yield, inlet and outlet, with each metal at its own temperature:
 
-| Ribs, mm | Pressure spent, MPa | 1 mm under the climb | 2 mm | 3 mm | 4 mm |
+| Ribs | Pressure spent, MPa | 1 mm under the climb | 2 mm | 3 mm | 4 mm |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 0.09 | -0.40 / -0.38 | -0.35 / -0.32 | -0.24 / -0.17 | -0.24 / -0.09 |
-| 1.5 | 0.11 | -0.23 / -0.25 | -0.17 / -0.18 | -0.03 / -0.00 | -0.03 / +0.07 |
-| 2 | 0.20 | -0.06 / -0.11 | +0.03 / -0.03 | +0.19 / +0.16 | +0.19 / +0.25 |
+| 1 mm ribs | 0.09 | -0.40 / -0.38 | -0.35 / -0.32 | -0.24 / -0.17 | -0.24 / -0.09 |
+| 1.5 mm ribs | 0.11 | -0.23 / -0.25 | -0.17 / -0.18 | -0.03 / -0.00 | -0.03 / +0.07 |
+| 2 mm ribs | 0.20 | -0.06 / -0.11 | +0.03 / -0.03 | +0.19 / +0.16 | +0.19 / +0.25 |
 
-Thicker ribs narrow the channels, so the jacket spends more pressure. The wall under the climb (`climbWallThickness`) costs the coolant nothing. The aft climb has room for no more than 3 mm: its wall meets the gas wall there.
+The methalox booster's outlet, with 3 mm under its climb:
+
+| Ribs | Pressure spent, MPa | Scroll sized to a factor of 1.5 | 2.0 | 2.5 | 3.0 |
+| --- | --- | --- | --- | --- | --- |
+| 1 mm ribs | 1.78 | -0.38 | -0.34 | -0.30 | -0.25 |
+| 1.5 mm ribs | 2.33 | -0.22 | -0.18 | -0.13 | -0.08 |
+| Sized ribs, 1.3 margin | 1.91 | -0.07 | +0.04 | +0.15 | +0.20 |
+
+Thicker ribs narrow the channels, so the jacket spends more pressure. Ribs sized to their load (`ribSizing`) are thick at the chamber end, where the outlet is, and thin where the pressure is spent. The wall under the climb (`climbWallThickness`) and the scroll's own (`voluteFOS`) cost the coolant nothing. The single pass's aft climb has room for no more than 3 mm: its wall meets the gas wall there.
 
 ## The wedge
 

@@ -2,12 +2,13 @@
 
 '''
 
-Tests for the check across the channels' mouth: the least surface a part splits on, the ribs torn open from the scroll's bore, and the
-widths of metal and coolant both are worked out on.
+Tests for the check across the channels' mouth: the least surface a part splits on, the ribs torn open from the scroll's bore, the ribs
+parted under a scroll that folds open, and the widths of metal and coolant all three are worked out on.
 
-Parting is held to sections whose limit is a sum by hand. Tearing is held to the same mechanism written out for a round scroll on a
-square climb, whose folds, areas and swept volume are found without the raster, and to the least of it over every tear. The widths are
-held to a circle's own chords. The slices the check is compared with are finite elements of the fused part (`validation/partCut`).
+Parting is held to sections whose limit is a sum by hand. Tearing and spreading are held to the same mechanisms written out for a round
+scroll on a square climb, whose folds, areas and swept volume are found without the raster, and to the least of each over every tear and
+every three folds. The widths are held to a circle's own chords. The slices the check is compared with are finite elements of the fused
+part (`validation/partCut`).
 
 Author: Sean Bowman
 
@@ -25,7 +26,7 @@ from scipy.optimize import minimize
 
 from NOVA import voluteMouths
 from NOVA.errors import InvalidInputError
-from NOVA.voluteMouths import MouthSection, leastSplit, leastTear, openedRound
+from NOVA.voluteMouths import MouthSection, leastSplit, leastSpread, leastTear, openedRound
 from testDefectGuards import runConfiguration
 
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -85,6 +86,12 @@ class TestParting:
         given = (axial, radial, metal, opened, 200.0, 10.0, 1000.0)
         assert leastSplit(*given, under = 1.999) is None
         assert leastSplit(*given, under = 2.5).times == pytest.approx(leastSplit(*given).times, rel = 1e-9)
+
+    def testWhatIsHeldBesideTheMetalAddsToIt(self):
+
+        axial, radial, metal, opened = bar()
+        split = leastSplit(axial, radial, metal, opened, 200.0, 10.0, 1000.0, held = 500.0)
+        assert (split.times, split.resistance) == pytest.approx((2.5, 2500.0), rel = 1e-9)
 
 #----------------------------------------------------------------------#
 # -- Tearing -- #
@@ -217,6 +224,123 @@ class TestTearing:
         assert leastTear(clear, np.full((360, 320), STRENGTH), PRESSURE).times == pytest.approx(torn.times, rel = 1e-9)
 
 #----------------------------------------------------------------------#
+# -- Spreading -- #
+#----------------------------------------------------------------------#
+
+def clamped(place: float, folds: tuple) -> float:
+
+    '''
+
+    What the loads could be multiplied by for one way to spread, by hand: the ribs parted straight up at `place`, and the ring of the
+    scroll's wall folded at three angles from its bottom [rad].
+
+    The +x side is moved by a small length, the middle fold is put where it is as far from both others as it was, and the pressure's
+    work is the change in the area inside the bore.
+
+    '''
+
+    small, middle = 1e-5, BORE + 0.5 * WALL
+
+    def at(angles, radius: float) -> np.ndarray:
+
+        return np.column_stack([radius * np.sin(angles), -radius * np.cos(angles)])
+
+    A, Q, B = at(np.array(folds), middle)
+
+    def moved(by: float) -> tuple:
+
+        '''Where Q goes, and what each arc turns by.'''
+
+        across = B - A - [by, 0.0]
+        apart, one, two = np.linalg.norm(across), np.linalg.norm(Q - A), np.linalg.norm(Q - B)
+        along = (apart**2 + one**2 - two**2) / (2.0 * apart)
+        out, unit = math.sqrt(one**2 - along**2), across / apart
+        side = math.copysign(1.0, np.cross(B - A, Q - A))
+        there = A + [by, 0.0] + along * unit + side * out * np.array([-unit[1], unit[0]])
+        angles = [np.angle(complex(*(after)) / complex(*(before))) for after, before in (
+            (there - A - [by, 0.0], Q - A), (there - B, Q - B))]
+        return there, angles
+
+    def area(by: float) -> float:
+
+        there, (first, second) = moved(by)
+        bottom = math.asin(place / BORE) + np.array([0.0, 2.0 * math.pi])
+        arcs = [at(np.linspace(*ends, 2001), BORE) for ends in zip((bottom[0], *folds), (*folds, bottom[1]))]
+        turn = [np.array([[math.cos(angle), math.sin(angle)], [-math.sin(angle), math.cos(angle)]]) for angle in (first, second)]
+        loop = np.vstack([arcs[0] + [by, 0.0], (arcs[1] - Q) @ turn[0] + there, (arcs[2] - Q) @ turn[1] + there, arcs[3]])
+        return 0.5 * float(np.sum(loop[:, 0] * np.roll(loop[:, 1], -1) - np.roll(loop[:, 0], -1) * loop[:, 1]))
+
+    first, second = (angle / small for angle in moved(small)[1])
+    rows = np.linspace(FLOOR, CENTER - math.sqrt(BORE**2 - place**2), 4001)
+    metal, wet = made(place, rows - 1e-9)
+    resists = np.trapezoid(metal, rows) + PITCH * 0.25 * WALL**2 * (abs(first) + abs(first - second) + abs(second))
+    pushed = np.trapezoid(wet, rows) + PITCH * (area(small) - area(-small)) / (2.0 * small)
+    return STRENGTH * resists / (PRESSURE * pushed)
+
+class TestSpreading:
+
+    strength = np.full((360, 320), STRENGTH)
+
+    def under(self, **changes) -> MouthSection:
+
+        '''The scroll, with every surface up through the ribs under it and none round the climb's free end.'''
+
+        return scroll(starts = np.where(np.abs(scroll().axial) < 0.5 * BORE, 0, 319), **changes)
+
+    @pytest.fixture(scope = 'class')
+    def spread(self):
+
+        return leastSpread(self.under(), self.strength, PRESSURE, np.zeros(360))
+
+    def testItIsTheMechanismWorkedByHand(self, spread):
+
+        folds = np.arctan2(spread.folds[:, 0], CENTER - spread.folds[:, 1]) % (2.0 * math.pi)
+        assert spread.way == 'spreading' and np.all(np.diff(folds) > 0.0) and np.ptp(spread.path[:, 0]) < 0.11
+        # The raster starts half a cell into the wall, which is 1.3 percent of the metal there
+        assert spread.times == pytest.approx(clamped(float(spread.path[-1, 0]), tuple(folds)), rel = 0.02)
+
+    def testNoOtherFoldsTakeLess(self, spread):
+
+        corner, back = math.asin(EDGE / (BORE + WALL)), 1.5 * math.pi
+
+        def times(given) -> float:
+
+            place, *folds = given
+            if abs(place) > 0.4 * BORE or not corner < folds[0] < folds[1] - 0.1 < folds[2] - 0.2 < back - 0.2:
+                return 1e3
+            found = clamped(place, tuple(folds))
+            return found if found > 0.0 else 1e3
+
+        least = min((minimize(times, start, method = 'Nelder-Mead', options = {'maxiter': 600}) for start in (
+            (0.0, 1.0, 3.0, 4.5), (0.0, 1.5, 2.5, 4.0), (1.0, 0.8, 2.0, 4.6))), key = lambda found: found.fun)
+        assert spread.times == pytest.approx(least.fun, rel = 0.02)
+
+    def testItScalesWithTheStrengthAndThePressure(self, spread):
+
+        again = leastSpread(self.under(), 2.0 * self.strength, 0.5 * PRESSURE, np.zeros(360))
+        assert again.times == pytest.approx(4.0 * spread.times, rel = 1e-6)
+
+    def testItReadsEitherWayRound(self, spread):
+
+        plain = scroll()
+        flipped = self.under(axial = -plain.axial[::-1], metal = plain.metal[::-1], opened = plain.opened[::-1], flange = plain.flange[::-1],
+                         gasSide = plain.gasSide[::-1], bore = plain.bore * [-1.0, 1.0], shell = plain.shell * [-1.0, 1.0])
+        assert leastSpread(flipped, self.strength, PRESSURE, np.zeros(360)).times == pytest.approx(spread.times, rel = 0.01)
+
+    def testALimitRulesItOutOrChangesNothing(self, spread):
+
+        given = (self.under(), self.strength, PRESSURE, np.zeros(360))
+        assert leastSpread(*given, under = 0.99 * spread.times) is None
+        assert leastSpread(*given, under = 1.2 * spread.times).times == pytest.approx(spread.times, rel = 1e-6)
+
+    def testAScrollHeldAtItsCrownDoesNotFold(self):
+
+        plain = scroll()
+        x, r = np.meshgrid(plain.axial, plain.radial, indexing = 'ij')
+        held = self.under(metal = np.where((np.abs(x) < 2.0) & (r > CENTER + BORE), PITCH, plain.metal))
+        assert leastSpread(held, self.strength, PRESSURE, np.zeros(360)) is None
+
+#----------------------------------------------------------------------#
 # -- What a pitch is made of -- #
 #----------------------------------------------------------------------#
 
@@ -269,9 +393,10 @@ class TestTheWidthsRoundTheAxis:
 @pytest.fixture(scope = 'module')
 def engine(tmp_path_factory):
 
-    '''The single-pass reference, with a volute at each end.'''
+    '''The single-pass reference with ribs and climbs a hot wall thick, and a volute at each end.'''
 
-    return runConfiguration(tmp_path_factory.mktemp('mouths'), makeRadiativeExtension = False)
+    return runConfiguration(tmp_path_factory.mktemp('mouths'), makeRadiativeExtension = False, infillThickness = 1.0e-3,
+                            climbWallThickness = None)
 
 def mouths(nozzle) -> dict:
 
@@ -344,8 +469,8 @@ class TestOnAnEngine:
         thicker.checkVoluteMouths()
         before, after = mouths(engine), mouths(thicker)
         assert after['outlet volute', 'yield'].value > before['outlet volute', 'yield'].value + 0.1
-        # The aft climb's wall stands on the gas wall at the tear already, which leaves it no room to thicken
-        assert after['inlet volute', 'yield'].value == pytest.approx(before['inlet volute', 'yield'].value, abs = 0.01)
+        # The aft climb's wall stands on the gas wall at the tear already, which leaves it little room to thicken
+        assert 0.0 <= after['inlet volute', 'yield'].value - before['inlet volute', 'yield'].value < 0.05
 
     def testAMouthUnderItsLoadIsWarnedOf(self, engine):
 
@@ -354,7 +479,7 @@ class TestOnAnEngine:
             engine.coolantInitialPressure, engine.coolantExitPressure))
         _, summary, warning = voluteMouths.checkVoluteMouths(harder)
         assert 'least margin -' in summary and warning.count('the margin of safety is -') == 2
-        assert warning.count('infillThickness') == warning.count('climbWallThickness') == 2
+        assert warning.count('infillThickness') == warning.count('climbWallThickness') == warning.count('voluteFOS') == 2
         assert 'extensionFlange' in warning and 'injectorFlange' in warning
 
     def testAThinnerClimbThanTheHotWallIsRefused(self, tmp_path):
@@ -376,32 +501,47 @@ class TestAgainstTheSlices:
 
     def testTheCheckErrsToTheSafeSide(self, compared):
 
-        ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'cured', 'clocking_deg')): entry['checked'] / entry['solved']
+        ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'inputs', 'clocking_deg')): entry['checked'] / entry['solved']
                   for entry in compared['slices']}
-        assert len(ratios) == 22 and 0.80 < min(ratios.values()) and max(ratios.values()) < 1.03
+        assert len(ratios) == 28 and 0.80 < min(ratios.values()) and max(ratios.values()) < 1.03
 
     def testTheWeakestPlaceOfEachScrollIsCloser(self, compared):
 
         # The least of the slices round a scroll is what the part holds, and the least of the check's is its margin
         stretches = {}
-        for entry in (one for one in compared['slices'] if not one['cured']):
-            stretches.setdefault((entry['engine'], entry['side'], entry['heldBy']), []).append((entry['solved'], entry['checked']))
-        assert len(stretches) == 6
+        for entry in compared['slices']:
+            stretches.setdefault((entry['engine'], entry['side'], entry['heldBy'], entry['inputs']), []).append(entry)
+        assert len(stretches) == 10
         for found in stretches.values():
-            solved, checked = (min(values) for values in zip(*found))
-            assert 0.90 < checked / solved < 1.03
+            solved, checked = (min(found, key = lambda entry: entry[key]) for key in ('solved', 'checked'))
+            # Ribs that part cannot draw in along the cut, which resists more than the plain tension the check counts
+            least = 0.82 if checked['way'] == 'spreading' else 0.90
+            assert least < checked['checked'] / solved['solved'] < 1.03
 
-    def testTheCureIsTheSolversToo(self, compared):
+    def testEveryEngineAsItShipsHoldsByTheSolverToo(self, compared):
 
-        # Ribs of 2 mm and a wall of 3 under the climbs: from under its own pressure to over the factor of 1.10, by either
-        cured = {entry['side']: entry for entry in compared['slices'] if entry['cured']}
-        assert set(cured) == {'inlet', 'outlet'}
-        for entry in cured.values():
-            assert min(entry['solved'], entry['checked']) > 1.3 and entry['checked'] == pytest.approx(entry['solved'], rel = 0.02)
+        # The yield factor of safety is 1.10. With ribs and climbs of 1 mm both examples' mouths give way under their own pressure
+        shipped = [entry for entry in compared['slices'] if entry['inputs'] == 'example']
+        assert {(entry['engine'], entry['side']) for entry in shipped} == {
+            ('novaSinglePass', 'inlet'), ('novaSinglePass', 'outlet'), ('methaloxBooster', 'outlet'), ('NOVANozzle', 'outlet')}
+        assert min(entry['solved'] for entry in shipped) > 1.3 and min(entry['checked'] for entry in shipped) > 1.2
+        thin = [entry for entry in compared['slices'] if entry['inputs'] == 'thin' and entry['clocking_deg'] == 30]
+        assert len(thin) == 4 and max(entry['solved'] for entry in thin) < 1.0
+
+    @pytest.mark.parametrize('name', ['novaSinglePass', 'methaloxBooster'])
+    def testTheExamplesCarryTheInputsTheirSlicesWereDrawnWith(self, name):
+
+        with open(os.path.join(repositoryRoot, 'src', 'NOVA', 'assets', 'examples', f'{name}.json'), encoding = 'utf-8') as handle:
+            config = json.load(handle)
+        inputs = ('infillThickness', 'ribSizing', 'ribMargin', 'climbWallThickness', 'voluteFOS')
+        assert tuple(config.get(key) for key in inputs) == {
+            'novaSinglePass': (2.0e-3, None, None, 3.0e-3, 1.5), 'methaloxBooster': (1.0e-3, 'sized', 1.3, 3.0e-3, 2.5)}[name]
 
     def testAFinerMeshTakesLittleOffIt(self, compared):
 
-        first = {f"{entry['engine']} {entry['side']} {entry['clocking_deg']}": entry['solved'] for entry in compared['slices']
-                 if entry['heldBy'] in ('jacket', 'flange') and not entry['cured']}
+        first = {f"{entry['engine']} {entry['side']} {entry['clocking_deg']}{', thicker' if entry['inputs'] == 'thicker' else ''}":
+                 entry['solved'] for entry in compared['slices']
+                 if (entry['heldBy'], entry['inputs']) in (('jacket', 'thin'), ('flange', 'thin'), ('neck', 'thicker'))}
+        assert len(compared['finer']) == 3
         for name, sizes in compared['finer'].items():
             assert 0.95 < min(sizes.values()) / first[name] <= 1.0
