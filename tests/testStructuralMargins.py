@@ -22,6 +22,7 @@ import glob
 import json
 import math
 import os
+import pickle
 import warnings
 from types import SimpleNamespace
 
@@ -953,6 +954,29 @@ class TestTheRibs:
 # -- On the engine -- #
 #----------------------------------------------------------------------#
 
+def ringWithBending(nozzle, shell) -> np.ndarray:
+
+    '''
+
+    The ring's margin on yield at every station with the hot wall's bending taken out of its share.
+
+    A rectangular section under a moment m and a force n, each over its own limit, yields through at
+    m + n^2 = 1, so the bending the coolant puts in the hot wall leaves it sqrt(1 - m) of its strength
+    for the ring's force.
+
+    '''
+
+    loads, spans = structuralMargins.ringLoads(nozzle), structuralMargins.channelSpans(nozzle)
+    wall, factor = loads['hotWall'], loads['factors'].onYield
+    hot = np.array([structuralMargins.strengths(loads['material'], value)[0] for value in loads['hotWallTemperature']])
+    cold = structuralMargins.strengths(loads['material'], loads['shellTemperature'])[0]
+    bending = np.array([structuralMargins.ligamentRatio(float(width / wall), float(corner / wall))[0] for width, corner in zip(*spans)])
+    moment = factor * (loads['coolantPressure'] - loads['gasPressure']) * bending / 1.5 / hot
+    stresses = structuralMargins.jacketStresses(loads['axial'], loads['gasRadius'], loads['gasPressure'], loads['channelDepth'],
+                                                wall, shell, loads['coolantPressure'], loads['beyond'])
+    strength = (hot * wall * np.sqrt(np.clip(1.0 - moment, 0.0, None)) + cold * shell) / (wall + shell)
+    return strength / (factor * np.ptp(np.vstack(stresses), axis = 0)) - 1.0
+
 class TestOnTheEngine:
 
     @pytest.fixture(scope = 'class')
@@ -1022,36 +1046,13 @@ class TestOnTheEngine:
         # The slack puts the thickest station over the uniform shell that just closes the margin
         assert float(volutes.shellThickness) < volutes.jacketShellNeeded < shell.max() < 1.05 * volutes.jacketShellNeeded
 
-    def ringWithBending(self, nozzle, shell):
-
-        '''
-
-        The ring's margin on yield at every station with the hot wall's bending taken out of its share.
-
-        A rectangular section under a moment m and a force n, each over its own limit, yields through at
-        m + n^2 = 1, so the bending the coolant puts in the hot wall leaves it sqrt(1 - m) of its strength
-        for the ring's force.
-
-        '''
-
-        loads, spans = structuralMargins.ringLoads(nozzle), structuralMargins.channelSpans(nozzle)
-        wall, factor = loads['hotWall'], loads['factors'].onYield
-        hot = np.array([structuralMargins.strengths(loads['material'], value)[0] for value in loads['hotWallTemperature']])
-        cold = structuralMargins.strengths(loads['material'], loads['shellTemperature'])[0]
-        bending = np.array([structuralMargins.ligamentRatio(float(width / wall), float(corner / wall))[0] for width, corner in zip(*spans)])
-        moment = factor * (loads['coolantPressure'] - loads['gasPressure']) * bending / 1.5 / hot
-        stresses = structuralMargins.jacketStresses(loads['axial'], loads['gasRadius'], loads['gasPressure'], loads['channelDepth'],
-                                                    wall, shell, loads['coolantPressure'], loads['beyond'])
-        strength = (hot * wall * np.sqrt(np.clip(1.0 - moment, 0.0, None)) + cold * shell) / (wall + shell)
-        return strength / (factor * np.ptp(np.vstack(stresses), axis = 0)) - 1.0
-
     def testTheShippedShellsSlackCoversTheHotWallsBending(self, volutes):
 
         shell = np.asarray(volutes.shellThicknessTrimmed, dtype = float)
-        assert np.all(self.ringWithBending(volutes, shell) >= 0.0)
+        assert np.all(ringWithBending(volutes, shell) >= 0.0)
         # A shell sized with no slack comes up short by about 0.015
         bare = structuralMargins.jacketShellProfile(**structuralMargins.ringLoads(volutes), floor = float(volutes.shellThickness))
-        assert self.ringWithBending(volutes, bare).min() == pytest.approx(-0.0146, abs = 5e-4)
+        assert ringWithBending(volutes, bare).min() == pytest.approx(-0.0146, abs = 5e-4)
 
     def testTheShippedHotWallHoldsOnTheChannelsItWasBuiltWith(self, volutes):
 
@@ -1102,3 +1103,59 @@ class TestOnTheEngine:
         assert thick.wallThickness > 1.3 * thin.wallThickness
         walls = [margin for margin in volutes.structuralMargins if margin.check == 'wall under pressure' and margin.body.endswith('line')]
         assert structuralMargins.worst(walls).value == pytest.approx(0.0, abs = 1e-6)
+
+#----------------------------------------------------------------------#
+# -- On the examples -- #
+#----------------------------------------------------------------------#
+
+# Each example's thinnest shell given [mm], the margin it is sized to [-], and the shell that makes [mm]
+exampleShells = {'novaSinglePass': (2.0, 0.02, 2.00, 3.94), 'methaloxBooster': (2.0, 0.05, 2.00, 11.88),
+                 'hydroloxVulcain': (2.0, 0.07, 2.15, 16.15), 'ssmeNozzle': (7.5, 0.02, 7.50, 32.91),
+                 'keroloxF1': (5.0, 0.09, 5.00, 31.92)}
+
+@pytest.mark.parametrize('name', list(exampleShells))
+class TestTheExamples:
+
+    def shipped(self, name) -> dict:
+
+        with open(os.path.join(repositoryRoot, 'src', 'NOVA', 'assets', 'examples', f'{name}.json'), encoding = 'utf-8') as handle:
+            return json.load(handle)
+
+    def solved(self, name):
+
+        '''
+
+        The example's solved nozzle from the cooling showcase's runs. They are local outputs and not in the
+        repository, so the test is skipped without one, or where its inputs are not the example's.
+
+        '''
+
+        stem = os.path.join(repositoryRoot, 'featureShowcase', 'coolingRuns', name)
+        if not os.path.isfile(stem + '.pkl') or not os.path.isfile(stem + '.json'):
+            pytest.skip(f'{name}.pkl is a local showcase run and is not in this checkout')
+        with open(stem + '.json', encoding = 'utf-8') as handle:
+            run = json.load(handle)
+        # What the showcase sets for itself, none of which the jacket reads
+        own = ('_title', '_comment', 'plotsEnabled', 'export', 'plumeAmbientPressure', 'plumeFieldReach', 'filename')
+        config = self.shipped(name)
+        if {key: run.get(key) for key in config if key not in own} != {key: config[key] for key in config if key not in own}:
+            pytest.skip(f'{name}.pkl was solved with other inputs than the example has')
+        with open(stem + '.pkl', 'rb') as handle:
+            return pickle.load(handle)
+
+    def testItsShellIsSizedToItsRing(self, name):
+
+        config, (floor, margin, _, _) = self.shipped(name), exampleShells[name]
+        assert (config['shellSizing'], config['shellThickness'], config['shellMargin']) == ('sized', pytest.approx(1e-3 * floor), margin)
+
+    def testItsJacketHoldsEveryLoad(self, name):
+
+        nozzle, (_, margin, thinnest, thickest) = self.solved(name), exampleShells[name]
+        shell = np.asarray(nozzle.shellThicknessTrimmed, dtype = float)
+        assert (1e3 * shell.min(), 1e3 * shell.max()) == (pytest.approx(thinnest, abs = 0.02), pytest.approx(thickest, abs = 0.02))
+        held = [entry for entry in nozzle.structuralMargins if entry.body in ('jacket', 'hot wall')]
+        assert {entry.body for entry in held} == {'jacket', 'hot wall'} and structuralMargins.worst(held).value >= 0.0
+        ring = structuralMargins.jacketStationMargins(**structuralMargins.ringLoads(nozzle), shell = shell)
+        assert ring.min() == pytest.approx(margin, abs = 1e-6)
+        # The slack covers the hot wall's bending between the channels
+        assert np.all(ringWithBending(nozzle, shell) >= 0.0)
