@@ -465,19 +465,21 @@ The check finds the least load that takes the part apart, in three ways. One sid
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.55 | +1.31 |
+| Shipped engine, outlet | +0.50 | +1.24 |
 | Shipped engine, inlet manifold | +1.78 | +3.12 |
-| Single-pass example, inlet | +0.19 | +0.77 |
-| Single-pass example, outlet | +0.16 | +0.74 |
+| Single-pass example, inlet | +0.12 | +0.68 |
+| Single-pass example, outlet | +0.06 | +0.58 |
 | Methalox example, outlet | +0.15 | +0.66 |
 
-On 28 slices of the fused part the check gives 0.73 to 1.01 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
+On 28 slices of the fused part the check gives 0.80 to 1.08 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
 
-The check reads a scroll's outline at 40 points and takes the wall at a fold from the point before it, which is too coarse where the ribs tear. On an outline 32 times finer the shipped outlet holds +0.50 on yield, the single pass's inlet +0.12 and its outlet +0.06. The other two do not move. With fillets on, a roofed bore's rounded apex spreads the points farther apart, and the shipped outlet reads +0.39 where the finer outline gives +0.49.
+The shipped engine's outlet with no flange beside it is the one mouth the check puts over the solver, by 5 to 8 percent. The solver takes it to 1.59 times its pressure.
+
+The check reads the section on a raster a fifth of the hot wall fine, and the scroll's outlines a cell at a time. Finer cells, more places round the scroll, more folds and finer channels each move the outlets' margins and the single pass's inlet by 0.015 at the most. Finer channels take the shipped inlet manifold to +1.89.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 
-Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm leave the two examples at -0.38 to -0.43, giving way under their own pressure. What each ships with:
+Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm leave the two examples at -0.41 to -0.45, giving way under their own pressure. What each ships with:
 
 | Example | Ribs | Under the climb | Scroll sized to | Jacket spends |
 | --- | --- | --- | --- | --- |
@@ -486,7 +488,9 @@ Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` wit
 
 The methalox outlet stands at 18 MPa, so it needs all three. Ribs of 2 mm throughout would spend 3.9 MPa. Sized ones are thick at the chamber end only.
 
-What is left: how often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
+What is left:
+- How often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
+- The tension in a wall that folds. The pressure stretches the scroll's wall as it bends, which leaves less of its strength for the fold. The check counts the fold at its full strength, which is why it stands over the solver on the shipped outlet.
 
 ### S17. Structural jacket of a second alloy
 
