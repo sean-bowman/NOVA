@@ -51,6 +51,9 @@ Where nothing but channels with corners is cut from the jacket, one wedge of it 
 are sewn together (`ExactPart._sewnFromOnePitch`). Cutting them all, the boolean ran past forty
 minutes on the SSME-like example's 390 channels.
 
+The part's mark goes on last and is built onto its face, as holes in the face with the letters' sides and tops
+sewn to them (`ExactPart._built`). The boolean now and then drops a letter from an engine's part without an error.
+
 **The checks.** A part that fails any of them is not written.
 
     networks    The coolant's passages, united on their own, fall into the networks the circuit has:
@@ -141,7 +144,8 @@ longestMarkEdge = 2.0           # [mm] of a facet of the part's mark
 markReach = 2.5                 # [mm] either side of a mark's face its surface is looked for in
 markHeightTolerance = 0.005     # [mm] of the exact part's surface from a mark's drawn height
 markTolerance = 0.01            # [-] of the volume a mark should have, over what the mesh's chords account for
-markAttempts, markNudge = 4, 0.01 # times the exact kernel joins the mark, and how far round it is moved each time [mm]
+markFit = 1.0e-3                # [mm] a mark's face may lie off the part's for the mark to be built onto it
+markAttempts, markNudge = 4, 0.01 # times the exact kernel joins a mark it cannot build on, and how far round it is moved each time [mm]
 largestFilled = 1.0             # [mm^3] of a hollow shut in where bodies cross, that is filled with metal
 faceTolerance = 0.01            # [mm] how near the jacket's end face a channel's end lies to open there
 childFlag = '--fuse-part'       # the argument that starts the standalone build as the child
@@ -1608,11 +1612,12 @@ class ExactPart:
 
         '''
 
-        The part's mark joined to it or cut from it, after everything else: it touches one face.
+        The part's mark put on it or cut into it, after everything else: it touches one face, and is built onto it (`_built`).
 
-        The boolean can leave a letter out, or beside the part as a solid of its own, and say nothing. Which letter depends
-        on where its edges fall to the last digits, so a mark that did not come out whole is joined again a hundredth of a
-        millimeter round the axis. One that never does is left for `buildPart`'s checks to name.
+        One that runs over an edge of the face, as over the jacket's seam, is joined by the boolean. That can leave a letter
+        out, or beside the part as a solid of its own, or drop metal elsewhere, and say nothing. Which it does depends on where
+        the edges fall to the last digits, so a mark that did not come out whole is joined again a hundredth of a millimeter
+        round the axis. One that never does is left for `buildPart`'s checks to name.
 
         '''
 
@@ -1622,15 +1627,148 @@ class ExactPart:
         mark, bare = self.bodies.mark, self.shape
         if mark is None:
             return self
-        solids = len(_shapesOf(bare, TopAbs_SOLID))
+        built = self._built(mark)
+        if built is not None:
+            self.shape = built
+            return self
+        solids, size = len(_shapesOf(bare, TopAbs_SOLID)), sizesOf(bare)[0]
+        expected = markedVolume(mark) if mark.raised else -markedVolume(mark)
         for attempt in range(markAttempts):
             placed = replace(mark, angle = mark.angle + attempt * markNudge / mark.radius)
             self.shape = self._boolean(BRepAlgoAPI_Fuse() if mark.raised else BRepAlgoAPI_Cut(), [bare], self._wrapped(placed))
-            if len(_shapesOf(self.shape, TopAbs_SOLID)) == solids and np.all(markedOffsets(self.shape, mark)[0] < markHeightTolerance):
+            if (len(_shapesOf(self.shape, TopAbs_SOLID)) == solids and np.all(markedOffsets(self.shape, mark)[0] < markHeightTolerance)
+                    and abs((sizesOf(self.shape)[0] - size) / expected - 1.0) < markTolerance):
                 break
         return self
 
+    def _built(self, body: Wrapped):
+
+        '''
+
+        The part with a mark built onto the face it stands on, or None where one face does not hold all of it.
+
+        No boolean is asked. The mark's outlines lie inside one face and cross none of its edges, so nothing has to be
+        intersected: each outline becomes a hole in the face, the pieces' sides and tops are sewn to the holes, and what is
+        sewn takes the face's place in the part.
+
+        '''
+
+        from OCP.BRep import BRep_Tool
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Sewing
+        from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+        from OCP.BRepFill import BRepFill
+        from OCP.BRepTools import BRepTools_ReShape
+        from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+        from OCP.gp import gp_Pnt, gp_Pnt2d
+        from OCP.IntTools import IntTools_FClass2d
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_SHELL, TopAbs_SOLID
+        from OCP.TopLoc import TopLoc_Location
+        from OCP.TopoDS import TopoDS
+
+        middle = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, body.place(*np.zeros((3, 1)))[0]))).Vertex()
+        host = min(map(TopoDS.Face, _shapesOf(self.shape, TopAbs_FACE)),
+                   key = lambda face: BRepExtrema_DistShapeShape(middle, face).Value())
+        surface, location = BRep_Tool.Surface_s(host), TopLoc_Location()
+        # The surface as the face holds it, before the face is moved to its place
+        held = BRep_Tool.Surface_s(host, location)
+        within, projection = IntTools_FClass2d(host, 1e-7), GeomAPI_ProjectPointOnSurf()
+
+        def onHost(flat: np.ndarray) -> np.ndarray | None:
+
+            '''Places of the drawing in the face's own coordinates, or None where one is off the face.'''
+
+            found = []
+            for point in body.place(flat[:, 0], flat[:, 1], np.zeros(len(flat))):
+                projection.Init(gp_Pnt(*map(float, point)), surface)
+                if projection.NbPoints() == 0 or projection.LowerDistance() > markFit:
+                    return None
+                found.append(projection.LowerDistanceParameters())
+                if within.Perform(gp_Pnt2d(*found[-1])) != TopAbs_IN:
+                    return None
+            return np.array(found)
+
+        above = self._markSurface(body, body.outer if body.raised else body.inner)
+        sewing, holed = BRepBuilderAPI_Sewing(1e-5), BRepBuilderAPI_MakeFace(TopoDS.Face(host.Oriented(TopAbs_FORWARD)))
+        places = []
+        for piece in drawingOf(body).decompose():
+            feet, tops = [], []
+            for ring in map(np.asarray, piece.to_polygons()):
+                feetAt, between = onHost(ring), onHost(0.5 * (ring + np.roll(ring, -1, axis = 0)))
+                if feetAt is None or between is None:
+                    return None
+                places.append(feetAt)
+                # A line of the drawing has to be one in the face's coordinates as well
+                straight = 0.5 * (feetAt + np.roll(feetAt, -1, axis = 0))
+                if any(surface.Value(*map(float, one)).Distance(surface.Value(*map(float, other))) > markFit
+                       for one, other in zip(straight, between)):
+                    return None
+                low, foot = _outlined(feetAt, surface, held, location)
+                high, top = _outlined(np.column_stack([np.pi + ring[:, 0] / body.radius, ring[:, 1]]), above)
+                for lower, upper in zip(low, high):
+                    sewing.Add(BRepFill.Face_s(lower, upper))
+                feet.append((foot, feetAt))
+                tops.append(top)
+            face = BRepBuilderAPI_MakeFace(above, tops[0], True)
+            for hole in tops[1:]:
+                face.Add(hole)
+            sewing.Add(face.Face())
+            # A hole runs clockwise in the face's coordinates, whichever way those run along the drawing
+            foot, corners = feet[0]
+            after = np.roll(corners, -1, axis = 0)
+            clockwise = np.sum(corners[:, 0] * after[:, 1] - after[:, 0] * corners[:, 1]) < 0.0
+            holed.Add(foot if clockwise else TopoDS.Wire(foot.Reversed()))
+            # The face shows again inside a letter's own hollows
+            for foot, _ in feet[1:]:
+                sewing.Add(BRepBuilderAPI_MakeFace(surface, foot, True).Face())
+        # One over the seam has places at both ends of the face's coordinates
+        if surface.IsUPeriodic() and np.ptp(np.vstack(places)[:, 0]) > 0.5 * surface.UPeriod():
+            return None
+        ground = holed.Face().Oriented(host.Orientation())
+        sewing.Add(ground)
+        sewing.Perform()
+
+        sewn = sewing.SewedShape()
+        if len(_shapesOf(sewn, TopAbs_SHELL)) != 1:
+            return None
+        # The sewer turns the faces to agree with one another, which may be against the part
+        ground = sewing.ModifiedSubShape(ground)
+        ways = [face.Orientation() for face in _shapesOf(sewn, TopAbs_FACE) if face.IsSame(ground)]
+        if len(ways) != 1:
+            return None
+        if ways[0] != host.Orientation():
+            sewn = sewn.Reversed()
+        change = BRepTools_ReShape()
+        change.Replace(host, sewn)
+        shape = change.Apply(self.shape)
+        whole = (len(_shapesOf(shape, TopAbs_SOLID)) == len(_shapesOf(self.shape, TopAbs_SOLID))
+                 and all(BRep_Tool.IsClosed_s(shell) for shell in _shapesOf(shape, TopAbs_SHELL))
+                 and np.all(markedOffsets(shape, body)[0] < markHeightTolerance))
+        return shape if whole else None
+
     # -- Building bodies -- #
+
+    def _markSurface(self, body: Wrapped, height: float):
+
+        '''
+
+        The surface of revolution at a height off a mark's face, in angle [rad] and distance along the face's outline [mm].
+
+        Its seam stands half a turn from the drawing's middle, which is at an angle of pi on it.
+
+        '''
+
+        from OCP.Geom import Geom_SurfaceOfRevolution
+        from OCP.gp import gp_Trsf
+
+        spline = body.profile(height)
+        knots, multiplicities = np.unique(spline.t, return_counts = True)
+        surface = Geom_SurfaceOfRevolution(_profileCurve({
+            'controlAxial': spline.c[:, 0], 'controlRadial': spline.c[:, 1], 'knots': knots, 'multiplicities': multiplicities,
+            'degree': spline.k}), self.axis)
+        rotation = gp_Trsf()
+        rotation.SetRotation(self.axis, body.angle - np.pi)
+        surface.Transform(rotation)
+        return surface
 
     def _wrapped(self, body: Wrapped) -> list:
 
@@ -1643,46 +1781,20 @@ class ExactPart:
 
         '''
 
-        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid,
-                                        BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing)
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
         from OCP.BRepFill import BRepFill
-        from OCP.BRepLib import BRepLib
-        from OCP.Geom import Geom_SurfaceOfRevolution
-        from OCP.Geom2d import Geom2d_Line
-        from OCP.gp import gp_Dir2d, gp_Pnt2d, gp_Trsf
         from OCP.TopAbs import TopAbs_SHELL
-        from OCP.TopLoc import TopLoc_Location
         from OCP.TopoDS import TopoDS
 
-        surfaces = []
-        for height in (body.inner, body.outer):
-            spline = body.profile(height)
-            knots, multiplicities = np.unique(spline.t, return_counts = True)
-            surfaces.append(Geom_SurfaceOfRevolution(_profileCurve({
-                'controlAxial': spline.c[:, 0], 'controlRadial': spline.c[:, 1], 'knots': knots, 'multiplicities': multiplicities,
-                'degree': spline.k}), self.axis))
-        # Drawn half a turn from the surfaces' seam and then turned to its place
-        rotation = gp_Trsf()
-        rotation.SetRotation(self.axis, body.angle - np.pi)
-        placed, solids = TopLoc_Location(rotation), []
+        surfaces, solids = [self._markSurface(body, height) for height in (body.inner, body.outer)], []
         for piece in drawingOf(body).decompose():
             sewing, wires = BRepBuilderAPI_Sewing(1e-4), ([], [])
-            for ring in piece.to_polygons():
-                corners = np.column_stack([np.pi + np.asarray(ring)[:, 0] / body.radius, np.asarray(ring)[:, 1]])
-                pairs = ([], [])
-                for start, stop in zip(corners, np.roll(corners, -1, axis = 0)):
-                    length = float(np.linalg.norm(stop - start))
-                    line = Geom2d_Line(gp_Pnt2d(*map(float, start)), gp_Dir2d(*map(float, (stop - start) / length)))
-                    for edges, surface in zip(pairs, surfaces):
-                        edge = BRepBuilderAPI_MakeEdge(line, surface, 0.0, length).Edge()
-                        BRepLib.BuildCurve3d_s(edge)
-                        edges.append(edge)
-                for side, edges in enumerate(pairs):
-                    wire = BRepBuilderAPI_MakeWire()
-                    for edge in edges:
-                        wire.Add(edge)
-                    wires[side].append(wire.Wire())
-                for lower, upper in zip(*pairs):
+            for ring in map(np.asarray, piece.to_polygons()):
+                corners = np.column_stack([np.pi + ring[:, 0] / body.radius, ring[:, 1]])
+                (low, foot), (high, top) = (_outlined(corners, surface) for surface in surfaces)
+                wires[0].append(foot)
+                wires[1].append(top)
+                for lower, upper in zip(low, high):
                     sewing.Add(BRepFill.Face_s(lower, upper))
             for surface, outlines in zip(surfaces, wires):
                 face = BRepBuilderAPI_MakeFace(surface, outlines[0], True)
@@ -1693,7 +1805,7 @@ class ExactPart:
             shells = _shapesOf(sewing.SewedShape(), TopAbs_SHELL)
             if len(shells) != 1 or not TopoDS.Shell(shells[0]).Closed():
                 raise FusedPartError(f'A piece of the {body.name} does not sew into a closed solid.', check = 'exact bodies')
-            solids.append(_facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid()).Moved(placed))
+            solids.append(_facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid()))
         return solids
 
     def _measured(self, body):
@@ -1897,6 +2009,41 @@ class ExactPart:
         writer.Transfer(self.shape, STEPControl_StepModelType.STEPControl_AsIs)
         if writer.Write(path) != IFSelect_ReturnStatus.IFSelect_RetDone:
             raise FusedPartError(f'The exact kernel could not write {os.path.basename(path)}.', check = 'files')
+
+def _outlined(corners: np.ndarray, surface, held = None, location = None) -> tuple:
+
+    '''
+
+    A ring of straight lines in a surface's own coordinates, as its edges and their wire.
+
+    Parameters:
+    -----------
+    corners : numpy.ndarray
+        The ring's corners (n, 2), the last not the first.
+    surface : Geom_Surface
+        What they lie on.
+    held, location : Geom_Surface, TopLoc_Location
+        The same surface as a face holds it and where that face is moved to, for edges that go into the face.
+
+    '''
+
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+    from OCP.BRepLib import BRepLib
+    from OCP.Geom2d import Geom2d_Line
+    from OCP.gp import gp_Dir2d, gp_Pnt2d
+
+    edges, wire = [], BRepBuilderAPI_MakeWire()
+    for start, stop in zip(corners, np.roll(corners, -1, axis = 0)):
+        length = float(np.linalg.norm(stop - start))
+        line = Geom2d_Line(gp_Pnt2d(*map(float, start)), gp_Dir2d(*map(float, (stop - start) / length)))
+        edge = BRepBuilderAPI_MakeEdge(line, surface, 0.0, length).Edge()
+        BRepLib.BuildCurve3d_s(edge)
+        if held is not None:
+            BRep_Builder().UpdateEdge(edge, line, held, location, 1e-7)
+        edges.append(edge)
+        wire.Add(edge)
+    return edges, wire.Wire()
 
 def _facingOut(shape):
 
