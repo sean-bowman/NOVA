@@ -729,6 +729,15 @@ def testTheHeadlineRepeatsTheTablesNumbers():
     assert (numbers['length']['value'], numbers['exitDiameter']['value']) == ('1200.0', '600.0')
     assert numbers['length']['view'] == 'contour' and 'peakWall' not in numbers
 
+@pytest.mark.parametrize('peak, tone', [(799.0, ''), (800.079, ''), (800.081, 'warn'), (812.0, 'warn')])
+def testTheHeadlineWarnsPastWhatTheSizingSettlesTo(peak, tone):
+    '''The search leaves a sized station within 0.01 percent of its limit, 0.08 K at 800 K, which is not over it.'''
+    nozzle = _nozzleStandIn()
+    nozzle.makeCoolingChannels, nozzle.maxWallTemperature = 'on', 800.0
+    nozzle.channelThermalResults = {'metalWallTemperature': [500.0, peak, 650.0]}
+    numbers = {number['key']: number for number in analysis.headline(nozzle)}
+    assert (numbers['peakWall']['value'], numbers['peakWall']['tone']) == (f'{peak:.1f}', tone)
+
 def testAShowcaseJacketsHeadlineReadsItsLimitAndPasses():
     nozzle = _showcase('NOVANozzle')
     table = analysis.resultTable(nozzle)

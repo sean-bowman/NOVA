@@ -655,7 +655,7 @@ def checkCoolantCeilings(state, results: dict) -> None:
     # the cold wall inherits that tolerance through the effective target it is folded into
     searchTolerance = 0.0
     if getattr(state, 'channelSizingMode', 'thermal') == 'thermal' and specified(state, 'maxWallTemperature'):
-        searchTolerance = 1.0e-4 * float(state.maxWallTemperature)
+        searchTolerance = wallTolerance * float(state.maxWallTemperature)
 
     ceilings = (
         ('temperature', 'maxCoolantTemperature', 'bulk coolant', 0.0,
@@ -806,6 +806,7 @@ def reportSizingResult(state, results: dict) -> None:
     print(profileConfigurationBlock(document))
 
 DEFAULTSPLITLENGTH = 4.0      # [parent pitches]
+wallTolerance = 1.0e-4        # [-] of the wall temperature limit, how near it a sized station settles
 
 def channelSplitBlend(state, xWall, rWall) -> np.ndarray:
 
@@ -1652,8 +1653,7 @@ def solveChannelRadii(state, geometry, thermal):
             '''
 
             # ---------- Dynamic step-sizing settings ---------- #
-            targetToleranceFraction = 0.0001    # 0.01%
-            tempTolerance = targetToleranceFraction * maxWallTemperature
+            tempTolerance = wallTolerance * maxWallTemperature
 
             # Smooth ramp for step fraction; maps normalized error to change fraction
             minChangeFraction = 0.0001          # 0.01% step when very close to target
