@@ -674,7 +674,7 @@ def leastOpening(section: MouthSection, strength: np.ndarray, pressure: float, p
     --------
     Split | None
         None where nothing goes under `under`, where nothing is free to move, or where the pressure alone bursts the scroll's wall first,
-        which its own margin is for (`structuralMargins.voluteMargins`). `way` is the one that does more of the loads' work.
+        which its own margin is for (`structuralMargins.voluteMargins`). `way` is the one whose ribs do more of the work.
 
     '''
 
@@ -744,8 +744,8 @@ def leastOpening(section: MouthSection, strength: np.ndarray, pressure: float, p
     if not shares.any() or under is not None and times >= under:
         return None
 
-    # The one that does more of the loads' work is told of
-    work = shares * against[:, 3]
+    # The one whose metal does more of the work is told of. The loads can work against the ribs alone and still pull through the wall
+    work = shares * against[:, 4]
     way = max(('tearing', 'spreading'), key = lambda name: sum(done for done, (kind, _) in zip(work, known) if kind == name))
     told = max((entry for entry in zip(work, known) if entry[1][0] == way), key = lambda entry: entry[0])[1][1]
     if way == 'tearing':

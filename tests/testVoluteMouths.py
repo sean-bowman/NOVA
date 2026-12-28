@@ -471,6 +471,13 @@ class TestSpreading:
         # With no pull on the jacket the ribs outlast the wall, which gives way to the pressure as a tube does
         assert leastOpening(self.under(), self.strength, PRESSURE, 0.0, ways = ('spreading',)) is None
 
+    def testAJacketThatPushesBackStillSpreads(self):
+
+        # Pushed together hard enough, the loads on the ribs alone work against their parting, and the scroll's wall pulls them apart
+        weak = np.where(np.arange(320) * 0.05 < 3.5, 0.2, 1.0) * self.strength
+        eased, pushed = (leastOpening(self.under(), weak, PRESSURE, pull, ways = ('spreading',)) for pull in (-120.0, -160.0))
+        assert pushed.way == 'spreading' and pushed.times > 1.2 * eased.times and len(pushed.path) > 1
+
     def testAScrollHeldAtItsCrownDoesNotFold(self):
 
         plain = scroll()
