@@ -597,10 +597,10 @@ def createApp(session: RunSession | None = None, warm: bool = True) -> FastAPI:
 
     def _running(run: int | None) -> bool:
 
-        '''Whether `run` is the run in progress.'''
+        '''Whether `run` is the run in progress. One that has ended and is kept is not, though the session is still closing it.'''
 
         session = app.state.session
-        return run is not None and session.busy and session.state['runId'] == run
+        return run is not None and session.busy and session.state['runId'] == run and session.record(run) is None
 
     @app.get('/api/views')
     def viewIndex(run: int | None = None) -> dict:

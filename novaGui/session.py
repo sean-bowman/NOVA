@@ -793,13 +793,15 @@ class RunSession:
             self._stageHistory = self._progress.durations()
             self._lastStages = self._progress.stageList()
             self._lastRunId = runId
-        self.partial = None
-        with self._lock:
-            # A cancelled or failed run leaves the last good result in place for the views
-            if record.ok or self.result is None or not self.result.ok:
-                self.result = record
         if record.ok:
+            # Its result shows once it is among the kept runs, so whoever sees it can draw it
             self.adopt(record)
+        else:
+            # A cancelled or failed run leaves the last good result in place for the views
+            with self._lock:
+                if self.result is None or not self.result.ok:
+                    self.result = record
+        self.partial = None
         if sweep is not None:
             pointState = 'done' if record.ok else ('cancelled' if state == 'cancelled' else 'failed')
             self._settle([(sweep, pointState, runId if record.ok else None, '' if record.ok else record.error)])
