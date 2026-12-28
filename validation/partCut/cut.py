@@ -12,7 +12,8 @@ the volute. A channel that leans round the wall is straightened onto its slice's
 no injector's flange gets a plain neck on the gas side to hold it by.
 
 The kernel can lose a body from a join or miss a cut and say nothing. The volume, joined and cut, is held to the mesh kernel's within
-half a percent, and the cuts are made again with the channels' seams elsewhere until it is right.
+half a percent, and the cuts are made again with the channels' seams elsewhere until it is right. A sliver that a cut opens between two
+bodies is filled, as the part fills the hollow it is a piece of.
 
 Run in NOVA's environment on a run whose blends are on and whose lines are drawn:
 
@@ -114,6 +115,65 @@ def mirrored(shape):
     across.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)))
     return BRepBuilderAPI_Transform(shape, across, True).Shape()
 
+def slivers(shape, planes: list, largest: float) -> tuple:
+
+    '''The sets of faces that touch no others but at the planes and come to less than `largest` [mm^2], and the faces on the planes.'''
+
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from OCP.TopoDS import TopoDS
+
+    flat, walls, found = [], [], []
+    for face in fusedPart._shapesOf(shape, TopAbs_FACE):
+        places = (BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)) for vertex in fusedPart._shapesOf(face, TopAbs_VERTEX))
+        corners = np.array([[place.X(), place.Y(), place.Z()] for place in places])
+        onOne = any(np.all(np.abs((corners - point) @ inward) < 1e-3) for point, inward in planes)
+        (flat if onOne else walls).append((face, fusedPart._shapesOf(face, TopAbs_EDGE)))
+    while walls:
+        group = [walls.pop()]
+        for _, edges in group:
+            beside = [wall for wall in walls if any(edge.IsSame(other) for edge in wall[1] for other in edges)]
+            walls = [wall for wall in walls if not any(wall is other for other in beside)]
+            group += beside
+        if sum(fusedPart.sizesOf(face)[1] for face, _ in group) < largest:
+            found.append(group)
+    return found, flat
+
+def withoutSlivers(shape, planes: list, largest: float = 0.5):
+
+    '''
+
+    A cut solid with every sliver filled whose walls come to less than `largest` [mm^2].
+
+    The part fills the hollows that bodies crossing at a shallow angle shut in. A cut opens one to its plane, where it is a hole and
+    no longer a hollow.
+
+    '''
+
+    from OCP.BRepTools import BRepTools_ReShape
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_WIRE
+
+    if not slivers(shape, planes, largest)[0]:
+        return shape
+    # Each body leaves its own face on a plane. Joined into one, the sliver is a hole in it
+    joined = ShapeUpgrade_UnifySameDomain(shape, False, True, False)
+    joined.Build()
+    (found, flat), mended = slivers(joined.Shape(), planes, largest), BRepTools_ReShape()
+    for group in found:
+        rims = [edge for _, edges in group for edge in edges]
+        for face, _ in group:
+            mended.Remove(face)
+        for face, _ in flat:
+            for wire in fusedPart._shapesOf(face, TopAbs_WIRE):
+                if any(edge.IsSame(rim) for edge in fusedPart._shapesOf(wire, TopAbs_EDGE) for rim in rims):
+                    mended.Remove(wire)
+    filled = mended.Apply(joined.Shape())
+    if not fusedPart._isValid(filled) or abs(fusedPart.sizesOf(filled)[0] / fusedPart.sizesOf(shape)[0] - 1.0) > 1e-4:
+        raise RuntimeError('a sliver is more than a hole in the planes it is cut by')
+    print(f'filled {len(found)} slivers of less than {largest} mm^2', flush = True)
+    return filled
+
 class WedgePart(fusedPart.ExactPart):
 
     '''
@@ -176,7 +236,7 @@ class WedgePart(fusedPart.ExactPart):
             self.shape = joined
             for tools in (bores, channels)[::1 if attempt % 2 == 0 else -1]:
                 self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], tools)
-            self.shape, _ = fusedPart._withoutSpecks(self.shape)
+            self.shape = withoutSlivers(fusedPart._withoutSpecks(self.shape)[0], planes)
             if not off(self.shape, part, 'cut'):
                 return
         raise RuntimeError('the exact kernel has missed a cut')

@@ -48,7 +48,7 @@ stretches = (('ti', 'novaSinglePass', 'jacket', 'lined', 'thin', 'inlet', (30, 9
              ('me', 'methaloxBooster', 'neck', 'cured', 'example', 'outlet', (30, 90, 150)))
 # What raises a margin. For each engine, its runs' folders with their ribs, the input that is varied and its values, and what is held
 levers = (('novaSinglePass', (('lined', '1 mm ribs'), ('rib15', '1.5 mm ribs'), ('cured', '2 mm ribs')),
-           'climbWallThickness', (1.0e-3, 1.5e-3, 2.0e-3, 2.5e-3, 3.0e-3, 4.0e-3), {}),
+           'climbWallThickness', (1.0e-3, 1.5e-3, 2.0e-3, 2.5e-3, 3.0e-3, 4.0e-3), {'voluteFOS': 1.75}),
           ('methaloxBooster', (('plain', '1 mm ribs'), ('rib15', '1.5 mm ribs'), ('cured', 'sized ribs, 1.3 margin')),
            'voluteFOS', (1.5, 2.0, 2.5, 3.0), {'climbWallThickness': 3.0e-3, 'outletLineFitting': 'off'}))
 pictured = ('ti30', 'tf30', 'me30')

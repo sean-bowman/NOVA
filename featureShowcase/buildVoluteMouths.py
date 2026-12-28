@@ -49,10 +49,10 @@ def drawMouth(axis, held, prefix: str, way: str, title: str):
         axis.plot(*folds, ls = 'none', marker = 'o', ms = 7, mfc = style.panel, mec = style.ink, mew = 1.6)
 
     if way == 'tearing':
-        # A tear: the hinge, its foot, its top, and the scroll's far fold and near one
-        hinge, foot, top, far, near = path
+        # Down the tear to its foot and across to the hinge, from which the wall folds round to the other side
+        hinge, foot, top = path
         axis.plot(*np.stack([top, foot, hinge], axis = -1), **line)
-        drawFolds(np.stack([hinge, near, far], axis = -1))
+        drawFolds(np.vstack([hinge, held[f'{prefix}Folds']]).T)
     elif way == 'spreading':
         # From where it last comes into the metal, up to the bore
         along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis = 0), axis = 1))])
