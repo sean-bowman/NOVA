@@ -67,7 +67,7 @@ The kernel is OpenCASCADE through OCP, with manifold3d beside it, both under an 
 - **Both kernels take the same surfaces,** the fits each body's own STEP file carries. OpenCASCADE's part is the STEP file. manifold3d's is the STL, at a chord of 0.02 mm, and it carries every feature the exact solid does, S3's blends among them, since each is a body both kernels fuse.
 - **No body shares a face with another where the exact kernel would have to find it.** OpenCASCADE's boolean returns a wrong answer without an error on surfaces that coincide or nearly do: the jacket joined to its outlet shroud came back as the jacket alone. Bodies of revolution that share an edge are spliced into one outline, meshes that share a face are stitched, and a channel that opens through the jacket's end face is carried on smoothly past it.
 - **A section with corners enters as one face a side, each on a surface of its own,** since the boolean does nothing, and says nothing, on a face with a crease in it, and loses about one crossing in fifty between faces that share a creased surface.
-- **The joined metal is held to the mesh kernel's size and closed surfaces before anything is cut from it.** Where two rings' seams stand in one plane and cross at a small angle, the boolean can drop a piece and say nothing: one fillet beside the inlet volute cost the part 660 cm³. It can also leave a hole through a joint that has none. The metal is joined all at once, and again with the seams turned to other places round the axis where the two kernels differ by 0.1 percent or by a surface. After that it is joined a body at a time. Each step is held to the mesh kernel's union of the same bodies, and one that comes out wrong is done again with that body's seam elsewhere.
+- **The joined metal is held to the mesh kernel's size and closed surfaces before anything is cut from it.** Where two rings' seams stand in one plane and cross at a small angle, the boolean can drop a piece and say nothing: one fillet beside the inlet volute cost the part 660 cm³. It can also leave a hole through a joint that has none, or an edge loose in a face. A fillet of 40 mm³ on 25 million shows in neither the volume nor the surfaces if it goes missing, so every body that shows on the mesh kernel's metal has to show on the exact one. The metal is joined all at once, and again with the seams turned to other places round the axis where the two kernels differ by 0.1 percent, by a surface or by a body, or the exact kernel finds its own shape unsound. After that it is joined a body at a time. Each step is held to the mesh kernel's union of the same bodies, and one that comes out wrong is done again with that body's seam elsewhere.
 - **One pitch of passages is joined once, held to the mesh kernel's, and turned.** Two round passages that cross on their axes, as a port and its channel do, are where the exact kernel most often fails; the join is tried again with the section seams moved round until it is right. The pitches are then cut ten at a time. On the shipped engine without its roofs, skirts and datums that holds the peak to 3.3 GB, where one cut takes 7.4 GB.
 - **A jacket with nothing but cornered channels is cut once and sewn.** One wedge of it, between the middles of two lands, loses its one channel, and its copies are sewn round the axis. The SSME-like example's 390 rectangular channels take half a minute this way; cut from the whole jacket they ran past forty minutes.
 - **The export runs in a process of its own,** for a little over five minutes on the shipped engine.
@@ -136,7 +136,7 @@ A union leaves a sharp corner wherever two bodies meet: a volute against the she
 
 Each fillet is what a ball leaves as it rolls along the corner, drawn as a body of its own that both kernels fuse with the metal before the passages are cut. Neither kernel has to find an edge and round it, so the two still build the same part and still check each other. A volute's sections lie in planes through the axis, so the ball beside one is stood in each section's own plane. Beside a line it is stood in half planes through the line's axis. The fillet's arc runs into each surface at 5 degrees instead of tangent to it, because the kernels lose a tangent crossing.
 
-Its edges are sunk a few hundredths of a millimeter, so they have to follow the metal that closely between the places the ball is stood at. An edge that comes out leaves a slit behind it, which each kernel closes or not by its own rounding. The ball beside a volute is therefore stood in sections of the surface the kernels build, drawn to 0.01 mm, and at more places wherever an edge comes within 0.02 mm of the open. Two surfaces meshed to 0.01 mm, as the part is once the kernels differ, cannot stray that far apart. A corner can also jump. The shipped engine's outlet volute sinks its 45 degree flat through the jacket's 45 degree shoulder, and within half a degree round the axis the corner goes 8 mm from the shoulder's foot to its top. There is no corner in between to round, so the fillet goes under the metal at the one and comes up at the other.
+Its edges are sunk a few hundredths of a millimeter, so they have to follow the metal that closely between the places the ball is stood at. An edge that comes out leaves a slit behind it, which each kernel closes or not by its own rounding. The ball beside a volute is therefore stood in sections of the surface the kernels build, drawn to 0.01 mm, and at more places wherever an edge comes within 0.02 mm of the open. Two surfaces meshed to 0.01 mm, as the part is once the kernels differ, cannot stray that far apart. A corner can also jump. The shipped engine's outlet volute sinks its 45 degree flat through the jacket's 45 degree shoulder, and within half a degree round the axis the corner goes 8 mm from the shoulder's foot to its top. There is no corner in between to round, so the fillet stops with a flat end a step short of the jump and starts again past it. It stops as well where it would stand less than 0.03 mm over its corner. A surface drawn across the jump buckles, and the exact kernel cannot close the curves a buckled face cuts. On the example engines a fillet stops twice round its volute at the most, and the corner is left sharp for 3 to 11 mm at each. All of them join at the first attempt. So do 40 scrolls sunk through a shoulder, 24 at other heights, rates and radii and 16 nudged by a rounding error.
 
 The radius leaves no more than `blendStressFactor` of the corner's stress concentration, 2 by default. Peterson's charts cover a flat bar with a square shoulder, and the corners here are open 50 to 155 degrees, so the factors come from a finite-element solution of a wall on a thick body that repeats the charts' bar within 5 percent ([validation/blends](../validation/blends/README.md)). A fillet that faces the plate past the overhang limit stops at half the largest hole that prints without support. None is drawn under 1 mm. `blendRadius` sets one radius for all.
 
@@ -465,19 +465,21 @@ The check finds the least load that takes the part apart, in three ways. One sid
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.55 | +1.31 |
+| Shipped engine, outlet | +0.50 | +1.24 |
 | Shipped engine, inlet manifold | +1.78 | +3.12 |
-| Single-pass example, inlet | +0.19 | +0.77 |
-| Single-pass example, outlet | +0.16 | +0.74 |
+| Single-pass example, inlet | +0.12 | +0.68 |
+| Single-pass example, outlet | +0.06 | +0.58 |
 | Methalox example, outlet | +0.15 | +0.66 |
 
-On 28 slices of the fused part the check gives 0.73 to 1.01 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
+On 28 slices of the fused part the check gives 0.80 to 1.08 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
 
-The check reads a scroll's outline at 40 points and takes the wall at a fold from the point before it, which is too coarse where the ribs tear. On an outline 32 times finer the shipped outlet holds +0.50 on yield, the single pass's inlet +0.12 and its outlet +0.06. The other two do not move. With fillets on, a roofed bore's rounded apex spreads the points farther apart, and the shipped outlet reads +0.39 where the finer outline gives +0.49.
+The shipped engine's outlet with no flange beside it is the one mouth the check puts over the solver, by 5 to 8 percent. The solver takes it to 1.59 times its pressure.
+
+The check reads the section on a raster a fifth of the hot wall fine, and the scroll's outlines a cell at a time. Finer cells, more places round the scroll, more folds and finer channels each move the outlets' margins and the single pass's inlet by 0.015 at the most. Finer channels take the shipped inlet manifold to +1.89.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 
-Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm leave the two examples at -0.38 to -0.43, giving way under their own pressure. What each ships with:
+Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm leave the two examples at -0.41 to -0.45, giving way under their own pressure. What each ships with:
 
 | Example | Ribs | Under the climb | Scroll sized to | Jacket spends |
 | --- | --- | --- | --- | --- |
@@ -486,7 +488,9 @@ Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` wit
 
 The methalox outlet stands at 18 MPa, so it needs all three. Ribs of 2 mm throughout would spend 3.9 MPa. Sized ones are thick at the chamber end only.
 
-What is left: how often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
+What is left:
+- How often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
+- The tension in a wall that folds. The pressure stretches the scroll's wall as it bends, which leaves less of its strength for the fold. The check counts the fold at its full strength, which is why it stands over the solver on the shipped outlet.
 
 ### S17. Structural jacket of a second alloy
 

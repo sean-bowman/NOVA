@@ -70,7 +70,8 @@ sewn to them (`ExactPart._built`). The boolean now and then drops a letter from 
                 metal is compared before any passage is cut and the part after. Where they differ
                 the mesh is refined first, to `finestChord` at most: chords open slivers between
                 surfaces that graze, and a finer mesh closes them (`refinedUntil`). Metal that still
-                differs is joined again, and at last a body at a time with every step compared.
+                differs is joined again, and at last a body at a time with every step compared. So is metal
+                without a face of a body that shows on the mesh kernel's.
     size        Their volumes and surface areas agree. A mesh inscribed in a curved surface encloses
                 less than the surface does, by an amount known for every body on its own, so the mesh
                 part's volume is corrected by what its bodies lose and held to `volumeTolerance`.
@@ -140,6 +141,7 @@ seamAttempts = 2                # [-] times the exact kernel joins the metal at 
 stepAttempts = 5                # [-] times it joins one body to the rest, its seam elsewhere each time, where it could not at once
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
 flatTolerance = 5.0e-3          # [mm] a corner of a flat drawing may move by when its polygons are joined
+leastShown = 1.0                # [mm^2] of a metal body on the mesh kernel's surface, for the exact kernel to show it too
 longestMarkEdge = 2.0           # [mm] of a facet of the part's mark
 markReach = 2.5                 # [mm] either side of a mark's face its surface is looked for in
 markHeightTolerance = 0.005     # [mm] of the exact part's surface from a mark's drawn height
@@ -539,7 +541,7 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
 
     # -- The fillets where one body meets another -- #
     if finished:
-        metal += [blend.body for blend in getattr(nozzle, 'jointBlends', None) or [] if blend.body is not None]
+        metal += [body for blend in getattr(nozzle, 'jointBlends', None) or [] for body in blend.bodies]
 
     # -- The datums, on the end face that stands on the plate and on the shell -- #
     if finished and getattr(nozzle, 'printDatums', 'off') == 'on':
@@ -1228,11 +1230,11 @@ class MeshPart:
 
         return np.asarray(solid.to_mesh64().tri_verts)
 
-    def facetOrigins(self) -> tuple:
+    def facetOrigins(self, solid = None) -> tuple:
 
         '''
 
-        The part's mesh and the body each facet came from.
+        The part's mesh, or another solid's of this kernel, and the body each facet came from.
 
         Returns:
         --------
@@ -1242,12 +1244,22 @@ class MeshPart:
 
         '''
 
-        mesh = self.part.to_mesh64()
+        mesh = (self.part if solid is None else solid).to_mesh64()
         triangles = np.asarray(mesh.tri_verts, dtype = np.int64)
         # Runs of facets from one original, `run_index` counting triangle corners
         starts = np.asarray(mesh.run_index, dtype = np.int64) // 3
         origins = np.repeat(np.asarray(mesh.run_original_id, dtype = np.int64), np.diff(starts))
         return np.asarray(mesh.vert_properties)[:, :3], triangles, origins
+
+    def shown(self, solid) -> set:
+
+        '''The names of the bodies with more than `leastShown` of a solid's surface.'''
+
+        vertices, triangles, origins = self.facetOrigins(solid)
+        a, b, c = (vertices[triangles[:, k]] for k in range(3))
+        found, owner = np.unique(origins, return_inverse = True)
+        areas = np.bincount(owner, 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis = 1))
+        return {self.origins[int(each)][0] for each, area in zip(found, areas) if area > leastShown}
 
     def surfaces(self) -> list:
 
@@ -1444,7 +1456,7 @@ class ExactPart:
 
         self.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0))
         self.bodies, self.report = bodies, report
-        self.bodyVolumes, self.bodyAreas = {}, {}
+        self.bodyVolumes, self.bodyAreas, self.shown = {}, {}, set()
 
         report('Building the exact bodies')
         self.pitch = [self._measured(body) for body in bodies.pitch]
@@ -1452,10 +1464,11 @@ class ExactPart:
         self.supports = [self._measured(body) for body in bodies.supports]
         trims = [self._measured(body) for body in bodies.trims]
 
-        # The boolean can drop a piece of a body where two seams cross at a small angle, or leave a hole through it, and say
-        # nothing. The metal is held to the mesh kernel's size and closed surfaces, and fused again with its seams elsewhere
-        # where it is not, then a body at a time
+        # The boolean can drop a body, or a piece of one where two seams cross at a small angle, or leave a hole through it, and
+        # say nothing. The metal is held to the mesh kernel's size and closed surfaces and to the bodies that show on it, and
+        # fused again with its seams elsewhere where it is not, then a body at a time
         self.mesh, meshes = mesh, [mesh]
+        shown = set() if mesh is None else mesh.shown(mesh.metal) & {body.name for body in bodies.metal}
         for attempt in range(1 if mesh is None else seamAttempts):
             if attempt == 0:
                 metal = [self._measured(body) for body in bodies.metal]
@@ -1468,7 +1481,8 @@ class ExactPart:
                 if mesh is None:
                     raise
                 continue
-            if mesh is None or (self._sameSize(mesh, mesh.metal, self.shape, bodies.metal) and self._sameSurfaces(meshes)):
+            if mesh is None or (shown <= self.shown and self._sameSize(mesh, mesh.metal, self.shape, bodies.metal)
+                                and self._sameSurfaces(meshes) and _isValid(self.shape)):
                 break
         else:
             self._fuseInTurn(mesh, trims)
@@ -1480,7 +1494,9 @@ class ExactPart:
 
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 
-        self.shape = self._boolean(BRepAlgoAPI_Fuse(), metal[:1], metal[1:])
+        joining = BRepAlgoAPI_Fuse()
+        self.shape = self._boolean(joining, metal[:1], metal[1:])
+        self.shown = {body.name for body, solid in zip(self.bodies.metal, metal) if len(metal) == 1 or _shows(joining, solid, self.shape)}
         self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
         self.shape, self.filled = _withoutSpecks(self.shape)
         self.metalSurfaces = exactSurfaces(self.shape)
@@ -1492,7 +1508,8 @@ class ExactPart:
         `_fuse` with the bodies joined one after another, each held to what the mesh kernel makes of it and the ones before.
 
         Two shapes at a time is slower than all at once and goes wrong far less often. Where it does, that one body is
-        joined again with its seam elsewhere.
+        joined again with its seam elsewhere. A fillet is too small a share of the metal for its loss to tell in the volume,
+        so each body that shows on the mesh kernel's union has to show on the exact one.
 
         '''
 
@@ -1501,16 +1518,20 @@ class ExactPart:
         shape, union, self.filled = None, None, []
         for place, body in enumerate(self.bodies.metal):
             union = mesh.metalSolids[place] if union is None else mesh._union([union, mesh.metalSolids[place]])
+            shows = body.name in mesh.shown(union)
             surfaces, kept = meshSurfaces(mesh._facets(mesh._withoutSpecks(union)[0])), None
             for attempt in range(stepAttempts):
-                solid = self._measured(turnedSeam(body, attempt, place))
+                solid, joining = self._measured(turnedSeam(body, attempt, place)), BRepAlgoAPI_Fuse()
                 try:
-                    joined, filled = _withoutSpecks(solid if shape is None else self._boolean(BRepAlgoAPI_Fuse(), [shape], [solid]))
+                    joined = solid if shape is None else self._boolean(joining, [shape], [solid])
                 except FusedPartError:
                     continue
+                if shows and shape is not None and not _shows(joining, solid, joined):
+                    continue
+                joined, filled = _withoutSpecks(joined)
                 if not self._sameSize(mesh, union, joined, self.bodies.metal[:place + 1]):
                     continue
-                same = exactSurfaces(joined) == surfaces
+                same = exactSurfaces(joined) == surfaces and _isValid(joined)
                 if same or kept is None:
                     kept = joined, filled
                 if same:
@@ -2154,16 +2175,46 @@ def _thinEdges(shape) -> None:
             builder.UpdateEdge(edge, onFace, face, tolerance)
         builder.Range(edge, first, last)
 
-def _shapesOf(shape, kind) -> list:
+def _mapped(shape, kind):
 
-    '''The distinct sub-shapes of one kind.'''
+    '''The kernel's own index of a shape's distinct sub-shapes of one kind.'''
 
     from OCP.OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as ShapeMap
     from OCP.TopExp import TopExp
 
     found = ShapeMap()
     TopExp.MapShapes_s(shape, kind, found)
+    return found
+
+def _shapesOf(shape, kind) -> list:
+
+    '''The distinct sub-shapes of one kind.'''
+
+    found = _mapped(shape, kind)
     return [found.FindKey(index) for index in range(1, found.Extent() + 1)]
+
+def _isValid(shape) -> bool:
+
+    '''Whether the exact kernel finds a shape sound: no edge left loose in a face, no boundary open or crossing itself.'''
+
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    return bool(BRepCheck_Analyzer(shape).IsValid())
+
+def _shows(operation, shape, result) -> bool:
+
+    '''
+
+    Whether a boolean's result has a face, or a piece of one, of a shape it was given.
+
+    The faces are looked for in the result. The operation's own word on which it deleted leaves out those it lost.
+
+    '''
+
+    from OCP.TopAbs import TopAbs_FACE
+
+    held = _mapped(result, TopAbs_FACE)
+    return any(held.Contains(image) for face in _shapesOf(shape, TopAbs_FACE) for image in (list(operation.Modified(face)) or [face]))
 
 def sizesOf(shape) -> tuple:
 
@@ -2489,7 +2540,6 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
 
     '''
 
-    from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 
     from .printPreparation import checkPrint
@@ -2533,7 +2583,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
             f'The two kernels\' parts differ in size: volume by {100.0 * volumeError:+.4f} % and area by '
             f'{100.0 * areaError:+.4f} %, against {100.0 * volumeTolerance:g} % and {100.0 * areaTolerance:g} %.',
             check = 'size')
-    if not BRepCheck_Analyzer(shape).IsValid():
+    if not _isValid(shape):
         raise FusedPartError('OpenCASCADE finds the exact part invalid.', check = 'validity')
     marking = None if bodies.mark is None else checkMarking(shape, bodies.mark, mesh)
 

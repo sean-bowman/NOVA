@@ -232,7 +232,7 @@
             "name": "Volute mouth margins",
             "status": "crossCheck",
             "reference": "NOVA's own limit analysis of slices of the fused part in Gmsh and CalculiX (validation/partCut); closed forms for a bar pulled, sheared and opened by pressure",
-            "result": "The check is the least load that takes the part apart where the channels open into a volute. On 28 slices round four scrolls of three engines it gives 0.73 to 1.01 of the load the solution collapses at. The search repeats the closed forms, and the other two ways the same mechanisms worked by hand.",
+            "result": "The check is the least load that takes the part apart where the channels open into a volute. On 28 slices round four scrolls of three engines it gives 0.80 to 1.08 of the load the solution collapses at. The search repeats the closed forms, and the other two ways the same mechanisms worked by hand.",
             "gap": "A printed volute on its jacket taken to burst. The strain at the ribs' ends as a mouth is filled again and again is not counted.",
             "sources": [
                 {"path": "src/NOVA/voluteMouths.py", "quote": "**Cross-checked, not validated.**"},

@@ -14,8 +14,13 @@ Beside a line it is stood in half planes through the line's axis, touching the l
 section is the ball's arc, closed through one point buried in the metal past the corner. The arc runs into each surface
 at 5 degrees rather than tangent to it, which gives the kernels a crossing they can find. Its two edges end one to three
 hundredths of a millimeter under the surface. One that came out between two stations would leave a slit, so beside a
-volute the stations are as many as it takes to keep both edges in metal, and where the corner jumps the fillet passes
-under it.
+volute the stations are as many as it takes to keep both edges in metal.
+
+**Where the corner jumps** the fillet stops, with a flat end a step short of the place, and another starts past it. A flat of
+a volute that sinks through one of the jacket's lies for a moment in the same plane, and the corner goes from one end of it
+to the other all at once. There is no corner in between to round. A surface drawn across it would have to turn from one
+corner to the next within half a degree, which no spline does without buckling, and the exact kernel cannot close the
+curves a buckled face cuts. It stops as well where it would be a film under 0.03 mm thick.
 
 **The size** leaves no more than a set share of stress concentration, `blendStressFactor`. The factor is the greatest
 stress on the fillet over the nominal stress of a wall that stands on a thick body, pulled or bent, whichever is more.
@@ -48,7 +53,8 @@ shaft. No strain measured on a filleted joint of a printed engine was found. The
 even along the corner, so where the pressure bends what the wall stands on a fillet can carry more than the factor times
 the wall's nominal stress. A finite-element solution of the shipped engine's outlet (`validation/partCut`) has the line's
 crotch at 0.6 of that and the volute's forward fillet, on a 3 mm neck past the scroll, at 1.5. Thermal strain and the
-surface a printer leaves are not counted.
+surface a printer leaves are not counted. Between a stop and the next start the corner is as sharp as the union leaves it,
+over 3 to 11 mm on the example engines, and neither the factor nor the life is counted there.
 
 ----------------------------------------------------------------------
 
@@ -88,7 +94,8 @@ followedTo = 0.01                   # [mm] how far a scroll drawn straight betwe
 finelyDrawn = 48                    # [-] places along a scroll, between two of the sections it was given by, its surface is taken at
 sunkTo = 0.02                       # [mm] of metal over the edges of a scroll's fillet between its stations, twice a refined mesh's chord
 closestStations = 0.5               # [mm] round the axis, between two stations of a scroll's fillet
-divedTo = 0.3                       # [mm] of metal over a scroll's fillet where its corner jumps
+thinnest = 0.03                     # [mm] a scroll's fillet stands over its corner; a thinner one is left out
+leastStations = 4                   # [-] of a fillet that stops, as many as a cubic along it takes
 sinkings = 12                       # [-] times a fillet's edges are looked at and sunk or given more stations
 leastRadius = 1.0                   # [mm] of a sized fillet; a printed corner is about this round without one
 seamShare = 0.21                    # [-] of the way round, from a body's own seam to the seam of the fillet beside it
@@ -686,6 +693,8 @@ class Blend:
         alloy with no fatigue curve on record, and for a standard flange's hub, which stands far under it.
     standard : bool
         True for a corner of a standard fitting, whose walls are the standard's.
+    stops : tuple
+        The stations it stops at, where the corner jumps. It starts again at the next one.
 
     '''
 
@@ -701,27 +710,32 @@ class Blend:
     length:    float = 0.0
     cycles:    float | None = None
     standard:  bool = False
+    stops:     tuple = ()
 
     @property
-    def body(self):
+    def bodies(self) -> list:
 
-        '''It as a body of the fused part, None where the bore carries it.'''
+        '''It as bodies of the fused part, one to each run between two stops; none where the bore carries it.'''
 
         from .fusedPart import Revolved, Swept
 
         # A fillet and the scroll, fitting or flange it lies on start at the same section, which would put their seams in
         # one plane, where edge meets edge at the crossing angle and the exact kernel can lose the piece between them
         if self.grid is None:
-            return None if self.pieces is None else Revolved(self.name, self.pieces, self.frame, 2.0 * np.pi * seamShare)
+            return [] if self.pieces is None else [Revolved(self.name, self.pieces, self.frame, 2.0 * np.pi * seamShare)]
+        corners = (1, len(self.grid) - 2)
+        if self.stops:
+            return [Swept(self.name if len(self.stops) == 1 else f'{self.name} {k}', self.grid[:, run], corners = corners)
+                    for k, run in enumerate(_runs(self.grid.shape[1] - 1, self.stops), 1)]
         turned = np.roll(self.grid[:, :-1], -int(seamShare * (self.grid.shape[1] - 1)), axis = 1)
-        return Swept(self.name, np.concatenate([turned, turned[:, :1]], axis = 1), ring = True, corners = (1, len(self.grid) - 2))
+        return [Swept(self.name, np.concatenate([turned, turned[:, :1]], axis = 1), ring = True, corners = corners)]
 
     def face(self, count: int = 73) -> np.ndarray | None:
 
-        '''Its visible face as a (points, stations, 3) grid [mm], between the two crossings.'''
+        '''Its visible face as a (points, stations, 3) grid [mm], between the two crossings, with a station of nan at each stop.'''
 
         if self.grid is not None:
-            return self.grid[2:2 + arcPoints]
+            return np.insert(self.grid[2:2 + arcPoints], [stop + 1 for stop in self.stops], np.nan, axis = 1)
         if self.pieces is None:
             return None
         axial, radial = (values[1:-1] for values in self.pieces[1])
@@ -931,7 +945,7 @@ def _around(axial: np.ndarray, radial: np.ndarray, angle: np.ndarray) -> np.ndar
 
     return np.stack([axial, radial * np.cos(angle), radial * np.sin(angle)], axis = -1)
 
-def _edgeDepths(grid: np.ndarray, onGround, scroll: Meridional, among: int = 6) -> tuple:
+def _edgeDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndarray:
 
     '''
 
@@ -939,8 +953,8 @@ def _edgeDepths(grid: np.ndarray, onGround, scroll: Meridional, among: int = 6) 
 
     Parameters:
     -----------
-    grid : numpy.ndarray
-        Its (points, stations, 3) sections [mm], the last station the first.
+    body : fusedPart.Swept
+        The fillet, or one run of it.
     onGround : callable
         A function of points in a meridional plane: their distance to what the scroll stands on and the way off it.
     scroll : Meridional
@@ -957,9 +971,9 @@ def _edgeDepths(grid: np.ndarray, onGround, scroll: Meridional, among: int = 6) 
 
     from scipy.interpolate import BSpline
 
-    from .fusedPart import Swept, sweptFit
+    from .fusedPart import sweptFit
 
-    fit = sweptFit(Swept('', grid, ring = True, corners = (1, len(grid) - 2)))
+    fit = sweptFit(body)
     given = np.asarray(fit['alongParameters'])
     places = (given[:-1, None] + np.diff(given)[:, None] * np.arange(among) / among).ravel()
     net = np.asarray(fit['net'])
@@ -969,63 +983,17 @@ def _edgeDepths(grid: np.ndarray, onGround, scroll: Meridional, among: int = 6) 
     off = np.minimum(onGround(flat)[0], _toPolygon(flat, scroll.at(np.arctan2(edges[:, 2], edges[:, 1])))[0])
     return -off.reshape(len(given) - 1, among, 2).max(axis = (1, 2))
 
-def _divedAcross(angles: np.ndarray, sections: np.ndarray, jumps: np.ndarray, onGround, scroll: Meridional, stops: int = 3) -> tuple:
+def _runs(count: int, jumps: tuple) -> list:
 
-    '''
+    '''The stations of a closed loop between one jump and the next, each jump named by the station before it.'''
 
-    A scroll's fillet with the places where its corner jumps crossed under the metal.
-
-    Where a flat of the scroll sinks through one of the jacket's the two are nearly one plane, and the corner goes from
-    one end of it to the other all at once. There is no corner in between to round. A fillet drawn straight across would
-    run along both faces, so it goes down into the metal behind the one corner and comes up at the other.
-
-    Parameters:
-    -----------
-    angles : numpy.ndarray
-        Of the fillet's stations about the axis [rad], one turn, the last the first a turn on.
-    sections : numpy.ndarray
-        Its (stations, points, 2) sections [mm].
-    jumps : numpy.ndarray
-        Whether the corner jumps from each station to the next.
-    onGround : callable
-        A function of points in a meridional plane: their distance to what the scroll stands on and the way off it.
-    scroll : Meridional
-        The scroll.
-    stops : int
-        Sections drawn under the metal across a jump.
-
-    Returns:
-    --------
-    tuple
-        The angles and sections with those under the metal among them, and the station each stands at or past.
-
-    '''
-
-    found, places, owner = [], [], []
-    for k, section in enumerate(sections):
-        found.append(section)
-        places.append(angles[k])
-        owner.append(k)
-        if not jumps[k]:
-            continue
-        after = sections[(k + 1) % len(sections)]
-        for share in np.arange(1, stops + 1) / (stops + 1.0):
-            at, across = angles[k] + share * (angles[k + 1] - angles[k]), section + share * (after - section)
-            off = _onPolygons([_closed(scroll.at(np.array([at]))[0])])
-            # Down is from the middle of its face to its buried point
-            down = across[0] - across[len(across) // 2]
-            down = down / max(float(np.linalg.norm(down)), 1e-30)
-            for deep in np.linspace(0.0, 6.0, 25):
-                moved = across + deep * down
-                if np.minimum(onGround(moved)[0], off(moved)[0]).max() < -divedTo:
-                    found.append(moved)
-                    places.append(at)
-                    owner.append(k)
-                    break
-    return np.append(places, angles[-1]), np.array(found), np.array(owner)
+    jumps = [int(jump) for jump in jumps]
+    if not jumps:
+        return [np.arange(count)]
+    return [np.arange(before + 1, after + 1) % count for before, after in zip(jumps, (*jumps[1:], jumps[0] + count))]
 
 def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, settings: BlendSettings,
-               stations: np.ndarray | None = None) -> list:
+               stations: np.ndarray | None = None, refused: list | None = None) -> list:
 
     '''
 
@@ -1045,18 +1013,22 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
         What they are sized to.
     stations : numpy.ndarray | None
         The angles round the axis the ball is stood at first, one turn of them [rad]; None for the scroll's own.
+    refused : list | None
+        Takes a sentence for a side whose fillet would be under `thinnest` all the way round.
 
     Returns:
     --------
     list
-        A `Blend` for its aft side and one for its forward side.
+        A `Blend` for its aft side and one for its forward side, less any refused.
 
     Raises:
     -------
     BlendError
-        Where a section does not meet the ground on both sides.
+        Where a section does not meet the ground on both sides, or where a side is refused and there is no list to say so.
 
     '''
+
+    from .fusedPart import Swept
 
     onGround, blends = _onPolygons(ground), []
     first = scroll.angles if stations is None else stations
@@ -1081,6 +1053,12 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
         bodies = (onGround, _onPolygons([polygon]))
         return _section(center, *(-off(center[None])[1][0] for off in bodies), size, bodies, sunk)
 
+    def thickness(polygon: np.ndarray, section: np.ndarray) -> float:
+
+        '''How far a fillet's face stands off both bodies at most [mm].'''
+
+        return float(np.minimum(onGround(section[2:-2])[0], _onPolygons([polygon])(section[2:-2])[0]).max())
+
     for label, end in (('aft', -1.0), ('forward', 1.0)):
 
         def draw(radius: np.ndarray, hints: list | None = None, every: int = 1) -> tuple:
@@ -1103,21 +1081,25 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
         (_, _, _, places), radius, openAngle, factor, limit = _sized(settings, walls, draw)
 
         # The fillet is drawn at more places wherever, between two, its edge comes near the surface or its corner runs along
-        # a body faster than the scroll turns. An edge in the open leaves a slit behind it a few hundredths of a millimeter
-        # wide, that each kernel closes or not by its own rounding. Where the places are as close as they get the edges
-        # beside the slit are sunk deeper, and a corner that still jumps is crossed under the metal
+        # a body faster than the scroll turns, and on both sides of those. An edge in the open leaves a slit behind it a few
+        # hundredths of a millimeter wide, that each kernel closes or not by its own rounding. Where the places are as close
+        # as they get the edges beside the slit are sunk deeper, and at a corner that still jumps the fillet stops. Its end is
+        # the last place but one: an end in the plane where the two flats are one lies along the curve they cross in
         angles, polygons, sunk, stuck = first, list(sections), np.full(len(places), 1.5 * sunkTo), np.zeros(len(places), dtype = bool)
         drawn = [section(*each) for each in zip(polygons, places, radius, sunk)]
+        thin = np.array([thickness(*each) < thinnest for each in zip(polygons, drawn)])
         for tried in range(sinkings):
             moved = np.linalg.norm(np.roll(places, -1, axis = 0) - places, axis = 1)
-            close = stuck | (np.diff(angles) * places[:, 1] <= 2.0 * closestStations)
-            across, whole, owner = _divedAcross(angles, np.array(drawn), (moved > longestStep) & close, onGround, scroll)
-            grid = _around(whole[..., 0].T, whole[..., 1].T, across[:-1])
-            grid = np.concatenate([grid, grid[:, :1]], axis = 1)
-            under = np.full(len(places), np.inf)
-            np.minimum.at(under, owner, _edgeDepths(grid, onGround, scroll))
+            close, bare = stuck | (np.diff(angles) * places[:, 1] <= 2.0 * closestStations), thin & np.roll(thin, -1)
+            wide = ((moved > longestStep) | (thin != np.roll(thin, -1))) & ~bare
+            jumps, whole, under = np.nonzero(wide & close | bare)[0], np.array(drawn), np.full(len(places), np.inf)
+            grid, corners = _around(whole[..., 0].T, whole[..., 1].T, angles[:-1]), (1, whole.shape[1] - 2)
+            runs = [run[1:-1] if len(jumps) else np.append(run, 0) for run in _runs(len(places), jumps)]
+            runs = [run for run in runs if len(run) >= leastStations]
+            for run in runs:
+                under[run[:-1]] = _edgeDepths(Swept('', grid[:, run], ring = not len(jumps), corners = corners), onGround, scroll)
             shallow = under < sunkTo
-            between = (shallow | (moved > longestStep)) & ~close
+            between = (shallow | wide | np.roll(wide, 1) | np.roll(wide, -1)) & ~close & ~bare
             if tried == sinkings - 1 or not (shallow.any() or between.any()):
                 break
             for k in np.nonzero(shallow & close)[0]:
@@ -1133,6 +1115,7 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
                     center, (_, _, opened) = stood(polygon, size, halfway, lambda found: min(
                         found, key = lambda place: float(np.linalg.norm(place - halfway))))
                     drawn.insert(k + 1, section(polygon, center, size, least))
+                    thin = np.insert(thin, k + 1, thickness(polygon, drawn[k + 1]) < thinnest)
                 except BlendError:
                     stuck[k] = True
                     continue
@@ -1140,10 +1123,20 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
                 angles, places = np.insert(angles, k + 1, angle), np.insert(places, k + 1, center, axis = 0)
                 radius, sunk = np.insert(radius, k + 1, size), np.insert(sunk, k + 1, least)
                 openAngle, stuck = np.insert(openAngle, k + 1, np.degrees(opened)), np.insert(stuck, k + 1, False)
-        centers = _around(*places.T, angles[:-1])
-        # A section under the metal carries the radius and angle of the one before it
-        blends.append(Blend(f'{name} {label} blend', radius[owner], openAngle[owner], np.interp(across[:-1], scroll.angles, wall), factor,
-                            limit, grid, length = _length(np.vstack([centers, centers[:1]]))))
+        if not runs:
+            sentence = f'the {name} has no corner on its {label} side deep enough to round'
+            if refused is None:
+                raise BlendError(sentence)
+            refused.append(sentence)
+            continue
+        centers, stops = _around(*places.T, angles[:-1]), ()
+        length = sum(_length(centers[run]) for run in runs)
+        if len(jumps):
+            kept = np.sort(np.concatenate(runs))
+            stops = tuple(np.nonzero(np.isin(kept, [run[-1] for run in runs]))[0].tolist())
+            grid, angles, radius, openAngle = grid[:, kept], np.append(angles[kept], angles[-1]), radius[kept], openAngle[kept]
+        blends.append(Blend(f'{name} {label} blend', radius, openAngle, np.interp(angles[:-1], scroll.angles, wall), factor, limit,
+                            np.concatenate([grid, grid[:, :1]], axis = 1), length = length, stops = stops))
     return blends
 
 def _length(points: np.ndarray) -> float:
@@ -1334,7 +1327,13 @@ def _meridional(blend: Blend) -> Meridional:
 
     angles = np.unwrap(np.arctan2(blend.grid[..., 2].mean(axis = 0), blend.grid[..., 1].mean(axis = 0)))
     grid = np.stack([blend.grid[..., 0], np.hypot(blend.grid[..., 1], blend.grid[..., 2])], axis = -1)
-    return Meridional(angles, grid.transpose(1, 0, 2))
+    sections = grid.transpose(1, 0, 2)
+    # Between a stop and the next start it is a speck at the buried point, which nothing outside the metal can touch
+    for stop in blend.stops[::-1]:
+        ends, gap = sections[[stop, stop + 1]], angles[stop + 1] - angles[stop]
+        sections = np.insert(sections, stop + 1, ends[:, :1] + 1e-3 * (ends - ends[:, :1]), axis = 0)
+        angles = np.insert(angles, stop + 1, angles[[stop, stop + 1]] + 1e-3 * gap * np.array([1.0, -1.0]))
+    return Meridional(angles, sections)
 
 def _tubeProfile(body, origin: np.ndarray, along: np.ndarray, low: float, high: float) -> np.ndarray:
 
@@ -1501,7 +1500,7 @@ def buildBlends(nozzle) -> tuple:
         middle = -1e-3 * float(np.trapezoid(scroll.sections[..., 0].mean(axis = 1), scroll.angles)) / (2.0 * math.pi)
         wall = np.maximum(np.interp(share, np.linspace(0.0, 1.0, len(wall)), wall), 1e3 * shellAt(nozzle, middle))
         try:
-            rings = ringBlends(f'{side} volute', scroll, ground, wall, settings, stations)
+            rings = ringBlends(f'{side} volute', scroll, ground, wall, settings, stations, refused)
         except BlendError as error:
             refused.append(str(error))
             rings = []

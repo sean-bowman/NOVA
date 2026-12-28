@@ -27,7 +27,7 @@ from scipy.optimize import minimize
 from NOVA import voluteMouths
 from NOVA.errors import InvalidInputError
 from NOVA.geometryTools import parallelOffset
-from NOVA.voluteMouths import MouthSection, leastSplit, leastSpread, leastTear, openedRound
+from NOVA.voluteMouths import MouthSection, _fromEither, leastSplit, leastSpread, leastTear, openedRound
 from testDefectGuards import runConfiguration
 
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +94,32 @@ class TestParting:
         split = leastSplit(axial, radial, metal, opened, 200.0, 10.0, 1000.0, held = 500.0)
         assert (split.times, split.resistance) == pytest.approx((2.5, 2500.0), rel = 1e-9)
 
+    def testNoneMayStartIsNone(self):
+
+        assert leastSplit(*bar(), 200.0, 10.0, -np.inf) is None
+
+    @pytest.mark.parametrize('cell', [0.2, 0.1, 0.05])
+    def testCuttingTheNeckAndTheScrollAtOnceIsNoWayOfItsOwn(self, cell):
+
+        axial, radial = -8.0 + cell * (np.arange(round(16.0 / cell)) + 0.5), 50.0 + cell * (np.arange(round(10.0 / cell)) + 0.5)
+        x, r = np.meshgrid(axial, radial, indexing = 'ij')
+        # A block 10 mm tall that stands 3 mm off the gas side forward of x = 0, with a bore 2 mm tall through it, and a neck under it
+        bore = (np.abs(x) < 5.0) & (r > 56.0) & (r < 58.0)
+        metal, opened = np.where(((x < 0.0) | (r > 53.0)) & ~bore, 2.0, 0.0), np.where(bore, 2.0, 0.0)
+        gasSide, neck = axial < 0.0, round(0.6 / cell)
+        starts, pull = np.where(gasSide, 0, neck), np.where(gasSide, 1000.0, 0.0)
+        ring = np.array([[-5.0, 56.0], [5.0, 56.0], [5.0, 58.0], [-5.0, 58.0]])
+        section = MouthSection(axial, radial, metal, opened, np.zeros(metal.shape, dtype = bool), gasSide, starts, ring, ring,
+                               slice(0, len(axial)), 0.0)
+        fromGas, fromNeck = (leastSplit(axial, radial, widths, opened, 200.0, 10.0, pulled, rows)
+                             for widths, rows, pulled in _fromEither(section, metal, pull))
+        # 8 mm of metal against the pull and the bore's pressure, and 5 mm against the pressure alone. Rows run between cells' centers
+        assert fromGas.times == pytest.approx(200.0 * 2.0 * (8.0 - cell) / (1000.0 + 10.0 * 2.0 * 2.0), rel = 1e-3)
+        assert fromNeck.times == pytest.approx(200.0 * 2.0 * (5.0 - 0.5 * cell) / (10.0 * 2.0 * 2.0), rel = 1e-3)
+        # One surface through both the neck's root and the scroll would seem to take less, and the less the thinner the neck
+        both = leastSplit(axial, radial, metal, opened, 200.0, 10.0, pull, starts)
+        assert both.times < 0.8 * fromGas.times and both.path[0, 0] < 0.0 < both.path[np.argmax(both.path[:, 1] > 52.0), 0]
+
 #----------------------------------------------------------------------#
 # -- Tearing -- #
 #----------------------------------------------------------------------#
@@ -126,6 +152,13 @@ def scroll(**changes) -> MouthSection:
     return dataclasses.replace(MouthSection(
         axial, radial, metal, opened, np.zeros(metal.shape, dtype = bool), axial < -6.0, np.zeros(len(axial), dtype = int),
         [0.0, CENTER] + BORE * ring, [0.0, CENTER] + (BORE + WALL) * ring, slice(0, len(axial)), 0.0), **changes)
+
+def cut(outline: np.ndarray, times: int) -> np.ndarray:
+
+    '''The same outline with each of its edges cut in so many pieces.'''
+
+    steps = np.diff(outline, axis = 0)[:, None] * (np.arange(times) / times)[None, :, None]
+    return np.vstack([(outline[:-1, None] + steps).reshape(-1, 2), outline[-1:]])
 
 def worked(place: float, height: float, hinge: float) -> float:
 
@@ -223,6 +256,16 @@ class TestTearing:
         ring = (x >= EDGE + 1.0) & (r < FLOOR + 1.0)
         clear = scroll(metal = np.where(ring, PITCH, plain.metal), flange = ring)
         assert leastTear(clear, np.full((360, 320), STRENGTH), PRESSURE).times == pytest.approx(torn.times, rel = 1e-9)
+
+    def testTheOutlinesPointsDoNotSetIt(self):
+
+        # A shell with a skirt, whose corners stand far apart, and a bore of 24 sides
+        turn = np.linspace(0.0, 2.0 * math.pi, 25)
+        bore = np.column_stack([BORE * np.sin(turn), CENTER - BORE * np.cos(turn)])
+        shell = np.array([[-7.0, 3.8], [4.2, 3.8], [6.4, 7.0], [6.4, 12.0], [2.0, 15.4], [-3.0, 15.4], [-7.0, 12.0], [-7.0, 3.8]]) + [0.0, FLOOR]
+        strength = np.full((360, 320), STRENGTH)
+        few, many = (leastTear(scroll(bore = cut(bore, times), shell = cut(shell, times)), strength, PRESSURE).times for times in (1, 40))
+        assert few == pytest.approx(many, rel = 2e-3)
 
 #----------------------------------------------------------------------#
 # -- Spreading -- #
@@ -503,6 +546,18 @@ class TestOnAnEngine:
         # The aft climb's wall stands on the gas wall at the tear already, which leaves it little room to thicken
         assert 0.0 <= after['inlet volute', 'yield'].value - before['inlet volute', 'yield'].value < 0.05
 
+    @pytest.mark.parametrize('side', ['inlet', 'outlet'])
+    def testNeitherTheOutlinesPointsNorTheCellsSetTheMargin(self, engine, side, monkeypatch):
+
+        sections = voluteMouths.mouthSections(engine, side, 2)
+        margins = voluteMouths.mouthMargins(engine, side, sections)[0]
+        finer = [dataclasses.replace(section, bore = cut(section.bore, 16), shell = cut(section.shell, 16)) for section in sections]
+        for margin, again in zip(margins, voluteMouths.mouthMargins(engine, side, finer)[0]):
+            assert again.value == pytest.approx(margin.value, abs = 0.003)
+        monkeypatch.setattr(voluteMouths, 'cellsThroughWall', 8)
+        for margin, again in zip(margins, voluteMouths.mouthMargins(engine, side, voluteMouths.mouthSections(engine, side, 2))[0]):
+            assert again.value == pytest.approx(margin.value, abs = 0.02)
+
     def testAMouthUnderItsLoadIsWarnedOf(self, engine):
 
         harder = copy.copy(engine)
@@ -530,13 +585,15 @@ class TestAgainstTheSlices:
         with open(os.path.join(repositoryRoot, 'validation', 'partCut', 'results', 'mouths.json'), encoding = 'utf-8') as handle:
             return json.load(handle)
 
-    def testTheCheckErrsToTheSafeSide(self, compared):
+    def testTheCheckStandsNearTheSolver(self, compared):
 
         ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'inputs', 'clocking_deg')): entry['checked'] / entry['solved']
                   for entry in compared['slices']}
-        assert len(ratios) == 28 and 0.72 < min(ratios.values()) and max(ratios.values()) < 1.03
+        assert len(ratios) == 28 and 0.79 < min(ratios.values()) and max(ratios.values()) < 1.08
+        # The fold of a wall that also carries the pressure's tension is counted too strong, which shows where nothing else outweighs it
+        assert {key[:3] for key, ratio in ratios.items() if ratio > 1.0} == {('NOVANozzle', 'outlet', 'neck')}
 
-    def testTheWeakestPlaceOfEachScrollIsCloser(self, compared):
+    def testTheWeakestPlaceOfEachScroll(self, compared):
 
         # The least of the slices round a scroll is what the part holds, and the least of the check's is its margin
         stretches = {}
@@ -546,8 +603,8 @@ class TestAgainstTheSlices:
         for found in stretches.values():
             solved, checked = (min(found, key = lambda entry: entry[key]) for key in ('solved', 'checked'))
             # Ribs that part cannot draw in along the cut, which resists more than the plain tension the check counts
-            least = 0.82 if checked['way'] == 'spreading' else 0.90
-            assert least < checked['checked'] / solved['solved'] < 1.03
+            least = 0.82 if checked['way'] == 'spreading' else 0.87
+            assert least < checked['checked'] / solved['solved'] < 1.08
 
     def testEveryEngineAsItShipsHoldsByTheSolverToo(self, compared):
 

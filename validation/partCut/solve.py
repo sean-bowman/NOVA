@@ -336,7 +336,7 @@ def fillets(cut: Cut, stress: np.ndarray, folder: str) -> list:
         worst, equivalent = principal(stress[inside]), mises(stress[inside])
         k = int(np.argmax(worst))
         found.append({'name': name, 'nodes': len(inside), 'principal_MPa': float(worst[k]), 'mises_MPa': float(equivalent.max()),
-                      'at_mm': np.round(cut.nodes[inside[k]], 1).tolist(), **said.get(name, {})})
+                      'at_mm': np.round(cut.nodes[inside[k]], 1).tolist(), **said.get(name.rstrip(' 0123456789'), {}), 'name': name})
     return found
 
 def forTheFigure(path: str, nodes: np.ndarray, elements: np.ndarray, stress: np.ndarray, sweep: float, plastic: np.ndarray | None = None,

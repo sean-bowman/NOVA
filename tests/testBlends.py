@@ -223,16 +223,17 @@ class TestAScrollThatSinksThroughAShoulder:
 
     A scroll whose 45 degree flat drops through the 45 degree shoulder it stands on, as the shipped engine's outlet does.
     For a fraction of a degree the two flats are one plane, and the corner goes from the shoulder's foot to its top at once.
+    The fillet stops there and starts again.
 
     '''
 
     shoulder = blends._closed(np.array([(0.0, 80.0), (60.0, 80.0), (60.0, 95.0), (40.0, 110.0), (30.0, 100.0), (0.0, 100.0)]))
     turn = np.linspace(0.0, 2.0 * math.pi, 61)
 
-    def scroll(self) -> fusedPart.Swept:
+    def scroll(self, most: float = 1.5, rate: float = 4.0, start: float = 0.0, over: float = 0.0) -> fusedPart.Swept:
 
         # The flat's height over the shoulder's, 1.5 mm at most and -1.5 at least, turning fast about 90 and 270 degrees
-        lift = 1.5 * np.tanh(4.0 * np.cos(self.turn)) / math.tanh(4.0)
+        lift = over + most * np.tanh(rate * np.cos(self.turn - start)) / math.tanh(rate)
         corners = np.array([(25.0, 95.0), (45.0, 115.0), (55.0, 115.0), (55.0, 90.0), (25.0, 90.0)])
         section = blends._closed(np.concatenate([a + np.linspace(0.0, 1.0, 9)[:-1, None] * (b - a)
                                                  for a, b in zip(corners, np.roll(corners, -1, axis = 0))]))
@@ -247,31 +248,79 @@ class TestAScrollThatSinksThroughAShoulder:
         drawn = blends.Meridional(*blends._sections(self.scroll(), off = blends.followedTo)[:2])
         assert np.abs(drawn.distance(vertices[::7])[0]).max() < 3.0 * blends.followedTo
 
-    def testItsFilletLeavesNoSlit(self):
+    def ring(self, body: fusedPart.Swept, radius: float) -> tuple:
 
-        body = self.scroll()
+        '''The scroll as its sections, its two fillets, and all of it with the shaft as a part with one hole for a passage.'''
+
         angles, sections, _ = blends._sections(body, off = blends.followedTo)
         drawn = blends.Meridional(angles, sections)
-        fillets = blends.ringBlends('scroll', drawn, [self.shoulder], np.full(len(angles), 3.0), replace(settings, radius = 2.0),
+        fillets = blends.ringBlends('scroll', drawn, [self.shoulder], np.full(len(angles), 3.0), replace(settings, radius = radius),
                                     blends._sections(body)[0])
-        onGround = blends._onPolygons([self.shoulder])
         loop = self.shoulder
         shaft = fusedPart.Revolved('shaft', [(loop[k:k + 2, 0], loop[k:k + 2, 1]) for k in range(len(loop) - 1)])
         hole = fusedPart.Swept('hole', np.stack([np.stack([np.full(25, x), 88.0 + np.cos(np.linspace(0.0, 2.0 * math.pi, 25)),
                                                            np.sin(np.linspace(0.0, 2.0 * math.pi, 25))], axis = -1)
                                                  for x in np.linspace(5.0, 20.0, 5)], axis = 1))
-        # The corner does jump, and is crossed out of sight
-        low, high = fillets[0].face()[..., 0].min(), fillets[0].face()[..., 0].max()
-        assert high - low > 8.0
-        for fillet in fillets:
-            assert blends._edgeDepths(fillet.grid, onGround, drawn, 20).min() > 0.0
+        metal = [shaft, body, *(each for fillet in fillets for each in fillet.bodies)]
+        return drawn, fillets, fusedPart.PartBodies('ring', metal, [hole], 1)
+
+    def testItsFilletStopsWhereTheCornerJumps(self):
+
+        drawn, (aft, forward), bodies = self.ring(self.scroll(), 2.0)
+        onGround = blends._onPolygons([self.shoulder])
+        assert [body.name for body in bodies.metal[2:]] == ['scroll aft blend 1', 'scroll aft blend 2', 'scroll forward blend']
+        assert forward.stops == () and not np.isnan(forward.face()).any()
+        # One run on the shoulder's foot and one on its top, ending within 2 degrees of where the flats cross
+        first, second = aft.bodies
+        assert abs(first.grid[8, :, 0].mean() - second.grid[8, :, 0].mean()) > 8.0
+        for body in aft.bodies:
+            assert not body.ring
+            ends = np.degrees(np.arctan2(body.grid[8, [0, -1], 2], body.grid[8, [0, -1], 1]))
+            assert np.all((0.1 < np.abs(np.abs(ends) - 90.0)) & (np.abs(np.abs(ends) - 90.0) < 2.0))
+            # No thinner than it is drawn, and no faster along the axis than a fillet follows
+            flat = np.stack([body.grid[2:-2, :, 0], np.hypot(body.grid[2:-2, :, 1], body.grid[2:-2, :, 2])], axis = -1)
+            off = np.minimum(onGround(flat.reshape(-1, 2))[0], drawn.distance(body.grid[2:-2].reshape(-1, 3))[0]).reshape(flat.shape[:2])
+            assert off.max(axis = 0).min() > 0.9 * blends.thinnest
+            assert np.abs(np.diff(flat[6], axis = 0)).max() < blends.longestStep
+        for fillet in (aft, forward):
+            for body in fillet.bodies:
+                assert blends._edgeDepths(body, onGround, drawn, 20).min() > 0.0
             assert len(fillet.radius) == len(fillet.openAngle) == len(fillet.wall) == fillet.grid.shape[1] - 1
-        # One closed ring to the mesh kernel, on chords whose two surfaces stray no further than the edges are sunk, and to the exact
-        bodies = fusedPart.PartBodies('ring', [shaft, body, *(fillet.body for fillet in fillets)], [hole], 1)
+        # The view shows the gap as one
+        assert np.isnan(aft.face()).any(axis = (0, 2)).sum() == len(aft.stops) == 2
+        assert aft.length < forward.length + 2.0 * math.pi * 15.0
+
+    def testASideWithNothingToRoundIsLeft(self, monkeypatch):
+
+        # A scroll that never sinks into the shoulder. Its aft corner is open 135 degrees, where a ball of 2 mm leaves 0.17 mm,
+        # and the forward one 127, where it leaves 0.24
+        monkeypatch.setattr(blends, 'thinnest', 0.2)
+        body, refused = self.scroll(over = 3.0), []
+        angles, sections, _ = blends._sections(body, off = blends.followedTo)
+        given = 'scroll', blends.Meridional(angles, sections), [self.shoulder], np.full(len(angles), 3.0), replace(settings, radius = 2.0)
+        fillets = blends.ringBlends(*given, blends._sections(body)[0], refused)
+        assert [fillet.name for fillet in fillets] == ['scroll forward blend']
+        assert refused == ['the scroll has no corner on its aft side deep enough to round']
+        with pytest.raises(blends.BlendError, match = 'aft side'):
+            blends.ringBlends(*given, blends._sections(body)[0])
+
+    @pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
+    @pytest.mark.parametrize('most, rate, start, radius', [(1.5, 4.0, 0.0, 2.0), (0.81, 2.6, 5.03, 2.54), (1.38, 5.9, 2.0, 3.01)])
+    def testBothKernelsJoinIt(self, most, rate, start, radius):
+
+        '''
+
+        One closed ring to the mesh kernel, on chords whose two surfaces stray no further than the edges are sunk, and to the
+        exact one at the first attempt. The second scroll's flat sinks slowly, and the third's leaves a ball on both flats at once.
+
+        '''
+
+        _, _, bodies = self.ring(self.scroll(most, rate, start), radius)
         meshes = [fusedPart.MeshPart(bodies, chord = chord) for chord in (0.5 * blends.sunkTo, fusedPart.finestChord)]
         assert [mesh.metalSurfaces for mesh in meshes] == [[0], [0]]
-        if fusedPart.kernelsInstalled():
-            assert fusedPart.ExactPart(bodies, mesh = meshes[0]).metalSurfaces == [0]
+        exact = fusedPart.ExactPart(bodies)
+        assert exact.metalSurfaces == [0] and fusedPart._isValid(exact.shape)
+        assert exact.shown == meshes[0].shown(meshes[0].metal) == {body.name for body in bodies.metal}
 
 @pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
 class TestARevolvedFillet:
@@ -291,7 +340,7 @@ class TestARevolvedFillet:
         hub = np.array([[start, radius + start], [0.05 * radius, 1.05 * radius], [1.5 * radius, 1.5 * radius],
                         [2.5 * radius, 1.5 * radius], [2.5 * radius, bore], [start, bore]])
         tube = box((start - 40.0, 0.0), (start + 2.0 * wall, radius))
-        fillet = blends.cornerBlend('neck', tube, hub, np.array([0.0, radius]), wall, settings, frame).body
+        fillet = blends.cornerBlend('neck', tube, hub, np.array([0.0, radius]), wall, settings, frame).bodies[0]
         loop = np.vstack([hub, hub[:1]])
         fitting = fusedPart.Revolved('fitting', [(loop[k:k + 2, 0], loop[k:k + 2, 1]) for k in range(len(hub))], frame)
         exact = object.__new__(fusedPart.ExactPart)
@@ -369,7 +418,7 @@ class TestAnEngine:
         '''
 
         Each end of a volute fillet's face lies on the jacket or the volute, or as far past an edge of theirs as the
-        ball's arc reaches there, and what follows it goes into the metal. Where the corner jumps the whole face is under it.
+        ball's arc reaches there, and what follows it goes into the metal.
 
         '''
 
@@ -384,9 +433,8 @@ class TestAnEngine:
             reach = 1.3 * float(blend.radius.max()) * math.sin(blends.entryAngle)
             face = blend.grid[2:-2]
             off = np.minimum(onGround(face.reshape(-1, 3)), scroll.distance(face.reshape(-1, 3))[0]).reshape(face.shape[:2])
-            seen = off.max(axis = 0) > -0.9 * blends.divedTo
-            assert np.sum(~seen) < 0.1 * len(seen)
-            for values in (onGround(blend.grid[2][seen]), scroll.distance(blend.grid[-3][seen])[0]):
+            assert off.max(axis = 0).min() > 0.0
+            for values in (onGround(blend.grid[2]), scroll.distance(blend.grid[-3])[0]):
                 assert np.median(np.abs(values)) < 1e-3 and np.abs(values).max() < reach
             for points in (blend.grid[1], blend.grid[-2]):
                 assert np.minimum(onGround(points), scroll.distance(points)[0]).max() < 0.0
@@ -415,14 +463,16 @@ class TestAnEngine:
             side = blend.name.split(' ')[0]
             if blend.name in (f'{side} volute aft blend', f'{side} volute forward blend'):
                 scroll = blends.Meridional(*blends._sections(named[f'{side} volute shell'], off = 0.5 * blends.followedTo)[:2])
-                assert blends._edgeDepths(blend.grid, ground, scroll, 20).min() > 0.0, blend.name
+                for body in blend.bodies:
+                    assert blends._edgeDepths(body, ground, scroll, 20).min() > 0.0, body.name
 
     def testTheyAddTheMetalTheyAreSaidTo(self, engine, part):
 
         bodies = fusedPart.partBodies(engine)
-        bodies.metal = [body for body in bodies.metal if not body.name.endswith(' blend')]
+        fillets = {body.name for blend in engine.jointBlends for body in blend.bodies}
+        bodies.metal = [body for body in bodies.metal if body.name not in fillets]
         added = part.volume - fusedPart.checkedMesh(bodies).volume
-        said = sum(blend.volume for blend in engine.jointBlends if blend.body is not None)
+        said = sum(blend.volume for blend in engine.jointBlends if blend.bodies)
         assert added == pytest.approx(said, rel = 0.25)
 
     def testTheLifeHasAMargin(self, engine):
@@ -439,7 +489,7 @@ class TestAnEngine:
         shown = len(figures.volutesFigure(engine).data)
         kept, engine.jointBlends = engine.jointBlends, []
         try:
-            assert shown - len(figures.volutesFigure(engine).data) == sum(blend.body is not None for blend in kept)
+            assert shown - len(figures.volutesFigure(engine).data) == sum(bool(blend.bodies) for blend in kept)
         finally:
             engine.jointBlends = kept
 
@@ -467,7 +517,7 @@ class TestTheShippedEngine:
         assert not refused
         bodies = fusedPart.partBodies(nozzle)
         ring = ('jacket', 'inlet volute shell', 'outlet volute shell')
-        fillets = [f'{side} volute {end} blend' for side in ('inlet', 'outlet') for end in ('aft', 'forward')]
+        fillets = [body.name for blend in nozzle.jointBlends if ' volute ' in blend.name for body in blend.bodies]
         bodies.metal, bodies.trims = [body for body in bodies.metal if body.name in ring or body.name in fillets], []
         assert len(bodies.metal) == len(ring) + len(fillets)
         for chord in (0.5 * blends.sunkTo, fusedPart.finestChord):
