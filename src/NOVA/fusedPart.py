@@ -66,7 +66,8 @@ minutes on the SSME-like example's 390 channels.
                 in one kernel, a void sealed off or a wall opened changes one of those numbers. The
                 metal is compared before any passage is cut and the part after. Where they differ
                 the mesh is refined first, to `finestChord` at most: chords open slivers between
-                surfaces that graze, and a finer mesh closes them (`refinedUntil`).
+                surfaces that graze, and a finer mesh closes them (`refinedUntil`). Metal that still
+                differs is joined again, and at last a body at a time with every step compared.
     size        Their volumes and surface areas agree. A mesh inscribed in a curved surface encloses
                 less than the surface does, by an amount known for every body on its own, so the mesh
                 part's volume is corrected by what its bodies lose and held to `volumeTolerance`.
@@ -132,7 +133,8 @@ finestChord = 0.005             # [mm] the closest the mesh is refined to while 
 volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kernels
 areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
 metalTolerance = 1.0e-3         # [-] of the joined metal's volume, before the passages are cut
-seamAttempts = 3                # [-] times the exact kernel joins the metal, its seams elsewhere each time
+seamAttempts = 2                # [-] times the exact kernel joins the metal at once, its seams elsewhere the second
+stepAttempts = 5                # [-] times it joins one body to the rest, its seam elsewhere each time, where it could not at once
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
 flatTolerance = 5.0e-3          # [mm] a corner of a flat drawing may move by when its polygons are joined
 longestMarkEdge = 2.0           # [mm] of a facet of the part's mark
@@ -175,12 +177,16 @@ class Revolved:
     frame : tuple | None
         (origin [mm], unit direction) of the axis it turns about, the outline's axial distance
         measured from the origin; None turns it about the nozzle's.
+    seam : float
+        Angle about its axis of the edge the exact solid closes on [rad]. Its surface does not depend on it, but
+        where two bodies of one axis cross with their edges in one plane the exact kernel can lose metal.
 
     '''
 
     name:   str
     pieces: list
     frame:  tuple | None = None
+    seam:   float = 0.0
 
 @dataclass
 class Swept:
@@ -1134,6 +1140,7 @@ class MeshPart:
         supports = [self._solid(body, *sweptMesh(body, chord = chord), passage = True) for body in bodies.supports]
         trims = [self._solid(body, *sweptMesh(body, chord = chord)) for body in bodies.trims]
         self.boreSolids = [(body.name, solid) for body, solid in zip(bodies.bores, bores) if body.ring]
+        self.metalSolids = metal
 
         report('Fusing the mesh part')
         onePitch = self._union([self._closed(pitchName, *mesh, passage = True) for mesh in stitched(pitch)])
@@ -1367,17 +1374,20 @@ def turnedSeam(body, attempt: int, place: int):
 
     '''
 
-    The same ring with the seams across it moved round the axis.
+    The same ring or solid of revolution with the seam across it moved round the axis.
 
     Each attempt moves each body, by its place in the part, to a different share of the way round, so two bodies that
     started in one plane no longer do. Other bodies stay.
 
     '''
 
+    share = (attempt * (place + 1) * 0.381966) % 1.0
+    if attempt and isinstance(body, Revolved):
+        return replace(body, seam = body.seam + 2.0 * np.pi * share)
     if attempt == 0 or not isinstance(body, Swept) or not body.ring:
         return body
     count = body.grid.shape[1] - 1
-    turned = np.roll(body.grid[:, :-1], -int(count * ((attempt * (place + 1) * 0.381966) % 1.0)), axis = 1)
+    turned = np.roll(body.grid[:, :-1], -int(count * share), axis = 1)
     return replace(body, grid = np.concatenate([turned, turned[:, :1]], axis = 1))
 
 def wedgeStart(bodies: PartBodies) -> float | None:
@@ -1418,6 +1428,9 @@ class ExactPart:
         What to fuse.
     report : callable
         Called with each step as it starts.
+    mesh : MeshPart | None
+        The mesh kernel's part, which the joined metal is held to. `mesh` is then the one whose metal has the same
+        closed surfaces, on a finer chord where the one given does not, or the last tried where none has.
 
     '''
 
@@ -1435,8 +1448,10 @@ class ExactPart:
         self.supports = [self._measured(body) for body in bodies.supports]
         trims = [self._measured(body) for body in bodies.trims]
 
-        # The boolean can drop a piece of a body where two seams cross at a small angle, and say nothing. The metal is
-        # held to the mesh kernel's size and fused again with its seams elsewhere where it is not
+        # The boolean can drop a piece of a body where two seams cross at a small angle, or leave a hole through it, and say
+        # nothing. The metal is held to the mesh kernel's size and closed surfaces, and fused again with its seams elsewhere
+        # where it is not, then a body at a time
+        self.mesh, meshes = mesh, [mesh]
         for attempt in range(1 if mesh is None else seamAttempts):
             if attempt == 0:
                 metal = [self._measured(body) for body in bodies.metal]
@@ -1446,17 +1461,14 @@ class ExactPart:
             try:
                 self._fuse(metal, trims)
             except FusedPartError:
-                if mesh is None or attempt == seamAttempts - 1:
+                if mesh is None:
                     raise
                 continue
-            if mesh is None:
+            if mesh is None or (self._sameSize(mesh, mesh.metal, self.shape, bodies.metal) and self._sameSurfaces(meshes)):
                 break
-            lost = sum(self.bodyVolumes[body.name] - mesh.bodyVolumes[body.name] for body in bodies.metal)
-            joined = sizesOf(self.shape)[0]
-            if abs(mesh.metal.volume() + lost - joined) < metalTolerance * joined:
-                break
-            if joined == 0.0 and attempt == seamAttempts - 1:
-                raise FusedPartError('The exact kernel joined the metal into nothing.', check = 'exact boolean')
+        else:
+            self._fuseInTurn(mesh, trims)
+            self._sameSurfaces(meshes)
 
     def _fuse(self, metal: list, trims: list) -> None:
 
@@ -1468,6 +1480,68 @@ class ExactPart:
         self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
         self.shape, self.filled = _withoutSpecks(self.shape)
         self.metalSurfaces = exactSurfaces(self.shape)
+
+    def _fuseInTurn(self, mesh: MeshPart, trims: list) -> None:
+
+        '''
+
+        `_fuse` with the bodies joined one after another, each held to what the mesh kernel makes of it and the ones before.
+
+        Two shapes at a time is slower than all at once and goes wrong far less often. Where it does, that one body is
+        joined again with its seam elsewhere.
+
+        '''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+
+        shape, union, self.filled = None, None, []
+        for place, body in enumerate(self.bodies.metal):
+            union = mesh.metalSolids[place] if union is None else mesh._union([union, mesh.metalSolids[place]])
+            surfaces, kept = meshSurfaces(mesh._facets(mesh._withoutSpecks(union)[0])), None
+            for attempt in range(stepAttempts):
+                solid = self._measured(turnedSeam(body, attempt, place))
+                try:
+                    joined, filled = _withoutSpecks(solid if shape is None else self._boolean(BRepAlgoAPI_Fuse(), [shape], [solid]))
+                except FusedPartError:
+                    continue
+                if not self._sameSize(mesh, union, joined, self.bodies.metal[:place + 1]):
+                    continue
+                same = exactSurfaces(joined) == surfaces
+                if same or kept is None:
+                    kept = joined, filled
+                if same:
+                    break
+            if kept is None:
+                raise FusedPartError(f'The exact kernel lost metal where it joined the {body.name} to the rest, in {stepAttempts} '
+                                     'attempts with its seam in different places.', check = 'exact boolean')
+            shape = kept[0]
+            self.filled += kept[1]
+        self.shape, filled = _withoutSpecks(self._boolean(BRepAlgoAPI_Cut(), [shape], trims))
+        self.filled += filled
+        self.metalSurfaces = exactSurfaces(self.shape)
+
+    def _sameSize(self, mesh: MeshPart, union, shape, bodies: list) -> bool:
+
+        '''Whether an exact join holds the metal the mesh kernel's union of the same bodies does, less what chords cut off each.'''
+
+        lost, joined = sum(self.bodyVolumes[body.name] - mesh.bodyVolumes[body.name] for body in bodies), sizesOf(shape)[0]
+        return abs(float(union.volume()) + lost - joined) < metalTolerance * joined
+
+    def _sameSurfaces(self, meshes: list) -> bool:
+
+        '''
+
+        Whether the joined metal has the closed surfaces of the mesh kernel's, which `mesh` is then the part of.
+
+        Chords can open a hole that the surfaces do not have, so a mesh that differs is drawn finer, to `finestChord` at
+        most, and added to those tried.
+
+        '''
+
+        while all(each.metalSurfaces != self.metalSurfaces for each in meshes) and meshes[-1].chord > 1.001 * finestChord:
+            meshes.append(checkedMesh(self.bodies, chord = max(0.5 * meshes[-1].chord, finestChord)))
+        self.mesh = next((each for each in meshes if each.metalSurfaces == self.metalSurfaces), meshes[-1])
+        return self.mesh.metalSurfaces == self.metalSurfaces
 
     def cut(self, pitchSurfaces: list | None = None) -> 'ExactPart':
 
@@ -1691,9 +1765,9 @@ class ExactPart:
                                  check = 'topology')
         return _facingOut(BRepBuilderAPI_MakeSolid(TopoDS.Shell(shells[0])).Solid())
 
-    def _revolved(self, body: Revolved, start: float = 0.0, sweep: float = 2.0 * np.pi):
+    def _revolved(self, body: Revolved, start: float | None = None, sweep: float = 2.0 * np.pi):
 
-        '''An outline's edges closed into a face in the meridional plane and turned about the axis.'''
+        '''An outline's edges closed into a face in the meridional plane and turned about the axis, from the body's seam.'''
 
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
         from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
@@ -1710,6 +1784,7 @@ class ExactPart:
         if not wire.IsDone():
             raise FusedPartError(f"The {body.name}'s outline does not close.", check = 'exact bodies')
         face = BRepBuilderAPI_MakeFace(wire.Wire(), True).Face()
+        start = body.seam if start is None else start
         if start:
             rotation = gp_Trsf()
             rotation.SetRotation(self.axis, start)
@@ -2279,7 +2354,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
     mesh = checkedMesh(bodies, report)
     datums = None if bodies.datums is None else datumFeatures.measured(mesh, bodies.datums)
     exact = ExactPart(bodies, report, mesh)
-    mesh = refinedUntil(mesh, lambda each: each.metalSurfaces == exact.metalSurfaces)
+    mesh = exact.mesh
     if mesh.metalSurfaces != exact.metalSurfaces:
         raise FusedPartError(
             f'The two kernels did not join the metal bodies alike. The closed surfaces of the exact metal have Euler '
