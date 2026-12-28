@@ -7,7 +7,7 @@ flanged outlet and both interface flanges.
 
 The top drawings cut the part through each volute, and at the clocking of the outlet line. Gray is the engine without
 fillets, copper what they add: the fillets either side of each scroll, the one round the line's foot, and the rounded
-apex of each roofed bore. Beside the extension flange the outlet volute's fillet bridges a gap the ball cannot enter.
+apex of each roofed bore. Beside the injector flange the outlet volute's fillet bridges a gap the ball cannot enter.
 
 Lower left is the stress each corner keeps against its fillet's radius, from the finite-element solution in
 validation/blends, with every fillet of this engine on it. Lower right is the radius of the volutes' four fillets round
@@ -164,7 +164,7 @@ def main() -> None:
     axis = figure.add_subplot(layout[0, 4:])
     corner = stationAt(named['outlet line blend'], angle)
     drawCut(axis, sharp, blended, angle, corner, 20.0, f'Foot of the outlet line, {angle:.0f} deg round the axis')
-    for along, up, words in ((3.0, 11.0, 'line'), (-10.0, -5.0, 'volute'), (8.0, -12.5, 'extension flange')):
+    for along, up, words in ((3.0, 11.0, 'line'), (-10.0, -5.0, 'volute'), (8.0, -12.5, 'injector flange')):
         axis.text(corner[0] + along, corner[1] + up, words, color = style.ink, fontsize = 8.5, ha = 'center')
 
     drawFactors(figure.add_subplot(layout[1, :3]), joined)

@@ -77,8 +77,8 @@ minutes on the SSME-like example's 390 channels.
                 memory. The STL is read back from disk, encloses the mesh part's volume and shares
                 every edge between exactly two facets.
 
-**A process of its own.** The fuse takes two to six minutes on the shipped and example engines, mostly
-in native code, and peaks at two to five gigabytes. `fusePart` runs it in a child process, so the
+**A process of its own.** The fuse takes two to eight minutes on the shipped and example engines, mostly
+in native code, and peaks at two to six gigabytes. `fusePart` runs it in a child process, so the
 memory goes back when it ends and a crash in a kernel ends the export rather than the run. The child
 is the interpreter started on `childMain`, or in the standalone build the executable started with
 `childFlag`; it is not a `multiprocessing` process, which would run a script's own top level again.
