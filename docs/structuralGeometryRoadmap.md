@@ -67,40 +67,40 @@ The kernel is OpenCASCADE through OCP, with manifold3d beside it, both under an 
 - **Both kernels take the same surfaces,** the fits each body's own STEP file carries. OpenCASCADE's part is the STEP file. manifold3d's is the STL, at a chord of 0.02 mm, and it carries every feature the exact solid does, S3's blends among them, since each is a body both kernels fuse.
 - **No body shares a face with another where the exact kernel would have to find it.** OpenCASCADE's boolean returns a wrong answer without an error on surfaces that coincide or nearly do: the jacket joined to its outlet shroud came back as the jacket alone. Bodies of revolution that share an edge are spliced into one outline, meshes that share a face are stitched, and a channel that opens through the jacket's end face is carried on smoothly past it.
 - **A section with corners enters as one face a side, each on a surface of its own,** since the boolean does nothing, and says nothing, on a face with a crease in it, and loses about one crossing in fifty between faces that share a creased surface.
-- **The joined metal is held to the mesh kernel's size before anything is cut from it.** Where two rings' seams stand in one plane and cross at a small angle, the boolean can drop a piece and say nothing: one fillet beside the inlet volute cost the part 660 cm³. The metal is joined again with the seams turned to other places round the axis until the two kernels agree within 0.1 percent.
-- **One pitch of passages is joined once, held to the mesh kernel's, and turned.** Two round passages that cross on their axes, as a port and its channel do, are where the exact kernel most often fails; the join is tried again with the section seams moved round until it is right. The pitches are then cut ten at a time, which holds the shipped engine's peak to 3.3 GB where one cut took 7.4 GB.
+- **The joined metal is held to the mesh kernel's size and closed surfaces before anything is cut from it.** Where two rings' seams stand in one plane and cross at a small angle, the boolean can drop a piece and say nothing: one fillet beside the inlet volute cost the part 660 cm³. It can also leave a hole through a joint that has none. The metal is joined all at once, and again with the seams turned to other places round the axis where the two kernels differ by 0.1 percent or by a surface. After that it is joined a body at a time. Each step is held to the mesh kernel's union of the same bodies, and one that comes out wrong is done again with that body's seam elsewhere.
+- **One pitch of passages is joined once, held to the mesh kernel's, and turned.** Two round passages that cross on their axes, as a port and its channel do, are where the exact kernel most often fails; the join is tried again with the section seams moved round until it is right. The pitches are then cut ten at a time. On the shipped engine without its roofs, skirts and datums that holds the peak to 3.3 GB, where one cut takes 7.4 GB.
 - **A jacket with nothing but cornered channels is cut once and sewn.** One wedge of it, between the middles of two lands, loses its one channel, and its copies are sewn round the axis. The SSME-like example's 390 rectangular channels take half a minute this way; cut from the whole jacket they ran past forty minutes.
-- **The export runs in a process of its own,** for a little over two minutes on the shipped engine.
+- **The export runs in a process of its own,** for a little over five minutes on the shipped engine.
 
 Five checks hold the part, and one that fails any of them is not written:
 - The coolant's passages form one network where a volute gathers the channels and one per pitch where none does.
 - The passages reach the outside at the channel mouths the design leaves open and nowhere else, counted from Euler characteristics, so a leak shows however small it is.
 - The two kernels' parts are each one solid with the same closed surfaces and the same Euler characteristic on each. With the mesh kernel's passages in one network this says the exact part's are too. Where they differ the mesh is refined first, to 0.005 mm at most, since chords open slivers between surfaces that graze.
-- Their volumes and areas agree once the mesh part has back what its chords lose: to 1.4e-4 and 1.2e-4 at worst on the six shipped and example engines.
+- Their volumes and areas agree once the mesh part has back what its chords lose: to 3.8e-5 and 1.4e-4 at worst on the six shipped and example engines.
 - The STEP file, read back, is the part the checks ran on, and the STL shares every edge between exactly two facets.
 
 | Engine | Mass [kg] | Closed surfaces | Volume, mesh over exact | Time [s] | Peak memory [GB] |
 | --- | --- | --- | --- | --- | --- |
-| NOVANozzle | 78.37 | -120 and 0 | -5.7e-6 | 127 | 3.3 |
-| novaSinglePass | 13.65 | -120 and 0 | -3.5e-6 | 103 | 2.2 |
-| keroloxF1 | 1640.4 | -180 | -3.6e-6 | 151 | 4.2 |
-| hydroloxVulcain | 41.03 | -360 | -7.6e-5 | 95 | 2.0 |
-| methaloxBooster | 28.06 | -480 | -1.4e-4 | 348 | 4.6 |
-| ssmeNozzle | 49.77 | -780 | +1.9e-5 | 142 | 3.5 |
+| NOVANozzle | 91.57 | -120 and 0 | -3.8e-5 | 318 | 4.0 |
+| novaSinglePass | 17.07 | -120 and 0 | +3.3e-5 | 170 | 2.0 |
+| keroloxF1 | 3343.8 | -180 | -1.6e-6 | 174 | 3.7 |
+| hydroloxVulcain | 116.07 | -360 | -2.7e-5 | 154 | 1.8 |
+| methaloxBooster | 60.18 | -480 | -1.4e-5 | 495 | 5.7 |
+| ssmeNozzle | 206.83 | -780 | +2.1e-6 | 226 | 3.3 |
 
 The surfaces are given by their Euler characteristics: the outside first, then the coolant cavity where the volutes seal it. Times are on ten of sixteen logical processors. Five runs with squircle volutes pass as well, the shipped engine with a squircle outlet among them, in 97 to 350 s at up to 5.4 GB.
 
 The part has three limits. A volute without a line (S2) is sealed at its throat, so the coolant cavity of an engine with two such volutes is closed. A cutwater scroll is refused, because the part closes each volute into a ring. A volute's internal print support runs the width of its bore and walls the outer half of it off from the channels, so a part with one is refused. The squircle section exists to print without internal supports, and the fused part takes none: its print supports stand outside it, to be removed after the build (S7).
 
 The trial found bodies NOVA did not build, without which the shipped engine's passages fell into 62 networks rather than one and its channel mouths lay flush with the jacket's aft face, leaving double faces in the B-rep part. The fused part then found the fourth. S1 builds them:
-- **Shroud.** The jacket carried along each flare's climb into its volute, revolved: it starts on the jacket's own end face, stands the hot wall and the shell off the channel's surface as the STEP export fits it, never thinner than the jacket's depth and never inside the gas wall, and closes the channel in to a hot wall past its end, inside the volute's bore, where the passage cuts it open (`nozzleVolutes.shroudOutline`). Each climb is swept on stations of its own, at least eight on the shipped engine's sixty, so the fitted channel follows the fillet and flare rather than bowing off them between two or three stations; the jacket takes the rest of the stations, evenly (`regenChannels.interfacedStationFractions`). On the shipped engine OpenCASCADE puts the channel 0.995 mm from the shroud's gas side, 2.000 mm from its shell side and 1.000 mm from its end.
+- **Shroud.** The jacket carried along each flare's climb into its volute, revolved: it starts on the jacket's own end face, stands the hot wall and the shell off the channel's surface as the STEP export fits it, never thinner than the jacket's depth and never inside the gas wall, and closes the channel in to a hot wall past its end, inside the volute's bore, where the passage cuts it open (`nozzleVolutes.shroudOutline`). Each climb is swept on stations of its own, at least eight on the shipped engine's sixty, so the fitted channel follows the fillet and flare rather than bowing off them between two or three stations; the jacket takes the rest of the stations, evenly (`regenChannels.interfacedStationFractions`). With the shell at a uniform 2 mm OpenCASCADE puts the shipped engine's channel 0.995 mm from the shroud's gas side, 2.000 mm from its shell side and 1.000 mm from its end.
 - **Inlet manifold.** A one-and-a-half-pass jacket's inlet volute is a ring scroll of circular section on the shell over the down channels' forward ends, its sections growing square to the shell, its bore lifted off it by half its wall, its throat set by `inletManifoldVelocity` (31.2 mm at 30 m/s on the shipped engine). Each down channel reaches it through a port square to the wall, 0.95 of the channel's bore. The metal ahead of a down channel's forward end, where the up channels widen toward its line, closes it; the build refuses one thinner than the clamped-plate thickness over the port or the volute's minimum wall (12.0 mm on the shipped engine, against 1 mm). A two-pass jacket's manifold would sit beside the outlet volute's climb at the injector end and is not built.
-- **Return bends.** Each down channel turns into the up channel beside it through a 180 degree bend of the channel's bore at the aft end, its centerline radius half the pitch, so the families are equal in number and no ring, port or end plate is needed (`turnaround.py`). Both channels end where the bend starts; the metal between its crown and the aft face is sized as a clamped plate over the bore, 2.1 mm on the shipped engine, and the bend loses 2.0 kPa there, by Idelchik's smooth-bend coefficient.
+- **Return bends.** Each down channel turns into the up channel beside it through a 180 degree bend of the channel's bore at the aft end, its centerline radius half the pitch, so the families are equal in number and no ring, port or end plate is needed (`turnaround.py`). Both channels end where the bend starts; the metal between its crown and the aft face is sized as a clamped plate over the bore, 2.2 mm on the shipped engine, and the bend loses 2.0 kPa there, by Idelchik's smooth-bend coefficient.
 - **Port collar.** Where the inlet manifold's scroll is small, its wall meets the shell in a strip no wider than a port, and the ports broke through beside it in 30 places on the shipped engine. A revolved ring of metal, a wall wider than the ports each side, closes them in between the shell and the scroll (`nozzleVolutes.manifoldCollarOutline`).
 
 A multi-pass jacket's shell closes in the larger of its two families at each station. On the F-1-like example the last down channel is 3 mm larger in radius than the up channel beside it and stood 1 mm out through a shell that followed the up channels alone.
 
-The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the example engines and on the shipped engine's inlet. The shipped outlet volute's flare climbs at 45 degrees to print (S7) and runs 20 mm to leave room for its roofed wall (S8), and its scroll sits at a radius of 108 mm, 4.8 mm clear of the wall.
+The squircle volute's sections start away from the line the channels break in along; a circle's start on its outer side already. The volutes stand 5 mm of flare off the wall on the example engines and on the shipped engine's inlet. The shipped outlet volute's flare climbs at 45 degrees to print (S7) and runs 8 mm to leave room for its roofed wall (S13), and its scroll sits at a radius of 100 mm, 4.8 mm clear of the wall.
 
 ### S2. Feed and drain lines
 
@@ -120,9 +120,9 @@ On the shipped engine with a Grayloc hub on each line:
 | Line | Hub | Bore | Wall | Wall at the joint | Length | Velocity | Loss | Pressure at the hub |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Inlet | 2 XS 2GR20 | 49.3 mm | 3.42 mm | 6.32 mm | 204 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
-| Outlet | 3 STD 3GR27 | 77.9 mm | 5.18 mm | 10.03 mm | 288 mm | 70.3 m/s | 40 kPa | 11.54 MPa |
+| Outlet | 3 STD 3GR27 | 77.9 mm | 5.01 mm | 9.67 mm | 286 mm | 71.5 m/s | 40 kPa | 11.19 MPa |
 
-The circuit itself loses 422 kPa. The part passes every check at 100.4 kg, 8.9 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 126 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
+The circuit itself loses 775 kPa. The part passes every check at 100.0 kg, 8.4 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 126 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
 
 ![The shipped nozzle with its feed and drain lines, and the three fittings](../featureShowcase/feedLines.png)
 
@@ -136,11 +136,13 @@ A union leaves a sharp corner wherever two bodies meet: a volute against the she
 
 Each fillet is what a ball leaves as it rolls along the corner, drawn as a body of its own that both kernels fuse with the metal before the passages are cut. Neither kernel has to find an edge and round it, so the two still build the same part and still check each other. A volute's sections lie in planes through the axis, so the ball beside one is stood in each section's own plane. Beside a line it is stood in half planes through the line's axis. The fillet's arc runs into each surface at 5 degrees instead of tangent to it, because the kernels lose a tangent crossing.
 
+Its edges are sunk a few hundredths of a millimeter, so they have to follow the metal that closely between the places the ball is stood at. An edge that comes out leaves a slit behind it, which each kernel closes or not by its own rounding. The ball beside a volute is therefore stood in sections of the surface the kernels build, drawn to 0.01 mm, and at more places wherever an edge comes within 0.02 mm of the open. Two surfaces meshed to 0.01 mm, as the part is once the kernels differ, cannot stray that far apart. A corner can also jump. The shipped engine's outlet volute sinks its 45 degree flat through the jacket's 45 degree shoulder, and within half a degree round the axis the corner goes 8 mm from the shoulder's foot to its top. There is no corner in between to round, so the fillet goes under the metal at the one and comes up at the other.
+
 The radius leaves no more than `blendStressFactor` of the corner's stress concentration, 2 by default. Peterson's charts cover a flat bar with a square shoulder, and the corners here are open 50 to 155 degrees, so the factors come from a finite-element solution of a wall on a thick body that repeats the charts' bar within 5 percent ([validation/blends](../validation/blends/README.md)). A fillet that faces the plate past the overhang limit stops at half the largest hole that prints without support. None is drawn under 1 mm. `blendRadius` sets one radius for all.
 
 A roofed bore's apex, which S13 left sharp, is rounded the same way: to the factor over the stress its crown was sized to, or to the largest arc that prints. An extension's rings carry the fillet at their feet in the extension's own section.
 
-On the shipped engine with a Grayloc inlet, a flanged outlet and both interface flanges, 12 fillets of 1.0 to 3.2 mm add 40 g. The volutes' own reach the factor of 2 at 1.0 to 2.7 mm. The outlet line's stops at what prints, 3.2 mm, and leaves 2.3. The outlet bore's apex stops there too and leaves 3.3. The corner under the injector flange lies inside the inlet volute, so it takes none. The walls at their allowable stress could be loaded 1478 times at the worst of them, with NASA-STD-5012C's factors on fatigue in the number, and `firingCycles` gets a margin against it.
+On the shipped engine with a Grayloc inlet, a flanged outlet and both interface flanges, 12 fillets of 1.0 to 3.2 mm add 40 g. The volutes' own reach the factor of 2 at 1.0 to 2.6 mm. The outlet line's stops at what prints, 3.2 mm, and leaves 2.3. The outlet bore's apex stops there too and leaves 3.3. The corner under the injector flange lies inside the outlet volute, so it takes none. The walls at their allowable stress could be loaded 1524 times at the worst of them, with NASA-STD-5012C's factors on fatigue in the number, and `firingCycles` gets a margin against it.
 
 ![Cuts through the filleted corners, and what each fillet leaves of its corner's stress](../featureShowcase/blends.png)
 
@@ -160,7 +162,7 @@ The method repeats a published worked example within 0.4 percent. Finite element
 
 The flange is drawn as printed. Its back is a cone at the overhang limit, the face carries the machining stock, and each bolt hole is blind, at its tap drill, with a cone for an end so that it prints with the face on the plate. A volute's shell can reach over the cone and shut a hollow in behind the ring, so the cone's foot moves up the jacket's outline until a search of the section at 48 clockings finds none. Where two shells graze between those clockings a hollow a fraction of a millimeter across can still stand; the fused part fills any under 1 mm^3, in both kernels, and its report counts them. The gland, the raised land and the threads are cut after the build, and the results give their dimensions.
 
-On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 15 mm ring, for 9.5 kN. They add 24 kg to a part of 91.6 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
+On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 12.5 mm ring, for 9.5 kN. They add 23 kg to a part of 91.6 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
 
 What is left: the preload's change as the joint cools and heats, which NOVA does not count; an E-ring, whose catalog was not found; and a bolt in shear, for a joint that carries thrust across its face.
 
@@ -190,7 +192,7 @@ The configuration gives the body, the clocking and, for a channel, the station; 
 
 The part carries each boss as printed, as it does a flange: machining stock on the face, and the hole at its tap drill with a cone at its bottom. The results list the thread, the counterbore and the face's place and direction for whoever cuts them.
 
-They also give what each port should read, the solution's own pressure and temperature there. A wall tap reads high, by up to 7.4 times the wall shear beside it in the largest measurement found (McKeon and Smits, 2002). On the shipped engine that is 1 kPa in a volute, 2 to 17 kPa in a channel, of 12 MPa.
+They also give what each port should read, the solution's own pressure and temperature there. A wall tap reads high, by up to 7.4 times the wall shear beside it in the largest measurement found (McKeon and Smits, 2002). On the shipped engine that is 1 kPa in a volute, and in a channel 0.1 kPa in the bell and 42 kPa at the throat, of 12 MPa.
 
 On the shipped engine with both lines and both flanges, twelve ports on the volutes, the lines and the channels fuse into the part with every check passed and none asks for a support. They add 0.6 kg. With `blends` on, a boss takes a fillet round its foot (S3). Three of the twelve take none. Two straddle the edge of a scroll narrower than the boss, where a rolling ball drops off. The third leans along the wall at the throat, which leaves a crevice of 15 degrees that no fillet closes.
 
@@ -215,11 +217,11 @@ The report's `print` entry holds the results, `<name>PartOverhangs.stl` the face
 - **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens through is squared to the axis by a ring of revolution that shares it, and carried out by `printMachiningStock`. A bell's jacket ends on the normal from its last wall station, 9 degrees off radial on the shipped engine, so without the ring the face on the plate touched it along its inner edge only. No standard sets a machining allowance for powder bed fusion, so the stock is 0 unless set.
 - **Supports.** Under each outside region that needs one, a column drops from each facet down the build direction to the part below or to the plate, cast against the part's mesh. `<name>PartSupports.stl` is their envelope; the report gives its volume, its footprint on the plate and on the part, and the tallest column.
 
-**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 91.6 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 397 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.3 L; the skirts that replace them weigh 4.2 kg.
+**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 91.6 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 397 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.6 L; the skirts that replace them weigh 4.2 kg.
 
 **Datums.** `printDatums` gives the part the surfaces it is machined and inspected from ([datumFeatures.py](../src/NOVA/datumFeatures.py)), a primary, a secondary and a tertiary datum in ASME Y14.5's scheme, each holding what the ones before leave free.
 - **Datum A** is the jacket's end face on the plate, squared and stocked as above. It sets the axial place and the two tilts of the axis.
-- **Datum B** is a band round the outside of the shell, turned to a cylinder, which centers the axis. It stands `datumBandHeight` proud of the shell over a land `datumBandWidth` long, its side toward the plate sloped at the overhang limit. Unless `datumBandPosition` is given it goes in the middle of the longest cylinder on the shell clear of the volutes, which is the chamber's barrel on the shipped engine, 993 mm from A.
+- **Datum B** is a band round the outside of the shell, turned to a cylinder, which centers the axis. It stands `datumBandHeight` proud of the shell over a land `datumBandWidth` long, its side toward the plate sloped at the overhang limit. Unless `datumBandPosition` is given it goes in the middle of the longest cylinder on the shell clear of the volutes, which is the chamber's barrel on the shipped engine, 966 mm from A.
 - **Datum C** is a flat on the band, half the band's height deep, which sets the angle about the axis the volutes' ports are measured from. It faces the outlet volute's throat unless `datumFlatClocking` is given.
 
 Each is drawn `printMachiningStock` outside its finished place. The report gives both places and puts the throat plane, the jacket's far end and each volute's throat in the frame the datums make, and each datum's area on the fused part is held to its closed form, so a part where another body cuts into a datum or covers it is refused. The sizes are inputs with defaults that are choices, and so is the shipped engine's 1 mm of stock: no standard consulted sets them for a printed part. Datum A needs a plain end face on the plate, so an engine whose channels open through that end takes no datums; NOVA would need a manifold that closes it. A flange at that end (S4) carries the datum on its face, bolt holes and all.
@@ -228,18 +230,18 @@ On the shipped and example engines at the default limits (`featureShowcase/build
 
 | Engine | Exit plane on the plate (0) | Forward end on the plate (180) | Narrowest passage [mm] |
 | --- | --- | --- | --- |
-| NOVANozzle | prints | outlet volute 42.5, return bend 12.0, inlet manifold 24.4 | 3.96 |
-| novaSinglePass | outlet volute 42.4, inlet volute 34.4, channel 6.8 | outlet volute 42.4, inlet volute 34.4, channel 6.0 | 4.61 |
-| novaSinglePass, squircle volutes at -45 | outlet volute 43.6, inlet volute 35.7, channel 6.5 | channel 6.5 | 4.61 |
+| NOVANozzle | prints | outlet volute 42.5, return bend 11.9, inlet manifold 24.4 | 3.59 |
+| novaSinglePass | outlet volute 36.2, inlet volute 28.7, channel 6.1 | outlet volute 36.2, inlet volute 28.7, channel 6.0 | 3.51 |
+| novaSinglePass, squircle volutes at -45 | outlet volute 38.5, inlet volute 30.6, channel 6.1 | channel 5.6 | 3.51 |
 | keroloxF1 | return bend 15.2 | return bend 24.8 | 13.86 |
 | hydroloxVulcain | prints | prints | 3.75 |
-| methaloxBooster | outlet volute 48.0, channel 5.6 | outlet volute 48.0, channel 5.6 | 2.93 |
+| methaloxBooster | outlet volute 42.0 | outlet volute 42.0 | 2.93 |
 | ssmeNozzle | prints, with a support under the aft face | prints | 1.02 |
 
 - The shipped engine's roofs point toward its forward end, so turned over they point at the plate and its bores fail.
-- The example engines keep their volutes as drawn. A circular volute's bore, 30 to 63 mm across, fails at its crown either way up, and the channel's horizontal run into each volute port is 7 to 9 mm across. A falling flare at the single-pass example's aft volute would set the volute over its radiative extension's wall, which the volute build refuses.
+- The example engines keep their volutes as drawn. A circular volute's bore, 38 to 54 mm across at its throat, fails at its crown either way up. So do the single-pass example's channels where they run level into its outlet volute, 7.9 mm across. A falling flare at the single-pass example's aft volute would set the volute over its radiative extension's wall, which the volute build refuses.
 - The squircle section prints its bore with its square corner pointing up: turned 45 degrees toward the exit (`inletVoluteTilt`, `outletVoluteTilt` of -45) and standing on its forward end. At a volute tilt of 0 the corner leaves a flat top and the bore fails either way up.
-- A return bend's arch faces the plate when the exit is up, 12.0 mm wide on the shipped engine and 24.8 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 15.2 mm wide on the F-1-like example. The shipped engine's bends print with the exit down.
+- A return bend's arch faces the plate when the exit is up, 11.9 mm wide on the shipped engine and 24.8 mm on the F-1-like example; with the exit down the inside of the bend faces the plate instead, 15.2 mm wide on the F-1-like example. The shipped engine's bends print with the exit down.
 - The squared end face takes the F-1-like example's 3528 cm^2 of outside overhang at its aft face to none.
 - The Vulcain-like example prints as drawn either way up. The SSME-like example does standing on its forward end, which is how it ships. Its channels open through the aft face, so no stock can square that face, and on the plate the 7.6 mm of shell round them needs a support.
 
@@ -295,7 +297,7 @@ The shipped engine's hot wall lasts 8 firings by this method, thinning over the 
 
 ![Firings the shipped engine's hot wall lasts at each station](../featureShowcase/hotWallLife.png)
 
-The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). Beside scrolls sized by hoop stress alone, the joints of the shipped engine's lines collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found. Beside a roofed scroll's uniform wall the balance holds at the line's own. The shipped engine's scrolls taper toward the roof and are thinner round the arc, so both its joints are thickened: the inlet's from 3.4 to 6.3 mm, the outlet's from 5.2 to 10.0 mm.
+The joint's closed forms are held to a finite-element limit analysis of the joint NOVA draws, in Gmsh and CalculiX ([validation/lineJoint](../validation/lineJoint/README.md)). Beside scrolls sized by hoop stress alone, the joints of the shipped engine's lines collapse at 1.53 times their design pressure on yield where the balance sizes them to 1.50, and at 1.10 at the line's own wall. Beside a line narrower than its scroll the scroll's own wall gives way first, so a joint's stress is the larger of the balance's and that wall's. The index on a moment at the joint errs to the safe side by 1.51 to 2.60. Against 30 published tee limits the balance runs 12 to 26 percent over, and it reproduces Stikvoort's worked example. All of this is a cross-check: no test of a printed joint was found. Beside a roofed scroll's uniform wall the balance holds at the line's own. The shipped engine's scrolls taper toward the roof and are thinner round the arc, so both its joints are thickened: the inlet's from 3.4 to 6.3 mm, the outlet's from 5.0 to 9.7 mm.
 
 What the checks leave out: the hot wall's bending and the ring's hoop force together, fatigue anywhere but in the hot wall, a squircle section's flatter sides in bending, the closeout's local bending over a rectangular channel, the stress concentration at a crotch or at a roof's apex, the skirt's temperatures through a start, thermal loads between a line and the jacket, the fitting's own strength in the part's alloy, and the line's inertia under vibration.
 
@@ -337,7 +339,7 @@ A printed part says what it was made from ([partMark.py](../src/NOVA/partMark.py
 
 **A sunk mark thins the shell.** The jacket ring's margin (S8) is taken again with the mark's depth off every station under it, and a mark that leaves it negative is left out. The run also says where a mark breaks a rule of NASA-STD-6002D: a sunk mark deeper than a tenth of its wall, or a code wider than 5 percent of the circumference.
 
-**On the part** the mark is fused or cut last, touching its one face. A letter lost there would change neither the part's topology nor its size by enough to see, so the exact part's surface is measured in the middle of every letter, cell and bare patch. The exact kernel can also leave a letter beside the part as a solid of its own, as it does on the shipped engine with its lines, flanges, fillets and ports all on. A mark that does not come out whole is joined again a hundredth of a millimeter round the axis, up to four times in all. On the shipped engine with both lines, both flanges and twelve ports, 127 such places stand at their height within a nanometer. The mark adds 180 mm^3 and 1260 faces. An independent reader makes out the code on the print mesh ([validation/partMark](../validation/partMark/README.md)).
+**On the part** the mark goes on last, touching its one face. The exact kernel's boolean cannot be trusted with it: on an engine's part it leaves a letter out now and then, or beside the part as a solid of its own, and says nothing. The shipped engine with its lines, flanges, fillets and ports all on lost the same letter at every small turn of the mark, where the jacket on its own took it. So the mark is built onto its face without one. Its outlines become holes in the face, the sides and tops of its letters are sewn to them, and the sewn faces take the face's place. A mark that runs over an edge of the face, such as the jacket's seam, is still joined by the boolean, held to its size, and joined again a hundredth of a millimeter round the axis up to four times in all. A letter lost would change neither the part's topology nor its size by enough to see, so the exact part's surface is measured in the middle of every letter, cell and bare patch. On the shipped engine with both lines, both flanges and twelve ports, 127 such places stand at their height within a nanometer. The mark adds 180 mm^3 and 1260 faces. An independent reader makes out the code on the print mesh ([validation/partMark](../validation/partMark/README.md)).
 
 ![The mark on the engine's part, the place it takes on the shell, and a cut across its code](../featureShowcase/partMark.png)
 
@@ -463,13 +465,15 @@ The check finds the least load that takes the part apart, in three ways. One sid
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.39 | +1.08 |
+| Shipped engine, outlet | +0.55 | +1.31 |
 | Shipped engine, inlet manifold | +1.78 | +3.12 |
 | Single-pass example, inlet | +0.19 | +0.77 |
 | Single-pass example, outlet | +0.16 | +0.74 |
 | Methalox example, outlet | +0.15 | +0.66 |
 
 On 28 slices of the fused part the check gives 0.73 to 1.01 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
+
+The check reads a scroll's outline at 40 points and takes the wall at a fold from the point before it, which is too coarse where the ribs tear. On an outline 32 times finer the shipped outlet holds +0.50 on yield, the single pass's inlet +0.12 and its outlet +0.06. The other two do not move. With fillets on, a roofed bore's rounded apex spreads the points farther apart, and the shipped outlet reads +0.39 where the finer outline gives +0.49.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 

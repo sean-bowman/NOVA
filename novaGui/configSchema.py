@@ -1493,7 +1493,7 @@ groups = [
                      'passages cut through it, written as STEP for CAD and STL for print preparation. '
                      'OpenCASCADE builds it on the exact surfaces and manifold3d checks it: one network of '
                      'passages, no leak through a wall, the same topology and size in both. It adds two to '
-                     'six minutes to a run and takes two to five gigabytes while it works. A part that fails a '
+                     'eight minutes to a run and takes two to six gigabytes while it works. A part that fails a '
                      'check is not written, and the run\'s warnings say why.'),
         Field('printTilt', 'Print tilt', 'float', default = 0.0, unit = 'deg', showWhen = _fusedPartOn,
               fold = 'Print check',

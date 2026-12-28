@@ -202,7 +202,7 @@ def headline(nozzle) -> list:
 
     The numbers a design is judged by first, as the result pane draws them above the table. Each
     is {'key', 'label', 'value', 'unit', 'detail', 'tone', 'view'}; `tone` is 'warn' for a peak wall
-    temperature above its limit and '' otherwise. A number the run did not produce is left out.
+    temperature above its limit by more than the sizing settles to and '' otherwise. A number the run did not produce is left out.
 
     '''
 
@@ -234,10 +234,11 @@ def headline(nozzle) -> list:
         limit = _num(getattr(nozzle, 'maxWallTemperature', None))
         detail, tone = '', ''
         if peak is not None and limit is not None:
-            # Judged as shown: a jacket sized to its limit reads 800.0 K against 800 K, and is not over it
+            # The search settles a sized station within its tolerance either side of the limit, which is not over it
+            from NOVA.channelSizing import wallTolerance
             margin = round(limit - peak)
             detail = f'limit {limit:.0f} K, margin {margin + 0:.0f} K'
-            tone = 'warn' if round(peak, 1) > limit else ''
+            tone = 'warn' if peak > limit * (1.0 + wallTolerance) else ''
         add('peakWall', 'Peak hot wall', None if peak is None else f'{peak:.1f}', 'K', detail, tone, 'jacketTemperatures')
 
         circuit = getattr(nozzle, 'coolantCircuitSolution', None)

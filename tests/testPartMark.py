@@ -15,6 +15,7 @@ import math
 import os
 import pickle
 import sys
+from dataclasses import replace
 
 # Third-party imports
 import numpy as np
@@ -288,6 +289,65 @@ class TestItsSolid:
         assert (fusedPart.MeshPart(bodies).volume > bare.volume) == raised
         assert report['print']['prints']
 
+    @pytest.mark.parametrize('raised', [True, False])
+    @pytest.mark.parametrize('slope', [0.0, 0.5])
+    @pytest.mark.parametrize('turn', [0.0, 2.0])
+    def testAMarkOnOneFaceIsBuiltOntoIt(self, raised, slope, turn):
+
+        '''A ring or a frustum, its seam turned as the join's retries turn it. The B and the 0 have hollows.'''
+
+        from OCP.BRepCheck import BRepCheck_Analyzer
+
+        from testPrintPreparation import throughChannels
+
+        strokes, _, _ = partMark.layoutOf(['B0', '7'], None, 0.5)
+        square = np.array([[-20.0, -2.0], [-19.0, -2.0], [-19.0, -1.0], [-20.0, -1.0]])
+        body = replace(wrapped(raised, slope, strokes = strokes, cells = [square, square + 1.0]), angle = math.pi)
+        way = np.array([math.cos(slope), -math.sin(slope)])
+        ends = np.array([40.0, 60.0]) + np.array([[-20.0], [20.0]]) * way
+        corners = np.array([[ends[0, 0], 30.0], ends[0], ends[1], [ends[1, 0], 30.0], [ends[0, 0], 30.0]])
+        pieces = [(corners[k:k + 2, 0], corners[k:k + 2, 1]) for k in range(4)]
+        part = fusedPart.ExactPart(throughChannels(4.0))
+        part.shape = bare = part._revolved(fusedPart.Revolved('ring', pieces, seam = turn))
+        size, surfaces = fusedPart.sizesOf(bare)[0], fusedPart.exactSurfaces(bare)
+        shape = part._built(body)
+        added = fusedPart.sizesOf(shape)[0] - size
+        assert added == pytest.approx(fusedPart.markedVolume(body) * (1.0 if raised else -1.0), rel = 1e-4)
+        assert fusedPart.markedOffsets(shape, body)[0].max() < 1e-5
+        assert fusedPart.exactSurfaces(shape) == surfaces and BRepCheck_Analyzer(shape).IsValid()
+
+    @pytest.mark.parametrize('angle, along, whole', [(math.pi, 0.0, True), (0.0, 0.0, False), (math.pi, 40.0, False)])
+    def testAMarkOverAnEdgeIsNotBuiltOn(self, angle, along, whole):
+
+        # Within the face, over its seam, and over the part's forward end
+        from testPrintPreparation import throughChannels
+
+        body = replace(wrapped(), angle = angle)
+        body.line = body.line + np.array([along, 0.0])
+        assert (fusedPart.ExactPart(throughChannels(4.0)).cut()._built(body) is not None) == whole
+
+    def testAJoinThatDropsMetalIsTakenAgain(self, monkeypatch):
+
+        # The mark whole and the part short, as the boolean can leave them without an error
+        from testPrintPreparation import throughChannels
+
+        strokes, _, _ = partMark.layoutOf(['0'], None, 0.5)
+        bodies = throughChannels(4.0)
+        bodies.mark = replace(wrapped(strokes = strokes), angle = 0.0)
+        measured, tries = fusedPart.sizesOf, []
+
+        def short(shape) -> tuple:
+
+            volume, area = measured(shape)
+            tries.append(volume)
+            return volume - (5.0 if len(tries) == 2 else 0.0), area
+
+        monkeypatch.setattr(fusedPart, 'sizesOf', short)
+        part = fusedPart.ExactPart(bodies)
+        tries.clear()
+        part.cut()
+        assert len(tries) == 3
+
     @pytest.mark.parametrize('fault', ['loose', 'missing'])
     def testAPieceTheKernelDropsIsJoinedAgain(self, fault, monkeypatch):
 
@@ -298,10 +358,11 @@ class TestItsSolid:
 
         from testPrintPreparation import throughChannels
 
+        # The mark straddles the seam of the face, so it is joined and not built on
         strokes, _, _ = partMark.layoutOf(['0'], None, 0.5)
         bodies = throughChannels(4.0)
         bare = fusedPart.ExactPart(bodies).cut().shape
-        bodies.mark = wrapped(strokes = strokes)
+        bodies.mark = replace(wrapped(strokes = strokes), angle = 0.0)
         part, places = fusedPart.ExactPart(bodies), []
         build, join = part._wrapped, part._boolean
 

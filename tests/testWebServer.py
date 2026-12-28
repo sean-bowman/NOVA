@@ -729,6 +729,48 @@ def testTheHeadlineRepeatsTheTablesNumbers():
     assert (numbers['length']['value'], numbers['exitDiameter']['value']) == ('1200.0', '600.0')
     assert numbers['length']['view'] == 'contour' and 'peakWall' not in numbers
 
+def testARunsViewsAreItsOwnFromTheMomentItsResultShows(client, monkeypatch):
+    '''
+    A run ends in steps: its record is saved, joins the kept runs, and its end is told before the session reads idle. At every one
+    of them a client that sees the run's result can list what it drew.
+    '''
+    import queue
+    session, runId, seen = client.app.state.session, next(_runIds), []
+
+    def look(step):
+        if (client.get('/api/runs/state').json()['result'] or {}).get('runId') == runId:
+            index = client.get(f'/api/views?run={runId}').json()
+            seen.append((step, index['partial'], 'contour' in index['available']))
+
+    messages = queue.Queue()
+    messages.put(('result', {'ok': True, 'runName': 'testEngine', 'picklePath': 'held in memory', 'elapsedSec': 1.0}))
+    saved = (session._process, session.state, session._runConfig, session._runEntry, session.result)
+    monkeypatch.setattr(RunRecord, 'nozzle', lambda record: _nozzleStandIn())
+    monkeypatch.setattr(RunRecord, 'stored', lambda record, stored = RunRecord.stored: (look('saving'), stored(record))[1])
+    monkeypatch.setattr(session, '_saveQueue', lambda: look('queue'))
+    monkeypatch.setattr(session, '_advance', lambda: look('idle'))
+    publish = session._publish
+    monkeypatch.setattr(session, '_publish', lambda event: (look(event['type']), publish(event)))
+    session._process, session.state, session._runEntry = _EndedProcess(), {**session.state, 'runId': runId}, object()
+    session.partial = {'runId': runId, 'figures': {'contour': {}}}
+    try:
+        session._drain(_EndedProcess(), messages, runId)
+        assert {'runs', 'result', 'queue', 'idle'} <= {step for step, _, _ in seen}
+        assert all(not partial and drawn for _, partial, drawn in seen), seen
+    finally:
+        session._process, session.state, session._runConfig, session._runEntry = saved[:4]
+        session.forget(runId)
+        session.result = saved[4]
+
+@pytest.mark.parametrize('peak, tone', [(799.0, ''), (800.079, ''), (800.081, 'warn'), (812.0, 'warn')])
+def testTheHeadlineWarnsPastWhatTheSizingSettlesTo(peak, tone):
+    '''The search leaves a sized station within 0.01 percent of its limit, 0.08 K at 800 K, which is not over it.'''
+    nozzle = _nozzleStandIn()
+    nozzle.makeCoolingChannels, nozzle.maxWallTemperature = 'on', 800.0
+    nozzle.channelThermalResults = {'metalWallTemperature': [500.0, peak, 650.0]}
+    numbers = {number['key']: number for number in analysis.headline(nozzle)}
+    assert (numbers['peakWall']['value'], numbers['peakWall']['tone']) == (f'{peak:.1f}', tone)
+
 def testAShowcaseJacketsHeadlineReadsItsLimitAndPasses():
     nozzle = _showcase('NOVANozzle')
     table = analysis.resultTable(nozzle)

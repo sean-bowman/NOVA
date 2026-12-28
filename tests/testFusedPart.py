@@ -151,31 +151,78 @@ class TestAgainstClosedForms:
             build(crossedChannels(), tmp_path)
         assert raised.value.check == 'topology'
 
-    def testMetalThatLosesAPieceIsJoinedAgainWithItsSeamsElsewhere(self, monkeypatch):
+    @pytest.mark.parametrize('lost', [1, fusedPart.seamAttempts])
+    def testMetalThatLosesAPieceIsJoinedAgainWithItsSeamsElsewhere(self, monkeypatch, lost):
 
-        # Two rings through each other, the first join made to lose one of them and say nothing
+        # Two rings through each other, the first joins made to lose one of them and say nothing. After them one at a time
         ring = torus(outerRadius, 8.0, 40.0)
         bodies = replace(throughChannels(), metal = [annulus(), ring, replace(torus(outerRadius, 6.0, 48.0), name = 'second')])
         mesh, whole, seams = fusedPart.MeshPart(bodies), fusedPart.ExactPart._fuse, []
+        inTurn, turns = fusedPart.ExactPart._fuseInTurn, []
 
         def dropped(self, metal, trims):
 
             seams.append(len(metal))
-            whole(self, metal[:2] if len(seams) == 1 else metal, trims)
+            whole(self, metal[:2] if len(seams) <= lost else metal, trims)
 
         monkeypatch.setattr(fusedPart.ExactPart, '_fuse', dropped)
+        monkeypatch.setattr(fusedPart.ExactPart, '_fuseInTurn', lambda *given: (turns.append(1), inTurn(*given)))
         exact = fusedPart.ExactPart(bodies, mesh = mesh)
-        assert len(seams) == 2
+        assert (len(seams), len(turns)) == ((2, 0) if lost == 1 else (fusedPart.seamAttempts, 1))
+        assert exact.metalSurfaces == mesh.metalSurfaces
         assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
 
-    def testMetalJoinedIntoNothingIsRefused(self, monkeypatch):
+    def testMetalWithAHoleThroughItIsJoinedAgain(self, monkeypatch):
+
+        # The first join of the right size with a handle too many
+        bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 40.0)])
+        mesh, counted, found = fusedPart.MeshPart(bodies), fusedPart.exactSurfaces, []
+
+        def holed(shape):
+
+            found.append(counted(shape))
+            return [found[0][0] - 2] if len(found) == 1 else found[-1]
+
+        monkeypatch.setattr(fusedPart, 'exactSurfaces', holed)
+        exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        assert len(found) == 2 and exact.metalSurfaces == mesh.metalSurfaces
+        # The mesh it was held to stays the part's, however fine it was drawn to settle which kernel was wrong
+        assert exact.mesh is mesh
+
+    def testAStepThatLosesMetalIsTakenAgain(self, monkeypatch):
+
+        # One body at a time, the second made to join wrong twice: once to lose the rest, once with a hole through it
+        bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 40.0)])
+        mesh, joined, counted = fusedPart.MeshPart(bodies), fusedPart.ExactPart._boolean, fusedPart.exactSurfaces
+        joins, counts = [], []
+
+        def dropped(self, operation, arguments, tools):
+
+            if 'Fuse' not in type(operation).__name__:
+                return joined(self, operation, arguments, tools)
+            joins.append(1)
+            return tools[0] if len(joins) == 1 else joined(self, operation, arguments, tools)
+
+        def holed(shape):
+
+            counts.append(counted(shape))
+            return [counts[-1][0] - 2] if len(counts) == 2 else counts[-1]
+
+        exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        monkeypatch.setattr(fusedPart.ExactPart, '_boolean', dropped)
+        monkeypatch.setattr(fusedPart, 'exactSurfaces', holed)
+        exact._fuseInTurn(mesh, [])
+        assert len(joins) == 3 and exact.metalSurfaces == mesh.metalSurfaces
+        assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
+
+    def testMetalTheKernelCannotJoinIsRefused(self, monkeypatch):
 
         # The kernel can hand back an empty shape for bodies it cannot join, and say nothing
         bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 40.0)])
         mesh, tried = fusedPart.MeshPart(bodies), []
         monkeypatch.setattr(fusedPart.ExactPart, '_fuse', lambda self, metal, trims: tried.append(setattr(self, 'shape', None)))
         monkeypatch.setattr(fusedPart, 'sizesOf', lambda shape: (0.0, 0.0))
-        with pytest.raises(FusedPartError, match = 'into nothing') as raised:
+        with pytest.raises(FusedPartError, match = 'lost metal where it joined the annulus') as raised:
             fusedPart.ExactPart(bodies, mesh = mesh)
         assert raised.value.check == 'exact boolean' and len(tried) == fusedPart.seamAttempts
 
@@ -183,12 +230,23 @@ class TestAgainstClosedForms:
 
         ring = torus(outerRadius, 8.0, 40.0)
         turned = [fusedPart.turnedSeam(ring, attempt, place) for attempt, place in ((1, 0), (1, 1), (1, 2))]
-        assert fusedPart.turnedSeam(ring, 0, 3) is ring and fusedPart.turnedSeam(annulus(), 1, 0).name == 'annulus'
+        assert fusedPart.turnedSeam(ring, 0, 3) is ring
         for body in turned:
             np.testing.assert_array_equal(body.grid[:, 0], body.grid[:, -1])
             assert np.ptp(body.grid[0, 0] - ring.grid[0, 0]) > 1.0
         # Each body of one attempt at a place of its own round the axis
         assert len({tuple(np.round(body.grid[0, 0], 6)) for body in turned}) == 3
+
+    def testTurningARevolvedBodysSeamLeavesTheBody(self):
+
+        from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
+
+        body, exact = annulus(), object.__new__(fusedPart.ExactPart)
+        exact.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0))
+        turned = [fusedPart.turnedSeam(body, 1, place) for place in (0, 1, 2)]
+        assert fusedPart.turnedSeam(body, 0, 3) is body and len({each.seam for each in turned} | {body.seam}) == 4
+        sizes = [fusedPart.sizesOf(exact._revolved(each)) for each in (body, *turned)]
+        np.testing.assert_allclose(sizes, [sizes[0]] * 4, rtol = 1e-9)
 
     def testMovingASeamLeavesTheSurface(self):
 

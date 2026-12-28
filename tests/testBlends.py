@@ -14,6 +14,7 @@ engine: its buried sides stay in metal, it seals no hollow and both kernels take
 import json
 import math
 import os
+import pickle
 import sys
 from dataclasses import replace
 
@@ -216,6 +217,90 @@ class TestARollingBall:
         assert (under.limit, float(under.radius[0])) == ('printing', settings.hanging)
         assert over.limit == 'stress' and over.radius[0] > settings.hanging
 
+class TestAScrollThatSinksThroughAShoulder:
+
+    '''
+
+    A scroll whose 45 degree flat drops through the 45 degree shoulder it stands on, as the shipped engine's outlet does.
+    For a fraction of a degree the two flats are one plane, and the corner goes from the shoulder's foot to its top at once.
+
+    '''
+
+    shoulder = blends._closed(np.array([(0.0, 80.0), (60.0, 80.0), (60.0, 95.0), (40.0, 110.0), (30.0, 100.0), (0.0, 100.0)]))
+    turn = np.linspace(0.0, 2.0 * math.pi, 61)
+
+    def scroll(self) -> fusedPart.Swept:
+
+        # The flat's height over the shoulder's, 1.5 mm at most and -1.5 at least, turning fast about 90 and 270 degrees
+        lift = 1.5 * np.tanh(4.0 * np.cos(self.turn)) / math.tanh(4.0)
+        corners = np.array([(25.0, 95.0), (45.0, 115.0), (55.0, 115.0), (55.0, 90.0), (25.0, 90.0)])
+        section = blends._closed(np.concatenate([a + np.linspace(0.0, 1.0, 9)[:-1, None] * (b - a)
+                                                 for a, b in zip(corners, np.roll(corners, -1, axis = 0))]))
+        axial, radial = section[:, 0, None] * np.ones(len(self.turn)), section[:, 1, None] + lift
+        grid = np.stack([axial, radial * np.cos(self.turn), radial * np.sin(self.turn)], axis = -1)
+        return fusedPart.Swept('scroll', grid, 1, ring = True)
+
+    def testItsSectionsAreTheSurfacesOwn(self):
+
+        # The built surface's points against the section drawn at each one's own angle
+        vertices, _ = fusedPart.sweptMesh(self.scroll(), chord = 0.002)
+        drawn = blends.Meridional(*blends._sections(self.scroll(), off = blends.followedTo)[:2])
+        assert np.abs(drawn.distance(vertices[::7])[0]).max() < 3.0 * blends.followedTo
+
+    def testItsFilletLeavesNoSlit(self):
+
+        body = self.scroll()
+        angles, sections, _ = blends._sections(body, off = blends.followedTo)
+        drawn = blends.Meridional(angles, sections)
+        fillets = blends.ringBlends('scroll', drawn, [self.shoulder], np.full(len(angles), 3.0), replace(settings, radius = 2.0),
+                                    blends._sections(body)[0])
+        onGround = blends._onPolygons([self.shoulder])
+        loop = self.shoulder
+        shaft = fusedPart.Revolved('shaft', [(loop[k:k + 2, 0], loop[k:k + 2, 1]) for k in range(len(loop) - 1)])
+        hole = fusedPart.Swept('hole', np.stack([np.stack([np.full(25, x), 88.0 + np.cos(np.linspace(0.0, 2.0 * math.pi, 25)),
+                                                           np.sin(np.linspace(0.0, 2.0 * math.pi, 25))], axis = -1)
+                                                 for x in np.linspace(5.0, 20.0, 5)], axis = 1))
+        # The corner does jump, and is crossed out of sight
+        low, high = fillets[0].face()[..., 0].min(), fillets[0].face()[..., 0].max()
+        assert high - low > 8.0
+        for fillet in fillets:
+            assert blends._edgeDepths(fillet.grid, onGround, drawn, 20).min() > 0.0
+            assert len(fillet.radius) == len(fillet.openAngle) == len(fillet.wall) == fillet.grid.shape[1] - 1
+        # One closed ring to the mesh kernel, on chords whose two surfaces stray no further than the edges are sunk, and to the exact
+        bodies = fusedPart.PartBodies('ring', [shaft, body, *(fillet.body for fillet in fillets)], [hole], 1)
+        meshes = [fusedPart.MeshPart(bodies, chord = chord) for chord in (0.5 * blends.sunkTo, fusedPart.finestChord)]
+        assert [mesh.metalSurfaces for mesh in meshes] == [[0], [0]]
+        if fusedPart.kernelsInstalled():
+            assert fusedPart.ExactPart(bodies, mesh = meshes[0]).metalSurfaces == [0]
+
+@pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
+class TestARevolvedFillet:
+
+    @pytest.mark.parametrize('radius', [43.75, 295.0 / 6.0, 347.0 / 6.0, 707.0 / 12.0])
+    def testTheExactKernelJoinsItToItsFitting(self, radius):
+
+        '''A line's neck on its tilted axis, at sizes where the join loses metal with both seams in one plane.'''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+        from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
+        from OCP.TopAbs import TopAbs_SOLID
+
+        wall = 0.12 * radius + 2.0
+        start, bore = -0.5 * wall, radius - wall
+        frame = (np.array([436.32596, 0.0, 235.37669]), np.array([math.sqrt(0.5), 0.0, math.sqrt(0.5)]))
+        hub = np.array([[start, radius + start], [0.05 * radius, 1.05 * radius], [1.5 * radius, 1.5 * radius],
+                        [2.5 * radius, 1.5 * radius], [2.5 * radius, bore], [start, bore]])
+        tube = box((start - 40.0, 0.0), (start + 2.0 * wall, radius))
+        fillet = blends.cornerBlend('neck', tube, hub, np.array([0.0, radius]), wall, settings, frame).body
+        loop = np.vstack([hub, hub[:1]])
+        fitting = fusedPart.Revolved('fitting', [(loop[k:k + 2, 0], loop[k:k + 2, 1]) for k in range(len(hub))], frame)
+        exact = object.__new__(fusedPart.ExactPart)
+        exact.axis, exact.bodyVolumes, exact.bodyAreas = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), {}, {}
+        alone, added = exact._measured(fitting), exact._measured(fillet)
+        joined = exact._boolean(BRepAlgoAPI_Fuse(), [alone], [added])
+        assert fusedPart.exactSurfaces(joined) == [0] and len(fusedPart._shapesOf(joined, TopAbs_SOLID)) == 1
+        assert 0.0 < fusedPart.sizesOf(joined)[0] - exact.bodyVolumes['fitting'] < exact.bodyVolumes[fillet.name]
+
 class TestTheRoofsApex:
 
     def testTheArcIsTangentToBothFlats(self):
@@ -284,7 +369,7 @@ class TestAnEngine:
         '''
 
         Each end of a volute fillet's face lies on the jacket or the volute, or as far past an edge of theirs as the
-        ball's arc reaches there, and what follows it goes into the metal.
+        ball's arc reaches there, and what follows it goes into the metal. Where the corner jumps the whole face is under it.
 
         '''
 
@@ -297,7 +382,11 @@ class TestAnEngine:
                 continue
             onGround = lambda points: ground(np.column_stack([points[:, 0], np.hypot(*points[:, 1:].T)]))[0]
             reach = 1.3 * float(blend.radius.max()) * math.sin(blends.entryAngle)
-            for values in (onGround(blend.grid[2]), scroll.distance(blend.grid[-3])[0]):
+            face = blend.grid[2:-2]
+            off = np.minimum(onGround(face.reshape(-1, 3)), scroll.distance(face.reshape(-1, 3))[0]).reshape(face.shape[:2])
+            seen = off.max(axis = 0) > -0.9 * blends.divedTo
+            assert np.sum(~seen) < 0.1 * len(seen)
+            for values in (onGround(blend.grid[2][seen]), scroll.distance(blend.grid[-3][seen])[0]):
                 assert np.median(np.abs(values)) < 1e-3 and np.abs(values).max() < reach
             for points in (blend.grid[1], blend.grid[-2]):
                 assert np.minimum(onGround(points), scroll.distance(points)[0]).max() < 0.0
@@ -306,6 +395,27 @@ class TestAnEngine:
 
         assert len(part.metalSurfaces) == 1 and len(part.surfaces()) == 1
         assert max(part.filled, default = 0.0) < 0.1
+
+    @pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
+    def testTheExactKernelJoinsTheSameMetal(self, engine, part):
+
+        bodies = fusedPart.partBodies(engine)
+        exact = fusedPart.ExactPart(bodies, mesh = part)
+        assert exact.metalSurfaces == exact.mesh.metalSurfaces == part.metalSurfaces
+        # The mesh kernel's volume with what its chords cut off each body put back
+        lost = sum(exact.bodyVolumes[body.name] - part.bodyVolumes[body.name] for body in bodies.metal)
+        assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(part.metal.volume() + lost, rel = 1e-4)
+
+    def testTheVolutesFilletsStayInTheMetalBetweenTheirStations(self, engine):
+
+        named = {body.name: body for body in fusedPart.partBodies(engine, finished = False).metal}
+        ground = blends._onPolygons([blends._outlineOf(body) for body in named.values()
+                                     if isinstance(body, fusedPart.Revolved) and body.frame is None])
+        for blend in engine.jointBlends:
+            side = blend.name.split(' ')[0]
+            if blend.name in (f'{side} volute aft blend', f'{side} volute forward blend'):
+                scroll = blends.Meridional(*blends._sections(named[f'{side} volute shell'], off = 0.5 * blends.followedTo)[:2])
+                assert blends._edgeDepths(blend.grid, ground, scroll, 20).min() > 0.0, blend.name
 
     def testTheyAddTheMetalTheyAreSaidTo(self, engine, part):
 
@@ -332,6 +442,36 @@ class TestAnEngine:
             assert shown - len(figures.volutesFigure(engine).data) == sum(blend.body is not None for blend in kept)
         finally:
             engine.jointBlends = kept
+
+class TestTheShippedEngine:
+
+    def testItsVolutesFilletsLeaveNoSlit(self):
+
+        '''
+
+        The shipped engine's jacket and volutes with their fillets are one closed ring to the mesh kernel, on chords whose
+        two surfaces stray no further than the fillets' edges are sunk. A slit behind an edge shows as a hole through it.
+
+        The engine comes from the cooling showcase's runs. They are local outputs and not in the repository, so the test
+        is skipped without one.
+
+        '''
+
+        path = os.path.join(repositoryRoot, 'featureShowcase', 'coolingRuns', 'NOVANozzle.pkl')
+        if not os.path.isfile(path):
+            pytest.skip('NOVANozzle.pkl is a local showcase run and is not in this checkout')
+        with open(path, 'rb') as handle:
+            nozzle = pickle.load(handle)
+        nozzle.blends = 'on'
+        nozzle.jointBlends, refused = blends.buildBlends(nozzle)
+        assert not refused
+        bodies = fusedPart.partBodies(nozzle)
+        ring = ('jacket', 'inlet volute shell', 'outlet volute shell')
+        fillets = [f'{side} volute {end} blend' for side in ('inlet', 'outlet') for end in ('aft', 'forward')]
+        bodies.metal, bodies.trims = [body for body in bodies.metal if body.name in ring or body.name in fillets], []
+        assert len(bodies.metal) == len(ring) + len(fillets)
+        for chord in (0.5 * blends.sunkTo, fusedPart.finestChord):
+            assert fusedPart.checkedMesh(bodies, chord = chord).metalSurfaces == [0], chord
 
 class TestTheWiring:
 
