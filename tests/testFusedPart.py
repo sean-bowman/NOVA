@@ -172,6 +172,50 @@ class TestAgainstClosedForms:
         assert exact.metalSurfaces == mesh.metalSurfaces
         assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
 
+    @pytest.mark.parametrize('atOnce', [True, False])
+    def testASmallBodyThatGoesMissingIsJoinedAgain(self, monkeypatch, atOnce):
+
+        # A pin that adds 49 mm^3 to 6e5, left out of one join: its volume and its surface tell nothing, only its faces do
+        bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 40.0),
+                                                     tube(1.5, (20.0, 57.0, 0.0), (20.0, 67.0, 0.0), 'pin')])
+        mesh, joined, joins = fusedPart.MeshPart(bodies), fusedPart.ExactPart._boolean, []
+        assert 'pin' in mesh.shown(mesh.metal)
+        assert mesh.metalSurfaces == fusedPart.MeshPart(replace(bodies, metal = bodies.metal[:2])).metalSurfaces
+
+        def dropped(self, operation, arguments, tools):
+
+            shape = joined(self, operation, arguments, tools)
+            if 'Fuse' not in type(operation).__name__:
+                return shape
+            joins.append(len(tools))
+            if len(joins) != (1 if atOnce else 2):
+                return shape
+            return joined(self, type(operation)(), arguments, tools[:-1]) if atOnce else arguments[0]
+
+        if not atOnce:
+            exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        monkeypatch.setattr(fusedPart.ExactPart, '_boolean', dropped)
+        if atOnce:
+            exact = fusedPart.ExactPart(bodies, mesh = mesh)
+            assert joins == [2, 2]
+        else:
+            exact._fuseInTurn(mesh, [])
+            assert joins == [1, 1, 1]
+        assert exact.metalSurfaces == mesh.metalSurfaces
+        bare = fusedPart.ExactPart(replace(bodies, metal = bodies.metal[:2]))
+        # To the outside of the annulus, which the pin's middle leaves at its radius and its sides a little under it
+        added = fusedPart.sizesOf(exact.shape)[0] - fusedPart.sizesOf(bare.shape)[0]
+        assert added == pytest.approx(np.pi * 1.5**2 * 7.0, rel = 0.01)
+        assert added < fusedPart.metalTolerance * mesh.metal.volume()
+
+    def testABodyInsideAnotherIsNotMissed(self):
+
+        # A pin within the wall shows on neither kernel's metal, and the first join stands
+        bodies = replace(throughChannels(), metal = [annulus(), tube(1.5, (40.0, 0.0, 45.0), (40.0, 0.0, 55.0), 'pin')])
+        mesh = fusedPart.MeshPart(bodies)
+        exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        assert exact.shown == mesh.shown(mesh.metal) == {'annulus'}
+
     def testMetalWithAHoleThroughItIsJoinedAgain(self, monkeypatch):
 
         # The first join of the right size with a handle too many

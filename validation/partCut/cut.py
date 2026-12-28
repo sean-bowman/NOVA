@@ -192,7 +192,8 @@ def main(run: str, folder: str, sharp: bool = False, side: str = 'outlet', slice
     line, sense = getattr(nozzle, f'{side}Line'), 1.0 if side == 'outlet' else -1.0
     needed = {'jacket', f'{side} volute shell', f'{side} line'}
     fillets = set() if sharp else {f'{side} volute aft blend', f'{side} volute forward blend', f'{side} line blend'}
-    bodies.metal = [body for body in bodies.metal if body.name in needed | fillets]
+    # A fillet that stops where its corner jumps is a body to each run, numbered after its name
+    bodies.metal = [body for body in bodies.metal if body.name.rstrip(' 0123456789') in needed | fillets]
     bodies.bores = [body for body in bodies.bores if body.name in (f'{side} volute bore', f'{side} line bore')]
     bodies.pitch = [body for body in bodies.pitch if body.name == 'channel']
     bodies.supports, bodies.trims, bodies.mark = [], [], None
@@ -213,7 +214,7 @@ def main(run: str, folder: str, sharp: bool = False, side: str = 'outlet', slice
         sides = np.stack([corners, np.roll(corners, -1, axis = 0)], axis = 1)
         bodies.metal.append(fusedPart.Revolved('neck', [tuple(pair.T) for pair in sides]))
     assert needed <= {body.name for body in bodies.metal} and len(bodies.bores) == 2 and len(bodies.pitch) == 1
-    print('fillets:', sorted(fillets & {body.name for body in bodies.metal}), flush = True)
+    print('fillets:', sorted(body.name for body in bodies.metal if ' blend' in body.name), flush = True)
 
     start = float((sense * shroud[..., 0]).min()) - behind
     along = np.array([-line.direction[0], line.direction[1], line.direction[2]], dtype = float)
@@ -243,7 +244,7 @@ def main(run: str, folder: str, sharp: bool = False, side: str = 'outlet', slice
     # Each fillet's face, on a grid fine enough to tell a mesh's nodes on it
     drawn = {}
     for body in bodies.metal:
-        if body.name.endswith('blend') and hasattr(body, 'grid'):
+        if ' blend' in body.name and hasattr(body, 'grid'):
             rows = np.concatenate([body.grid, body.grid[:, :1]], axis = 1) if body.ring else body.grid
             fine = np.linspace(0.0, rows.shape[1] - 1.0, 8 * rows.shape[1])
             low = np.minimum(fine.astype(int), rows.shape[1] - 2)
