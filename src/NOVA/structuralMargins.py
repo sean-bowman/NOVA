@@ -55,7 +55,8 @@ more than the whole free mismatch between their temperatures.
 **The jacket's check** is its ring on the net section through a channel, the hot wall's and the shell's
 ligaments together under the gas's pressure and the coolant's in the cut channel, and along the axis
 under the gas's push on the walls downstream (`jacketStresses`). Each ligament's strength is taken at its
-own temperature. The check runs at every station of the jacketed wall on that station's channel depth
+own temperature. Where the jacket is of a second alloy the liner's own closes the channels under it, and the section has
+three ligaments (`bimetalJacket`). The check runs at every station of the jacketed wall on that station's channel depth
 and shell. A station's net section carries its own load, so the shell can be sized station by station
 to a margin (`jacketShellProfile`); the run also reports the uniform shell that brings the least margin
 to zero (`jacketShellNeeded`).
@@ -150,7 +151,7 @@ __all__ = ['Margin', 'SafetyFactors', 'bendIndices', 'channelRibs', 'channelSpan
            'jacketShellNeeded', 'jacketShellProfile', 'jacketStationMargins', 'jacketStresses', 'junctionStress',
            'junctionWall', 'ligamentRatio', 'lineLoadStress', 'lineMargins', 'lineMomentCapacity', 'pressureAllowable', 'pressureFactor',
            'ribMargins', 'ringLoads', 'roofFrame', 'roofStress', 'roofStressRatio', 'roofWallRatio', 'sectionModulus', 'safetyFactorsOf',
-           'skirtMargins', 'strengths', 'voluteMargins', 'wallFamilies', 'wallFor', 'wallStress', 'worst']
+           'shellMaterialOf', 'skirtMargins', 'strengths', 'voluteMargins', 'wallFamilies', 'wallFor', 'wallStress', 'worst']
 
 INCH = 0.0254               # [m]
 smallLine = 2.0 * INCH      # [m] bore up to which Table 1's note 4 asks for a pressurized system's factors
@@ -841,7 +842,8 @@ def jacketStresses(axial, gasRadius, gasPressure, channelDepth, hotWall: float, 
     return hoop, along, radial
 
 def _ringMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell,
-                 coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors, beyond: float) -> list:
+                 coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors, beyond: float,
+                 shellMaterial = None, closeout: float = 0.0) -> list:
 
     '''
 
@@ -861,17 +863,23 @@ def _ringMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature
     intensity = stacked.max(axis = 0) - stacked.min(axis = 0)
     shell = np.broadcast_to(np.asarray(shell, dtype = float), intensity.shape)
     net = hotWall + shell
-    shellYield, shellUltimate = strengths(material, shellTemperature)
+    cold, jacket = strengths(material, shellTemperature), strengths(shellMaterial or material, shellTemperature)
     found = [strengths(material, float(temperature)) for temperature in np.asarray(hotWallTemperature, dtype = float)]
-    rows = [('yield', factors.onYield, (np.array([y for y, _ in found]) * hotWall + shellYield * shell) / net)]
-    if shellUltimate is not None and all(u is not None for _, u in found):
-        rows.append(('ultimate', max(pressureFactor(None, factors), factors.onUltimate),
-                     (np.array([u for _, u in found]) * hotWall + shellUltimate * shell) / net))
+    # What the liner's own alloy leaves over the channels, none where the shell is all one alloy
+    left = np.minimum(closeout, shell) if shellMaterial else np.zeros(shell.shape)
+
+    def held(k: int):
+
+        return (np.array([entry[k] for entry in found]) * hotWall + jacket[k] * (shell - left) + cold[k] * left) / net
+
+    rows = [('yield', factors.onYield, held(0))]
+    if jacket[1] is not None and cold[1] is not None and all(u is not None for _, u in found):
+        rows.append(('ultimate', max(pressureFactor(None, factors), factors.onUltimate), held(1)))
     return [(mode, factor, intensity, strength, strength / (intensity * factor) - 1.0) for mode, factor, strength in rows]
 
 def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell,
                   coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors = SafetyFactors(),
-                  beyond: float = 0.0) -> list:
+                  beyond: float = 0.0, shellMaterial = None, closeout: float = 0.0) -> list:
 
     '''
 
@@ -882,6 +890,10 @@ def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperatur
     the shell at `shellTemperature`. A net section's limit is reached when both have yielded, and a
     thermal stress, which is self-equilibrated, does not move it. The shell is one thickness or one per
     station [m].
+
+    With `shellMaterial` the shell is two ligaments, `closeout` [m] of the liner's alloy over the channels and the rest of
+    the shell in the second alloy, each at its own strength. A nickel alloy strains three to six times as far as a copper
+    alloy before it yields, so the copper has yielded and carries its full share by then.
 
     Returns:
     --------
@@ -896,7 +908,8 @@ def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperatur
     margins = []
     for mode, factor, intensity, strength, margin in _ringMargins(axial, gasRadius, gasPressure, channelDepth,
                                                                   hotWallTemperature, hotWall, shell, coolantPressure,
-                                                                  shellTemperature, material, factors, beyond):
+                                                                  shellTemperature, material, factors, beyond,
+                                                                  shellMaterial, closeout):
         k = int(np.argmin(margin))
         margins.append(Margin('jacket', f'ring at x = {1e3*places[k]:.0f} mm', mode, float(intensity[k]),
                               float(strength[k]), factor, 'jacketMargins'))
@@ -904,7 +917,8 @@ def jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperatur
 
 def jacketStationMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell,
                          coolantPressure: float, shellTemperature: float, material,
-                         factors: SafetyFactors = SafetyFactors(), beyond: float = 0.0):
+                         factors: SafetyFactors = SafetyFactors(), beyond: float = 0.0, shellMaterial = None,
+                         closeout: float = 0.0):
 
     '''The ring's least margin at every station, the smaller of yield's and ultimate's [-], as an array.'''
 
@@ -912,11 +926,11 @@ def jacketStationMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTem
 
     return np.min([row[-1] for row in _ringMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature,
                                                    hotWall, shell, coolantPressure, shellTemperature, material,
-                                                   factors, beyond)], axis = 0)
+                                                   factors, beyond, shellMaterial, closeout)], axis = 0)
 
 def jacketShellNeeded(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, shell: float,
                       coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors = SafetyFactors(),
-                      beyond: float = 0.0) -> float | None:
+                      beyond: float = 0.0, shellMaterial = None, closeout: float = 0.0) -> float | None:
 
     '''
 
@@ -929,7 +943,7 @@ def jacketShellNeeded(axial, gasRadius, gasPressure, channelDepth, hotWallTemper
 
         return min(margin.value for margin in jacketMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature,
                                                             hotWall, trial, coolantPressure, shellTemperature, material,
-                                                            factors, beyond))
+                                                            factors, beyond, shellMaterial, closeout))
 
     if least(shell) >= 0.0:
         return shell
@@ -946,7 +960,7 @@ def jacketShellNeeded(axial, gasRadius, gasPressure, channelDepth, hotWallTemper
 
 def jacketShellProfile(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall: float, floor: float,
                        coolantPressure: float, shellTemperature: float, material, factors: SafetyFactors = SafetyFactors(),
-                       beyond: float = 0.0, margin: float = 0.0):
+                       beyond: float = 0.0, shellMaterial = None, closeout: float = 0.0, margin: float = 0.0):
 
     '''
 
@@ -977,7 +991,7 @@ def jacketShellProfile(axial, gasRadius, gasPressure, channelDepth, hotWallTempe
     def least(trial):
 
         return jacketStationMargins(axial, gasRadius, gasPressure, channelDepth, hotWallTemperature, hotWall, trial,
-                                    coolantPressure, shellTemperature, material, factors, beyond)
+                                    coolantPressure, shellTemperature, material, factors, beyond, shellMaterial, closeout)
 
     count = len(np.asarray(axial, dtype = float))
     low, high = np.full(count, float(floor)), np.full(count, max(thickestShell, float(floor)))
@@ -1011,6 +1025,17 @@ def safetyFactorsOf(source) -> SafetyFactors:
     '''The factors of safety a configuration sets, the standard's where it sets none.'''
 
     return SafetyFactors(float(source.yieldFOS or 1.10), float(source.ultimateFOS or 1.40), source.pressureFOS)
+
+def shellMaterialOf(source) -> str:
+
+    '''
+
+    The alloy of the structural jacket and of everything that stands on it: the volutes, their lines, the flanges and the
+    instruments' bosses. It is the liner's own where the engine names no second one.
+
+    '''
+
+    return getattr(source, 'shellMaterial', None) or source.material
 
 def ringLoads(source) -> dict | None:
 
@@ -1056,6 +1081,7 @@ def ringLoads(source) -> dict | None:
             'hotWallTemperature': temperature, 'hotWall': float(source.hotWallThickness),
             'coolantPressure': float(source.coolantInitialPressure), 'shellTemperature': warmest,
             'material': source.material, 'factors': factors,
+            'shellMaterial': getattr(source, 'shellMaterial', None), 'closeout': float(getattr(source, 'closeoutThickness', None) or 0.0),
             'beyond': extensionPush(getattr(source, 'rExtension', None), getattr(source, 'extensionNearWallPressure', None))}
 
 def checkJacket(nozzle) -> tuple | None:

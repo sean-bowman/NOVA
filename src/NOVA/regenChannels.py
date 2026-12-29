@@ -77,7 +77,9 @@ from .channelSizing import ChannelSizingState, channelSizingOutputs, channelSpli
 from .channelSplit import daughterCenterlines, splitSeparation
 from .coolantCircuit import COOLANTCIRCUITS, passStations, solveCoolantCircuit
 from .jacketRibs import RIBSIZINGMODES, leanCosine, ribBeside, widestChannel
+from .bimetalJacket import checkCloseout
 from .jacketShell import SHELLSIZINGMODES, shellAlongJacket
+from .materials import availableShellMaterials
 from .structuralMargins import safetyFactorsOf
 from .turnaround import returnBendSweep, truncateAt, wallCut
 from .errors import InvalidInputError
@@ -159,6 +161,9 @@ class RegenChannelState:
     shellProfile:                              Any = None
     shellProfileKey:                           Any = None
     shellMargin:                               Any = None
+    # A jacket of a second alloy, and the liner's own metal left over the channels under it (bimetalJacket)
+    shellMaterial:                             Any = None
+    closeoutThickness:                         Any = None
     yieldFOS:                                  Any = None
     ultimateFOS:                               Any = None
     pressureFOS:                               Any = None
@@ -404,6 +409,11 @@ regenChannelRules = (
     numericRule('shellMargin', 'Shell margin', minimum = 0, exclusiveMinimum = False, required = False,
                 when = lambda source: read(source, 'shellSizing') == 'sized',
                 note = 'The least margin each station of a sized shell is sized to. Absent is zero'),
+    choiceRule('shellMaterial', 'Jacket alloy', choices = tuple(availableShellMaterials()), required = False,
+               note = 'Of the shell outside the closeout. Absent is the liner\'s own'),
+    numericRule('closeoutThickness', 'Closeout thickness', units = 'm', minimum = 0.5e-3, exclusiveMinimum = False, required = False,
+                when = lambda source: bool(read(source, 'shellMaterial')),
+                note = 'The liner\'s metal over the channels, part of the shell\'s thickness'),
     numericRule('maxWallTemperature', 'Maximum hot wall temperature', units = 'K', minimum = 0,
                 note = 'One temperature for the whole jacket. The sizing search converges '
                        'against it and a manual profile is reported against it'),
@@ -1286,6 +1296,7 @@ def solveRegenChannels(state, thermal):
                                                        np.asarray(down.state.channelRadius, dtype = float))
         state.channelDepthTrimmed = 2.*enclosedRadius
         state.shellThicknessTrimmed = shellAlongJacket(state)
+        checkCloseout(state.shellMaterial, state.closeoutThickness, float(np.min(state.shellThicknessTrimmed)))
         shellOffset = state.hotWallThickness + state.channelDepthTrimmed + state.shellThicknessTrimmed
         xNozzleShell, rNozzleShell          = parallelOffset(state.xRegenNozzleTrimmed,state.rRegenNozzleTrimmed,shellOffset)
         zNozzleShellMesh, yNozzleShellMesh, xNozzleShellMesh            \

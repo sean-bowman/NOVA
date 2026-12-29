@@ -323,6 +323,9 @@ def _shellProfile(config: dict) -> bool:
 def _shellSized(config: dict) -> bool:
     return _coolingOn(config) and config.get('shellSizing') == 'sized'
 
+def _secondAlloy(config: dict) -> bool:
+    return _coolingOn(config) and bool(config.get('shellMaterial'))
+
 def _anyVolute(config: dict) -> bool:
     return (config.get('makeInletVolute') in (True, 'on')
             or config.get('makeOutletVolute') in (True, 'on'))
@@ -469,6 +472,17 @@ materialChoices = [
     ('Inconel 625', 'Inconel 625'),
     ('316L stainless', '316L'),
     ('Ti-6Al-4V', 'Ti-6Al-4V'),
+]
+
+# What a jacket of a second alloy can be made of. The names must match
+# materials.availableShellMaterials(), which tests hold.
+shellMaterialChoices = [
+    ('The liner\'s own', None),
+    ('Inconel 625, deposited', 'Inconel 625 deposited'),
+    ('Inconel 718, deposited and aged', 'Inconel 718 deposited'),
+    ('Inconel 625, wrought', 'Inconel 625'),
+    ('Inconel 718, wrought', 'Inconel 718'),
+    ('316L stainless', '316L'),
 ]
 
 # -- Radiative extension materials -- #
@@ -776,6 +790,16 @@ groups = [
                      'Zero meets NASA-STD-5012C with the factors of safety in the Volutes group. The ring '
                      'check leaves out the hot wall\'s bending between the ribs, so a little above zero '
                      'leaves room for it; the shipped engine takes 0.02.'),
+        Field('shellMaterial', 'Jacket alloy', 'choice', choices = shellMaterialChoices, default = None,
+              showWhen = _coolingOn,
+              help = 'A second, stronger alloy for the shell outside the closeout, and for the volutes, lines, '
+                     'flanges and bosses that stand on it. The fused part is then two solids in one STEP file, and the '
+                     'print check reads the liner alone. Deposited is laid onto the liner, at the strength measured '
+                     'on deposited bars; wrought is a jacket made and heat treated apart. The bond is checked against '
+                     'joints measured on GRCop liners.'),
+        Field('closeoutThickness', 'Closeout thickness', 'float', default = 0.001, unit = 'm', showWhen = _secondAlloy,
+              help = 'The liner\'s own metal left over the channels under the jacket. It is part of the shell '
+                     'thickness, so the shell has to be thicker than this everywhere.'),
         Field('maxWallTemperature', 'Max hot wall temperature', 'float', default = None, unit = 'K', showWhen = _coolingOn,
               help = 'Hot wall temperature the jacket is held to, one value for the whole jacket. '
                      'Required whenever the jacket is built: the sizing search converges each station '

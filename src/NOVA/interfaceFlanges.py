@@ -80,7 +80,7 @@ import numpy as np
 from .boltedJoint import Joint, RibbedWall, land, sizeJoint
 from .errors import InvalidInputError
 from .materials import wallMaterialCurves
-from .structuralMargins import SafetyFactors, pressureAllowable, strengths, wallFor, worst
+from .structuralMargins import SafetyFactors, pressureAllowable, shellMaterialOf, strengths, wallFor, worst
 
 __all__ = ['ENDS', 'InterfaceFlange', 'buildInterfaceFlange', 'checkInterfaceFlanges', 'finTemperature', 'joinFlange']
 
@@ -838,7 +838,7 @@ def _build(nozzle, end: str) -> InterfaceFlange:
     stock = 1e3 * float(nozzle.printMachiningStock or 0.0)
     slope = max(math.tan(math.radians(float(nozzle.printOverhangAngle or 45.0))), 1.0)
     factors = SafetyFactors(float(nozzle.yieldFOS or 1.10), float(nozzle.ultimateFOS or 1.40), nozzle.pressureFOS)
-    curves = wallMaterialCurves(nozzle.material)
+    curves = wallMaterialCurves(shellMaterialOf(nozzle))
     force, moment = (float(getattr(nozzle, f'{end}Flange{name}') or 0.0) for name in ('Force', 'Moment'))
     standoff = nozzle.injectorFlangeStandoff if end == 'injector' else None
 
@@ -854,7 +854,7 @@ def _build(nozzle, end: str) -> InterfaceFlange:
 
     def sized(temperature: float, bore: float, wall: float, clear: float, pressure: float, ribs: RibbedWall | None = None) -> Joint:
 
-        yieldStrength, ultimate = strengths(nozzle.material, temperature)
+        yieldStrength, ultimate = strengths(shellMaterialOf(nozzle), temperature)
         allowable = pressureAllowable(bore, yieldStrength, ultimate, factors, float(nozzle.voluteFOS))
         return sizeJoint(
             bore, wall, clear, pressure, allowable, yieldStrength, curves['elasticModulus'], sealKind = nozzle.flangeSeal,
@@ -913,10 +913,11 @@ def _build(nozzle, end: str) -> InterfaceFlange:
         temperature, corner = base, float(walk[0][0][0])
         for _ in range(40):
             bore, pressure = 2e-3 * float(gas(face)), around['pressure'](face)
-            yieldStrength, ultimate = strengths(nozzle.material, temperature)
+            yieldStrength, ultimate = strengths(shellMaterialOf(nozzle), temperature)
             allowable = pressureAllowable(bore, yieldStrength, ultimate, factors, float(nozzle.voluteFOS))
             if allowable <= pressure:
-                raise _LeftOut(f'its neck would stand at {temperature:.0f} K, where {nozzle.material} no longer holds the gas\'s pressure.')
+                raise _LeftOut(f'its neck would stand at {temperature:.0f} K, where {shellMaterialOf(nozzle)} no longer holds '
+                               'the gas\'s pressure.')
             along = (force + 4.0 * abs(moment) / bore + 0.25 * math.pi * bore**2 * pressure) / (math.pi * bore * allowable)
             wall = max(wallFor(pressure, bore, allowable), along, float(nozzle.shellThickness))
             joint = sized(temperature, bore, wall, bore, pressure)
@@ -952,7 +953,7 @@ def _build(nozzle, end: str) -> InterfaceFlange:
         end = end, shape = 'collar' if flush else 'neck', joint = joint, face = -1e-3 * face, stock = 1e-3 * stock,
         temperature = temperature, path = inMeters, holeDepth = 1e-3 * depth(joint),
         outline = [*inMeters, *((-1e-3 * axial, 1e-3 * radial) for axial, radial in closing)])
-    flange.margins = joint.margins(f'{end} flange', *strengths(nozzle.material, temperature), factors)
+    flange.margins = joint.margins(f'{end} flange', *strengths(shellMaterialOf(nozzle), temperature), factors)
 
     # A line that leans past the face has to miss the flange that bolts to it
     for side in ('inlet', 'outlet'):

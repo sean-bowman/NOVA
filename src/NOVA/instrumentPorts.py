@@ -84,7 +84,7 @@ from .blends import Meridional, _nearest, _outlineOf, _sections, _toPolygon
 from .boltedJoint import shearYield, threadShare
 from .errors import InvalidInputError
 from .regenThermal import swameeJainFriction
-from .structuralMargins import Margin, SafetyFactors, pressureFactor, strengths, worst
+from .structuralMargins import Margin, SafetyFactors, pressureFactor, shellMaterialOf, strengths, worst
 
 __all__ = ['InstrumentPort', 'MEASURES', 'PLACES', 'STANDARDS', 'buildInstrumentPorts', 'checkInstrumentPorts', 'portSizes',
            'readPorts', 'tapReading']
@@ -868,7 +868,7 @@ def buildInstrumentPorts(nozzle) -> tuple:
         except _LeftOut as reason:
             refused.append(f'{entry["name"]} is left out: {reason}')
             continue
-        port.margins = portMargins(port, *strengths(nozzle.material, max(port.state['temperature'], roomTemperature)), factors)
+        port.margins = portMargins(port, *strengths(shellMaterialOf(nozzle), max(port.state['temperature'], roomTemperature)), factors)
         ports.append(port)
         # The next one keeps clear of this one, and of the room its fitting takes
         around.metal[f'{port.name} boss'] = Turned(port.origin, port.along, _cylinder(float(port.foot.min()), port.face + fittingReach,

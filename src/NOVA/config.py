@@ -55,6 +55,7 @@ import os
 
 import numpy as np
 
+from .bimetalJacket import checkCloseout, readShellMaterial
 from .boltedJoint import FLANGESEALS, boltGrades, boltSizes, sealSections
 from .errors import InvalidInputError
 from .fusedPart import kernelsInstalled
@@ -111,6 +112,7 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
     Regenerative Cooling Jacket:
         - Wall dimensions (hotWallThickness, shellThickness)
         - The shell along the jacket (shellSizing, shellProfile, shellProfileKey, shellMargin)
+        - A jacket of a second alloy (shellMaterial, closeoutThickness)
         - The ribs between the channels (infillThickness, ribSizing, ribMargin)
         - Channel geometry (channelType, nChannel, numCSPointsChannel, numCrossSections)
         - Thermal constraints (maxWallTemperature, minCoolantExitTemperature)
@@ -255,6 +257,9 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
             nozzle.shellProfile               = None
         nozzle.shellProfileKey                = nameOr('shellProfileKey', 'areaRatio')
         nozzle.shellMargin                    = valueOr('shellMargin', 0.0)
+        # A jacket of a second alloy over the liner's closeout (bimetalJacket). Absent is one alloy throughout
+        nozzle.shellMaterial                  = readShellMaterial(inputsPath.get('shellMaterial'), inputsPath['material'])
+        nozzle.closeoutThickness              = valueOr('closeoutThickness', 0.001)
         nozzle.infillThickness                = inputsPath['infillThickness']
         # How the ribs between the channels are set (jacketRibs). Absent is 'uniform', infillThickness everywhere
         nozzle.ribSizing                      = nameOr('ribSizing', 'uniform')
@@ -737,7 +742,10 @@ def setInputs(nozzle, inputsPath: str | dict) -> None:
                 raise InvalidInputError(
                     message = f"shellProfileKey must be one of {', '.join(PROFILEKEYS)}.",
                     parameterName = 'shellProfileKey', value = nozzle.shellProfileKey, validRange = ', '.join(PROFILEKEYS))
-            readShellProfile(nozzle.shellProfile)
+            thinnest = float(readShellProfile(nozzle.shellProfile)[:, 1].min())
+        else:
+            thinnest = nozzle.shellThickness
+        checkCloseout(nozzle.shellMaterial, nozzle.closeoutThickness, thinnest)
         if nozzle.ribSizing not in RIBSIZINGMODES:
             raise InvalidInputError(
                 message = f"ribSizing must be one of {', '.join(RIBSIZINGMODES)}.",

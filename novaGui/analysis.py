@@ -384,6 +384,13 @@ def resultRows(nozzle) -> tuple:
         if shell is not None and len(shell):
             row(cooling, 'Thinnest shell', _mm(min(shell)), '{:.2f}', 'mm')
             row(cooling, 'Thickest shell', _mm(max(shell)), '{:.2f}', 'mm')
+        if getattr(nozzle, 'shellMaterial', None):
+            from NOVA.bimetalJacket import linerMismatch
+
+            row(cooling, 'Jacket alloy', nozzle.shellMaterial)
+            row(cooling, 'Closeout, part of the shell', _mm(nozzle.closeoutThickness), '{:.2f}', 'mm')
+            row(cooling, 'Liner\'s free length over the jacket\'s, chilled',
+                100*linerMismatch(nozzle.material, nozzle.shellMaterial, float(nozzle.coolantInitialTemperature)), '{:+.3f}', '%')
         row(cooling, 'Uniform shell the jacket needs', _mm(getattr(nozzle, 'jacketShellNeeded', None)), '{:.2f}', 'mm')
         life = getattr(nozzle, 'hotWallLife', None)
         if life is not None:
@@ -581,6 +588,8 @@ def resultRows(nozzle) -> tuple:
     if part is not None:
         fused = section('Fused part')
         row(fused, 'Mass', part['mass_kg'], '{:.2f}', 'kg')
+        for solid in (part.get('alloys') or {}).get('solids', ()):
+            row(fused, f"  {solid['body']}, {solid['material']}", solid['mass_kg'], '{:.2f}', 'kg')
         row(fused, 'Metal volume', 1e-3*part['volume_mm3'], '{:.1f}', 'cm^3')
         row(fused, 'Coolant volume', 1e-3*part['coolantVolume_mm3'], '{:.1f}', 'cm^3')
         row(fused, 'Surface area', 1e-2*part['surfaceArea_mm2'], '{:.0f}', 'cm^2')

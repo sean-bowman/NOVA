@@ -1459,7 +1459,7 @@ def buildBlends(nozzle) -> tuple:
 
     from .fusedPart import Revolved, jacketSection, partBodies
     from .nozzleVolutes import shellAt
-    from .structuralMargins import SafetyFactors
+    from .structuralMargins import SafetyFactors, shellMaterialOf
 
     settings, bodies, refused, blends = settingsFor(nozzle), partBodies(nozzle, finished = False), [], []
     named = {body.name: body for body in bodies.metal}
@@ -1541,7 +1541,7 @@ def buildBlends(nozzle) -> tuple:
                 refused.append(str(error))
     for made in blends:
         if not made.standard:
-            made.cycles = designCycles(nozzle.material, made.factor, max(temperature[made.name], 293.15), factors)
+            made.cycles = designCycles(shellMaterialOf(nozzle), made.factor, max(temperature[made.name], 293.15), factors)
     return blends, refused
 
 def checkBlends(nozzle) -> tuple:

@@ -68,6 +68,12 @@ Sources are recorded in `references_materialProperties_2026-09-08.md`.
 
 Since a flat property is broadcast to the grid's length, it is the same shape as a real curve and an interpolator built on it behaves the same way. `wallMaterialCurves` therefore returns a `measured` map saying which is which. Anything drawing a conclusion from how a property changes with temperature has to consult it first.
 
+### A jacket of a second alloy
+
+`availableShellMaterials` lists what a structural jacket can be made of over a liner of another alloy: Inconel 625 and 718 as deposited, the same two wrought, and 316L. A deposited alloy is an entry of its own, with the strength and elongation measured on deposited bars at room temperature and the wrought alloy's curves for everything else. `thermalStrain` gives an alloy's change of length from 293.15 K down to 20 K. GRCop-42 is read off the fit to GRCop-84, Inconel 625 off 718's curve by the ratio of their room-temperature coefficients, and NARloy-Z and CuCrZr as OFHC copper. `thermalStrainSource` says which. `bondStrength` holds the joints measured between GRCop liners and Inconel, and returns nothing for a pair with none.
+
+Sources are in [references_secondAlloyJacket_2026-12-28.md](references_secondAlloyJacket_2026-12-28.md).
+
 ### `materialProperties` and `roughnessTable`
 
 Nine structural alloys with scalar density, yield, ultimate, modulus, Poisson ratio, conductivity, expansion and a cryogenic yield factor, plus thirteen surface finishes. Neither function has a production caller; only `tests/testMaterials.py` reaches them.

@@ -99,7 +99,7 @@ def testABadgeOfNoKnownModelIsNone(summary):
     assert validationStatus.badge(['cea'], {}) is None
 
 def testTheModelsFollowWhatTheRunUsed():
-    '''The gas-side model the run selected; the circuit, the chamber film and the wall behind a round channel only where the run has them.'''
+    '''The gas-side model the run selected, and the circuit, the film, a round channel's wall and the bond only where it has them.'''
     standIns = ['gasSide', 'coolantSide', 'circuit', 'chamberFilm']
     plain = types.SimpleNamespace(gasSideAxialModel = None, filmCooling = 'off', coolantCircuitSolution = None)
     assert validationStatus.modelsFor(standIns, plain) == ['gasSideUniform', 'coolantSide']
@@ -108,6 +108,8 @@ def testTheModelsFollowWhatTheRunUsed():
     drawn = types.SimpleNamespace(channelType = 'rectangular', extensionChannelType = 'circle')
     assert validationStatus.modelsFor(['chamberBoreWall', 'extensionBoreWall'], drawn) == ['boreWall']
     assert validationStatus.modelsFor(['chamberBoreWall'], drawn) == []
+    for jacket, there in ((None, []), ('Inconel 718 deposited', ['bondMargins'])):
+        assert validationStatus.modelsFor(['bondMargins'], types.SimpleNamespace(shellMaterial = jacket)) == there
     measured = types.SimpleNamespace(gasSideAxialModel = 'measured')
     assert validationStatus.modelsFor(['gasSide', 'gasSide'], measured) == ['gasSideMeasured']
 

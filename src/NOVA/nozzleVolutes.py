@@ -115,7 +115,7 @@ from .errors import VoluteGenerationError, createErrorContext
 from .Volute import Volute
 from .channelSections import equivalentDiameter
 from .fluidProperties import fluidProps
-from .structuralMargins import (SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, skirtMargins,
+from .structuralMargins import (SafetyFactors, lineMargins, lineMomentCapacity, pressureAllowable, shellMaterialOf, skirtMargins,
                                 strengths, voluteMargins, worst)
 from .voluteSections import (constantVelocityThroatArea, portsPerScroll,
                              scrollPlacement, sectionArea)
@@ -689,6 +689,8 @@ class RegenVoluteState:
     inletVoluteSupportThickness:           Any = None
     jacketFlowDirection:                   Any = None
     material:                              Any = None
+    # The volutes and lines are the structural jacket's alloy where it is not the liner's
+    shellMaterial:                         Any = None
     inletVoluteTilt:                       Any = None
     makeInletVolute:                       Any = None
     makeOutletVolute:                      Any = None
@@ -1139,7 +1141,7 @@ def solveRegenVolutes(state):
         # wall thickness sizing. The wall is proof tested at room temperature, where the alloy
         # is weaker than it is at hydrogen temperature, so it is sized on the warmer of the two.
         sizingTemperature = max(float(state.coolantInitialTemperature), ambientProofTemperature)
-        hoopStressTarget = voluteYieldStrength(state.material, sizingTemperature)/state.voluteFOS
+        hoopStressTarget = voluteYieldStrength(shellMaterialOf(state), sizingTemperature)/state.voluteFOS
 
         ## Create volute object
         # instantiate
@@ -1234,7 +1236,7 @@ def solveRegenVolutes(state):
         portDiameter = 2.0*portOverBore*float(np.asarray(downState.channelRadius)[0])
 
         sizingTemperature = max(float(state.coolantInitialTemperature), ambientProofTemperature)
-        allowable = voluteYieldStrength(state.material, sizingTemperature)/state.voluteFOS
+        allowable = voluteYieldStrength(shellMaterialOf(state), sizingTemperature)/state.voluteFOS
 
         # The throat from the scroll's velocity, and the tongue the area law asks of it
         ports = circuit.down.channelCount
@@ -1356,7 +1358,7 @@ def solveRegenVolutes(state):
 
         # wall thickness sizing, on the warmer of the coolant and the ambient proof case
         sizingTemperature = max(float(state.coolantExitTemperature), ambientProofTemperature)
-        hoopStressTarget = voluteYieldStrength(state.material, sizingTemperature)/state.voluteFOS
+        hoopStressTarget = voluteYieldStrength(shellMaterialOf(state), sizingTemperature)/state.voluteFOS
 
         ## Create volute object
         # instantiate
@@ -1489,7 +1491,7 @@ def solveRegenVolutes(state):
         volute, crossSection = getattr(state, f'{side}Volute'), crossSectionOf(side)
         temperature, pressure = ((state.coolantInitialTemperature, state.coolantInitialPressure) if side == 'inlet'
                                  else (state.coolantExitTemperature, state.coolantExitPressure))
-        yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
+        yieldStrength, ultimate = strengths(shellMaterialOf(state), max(float(temperature), ambientProofTemperature))
         roofAngle = roofLimit(side, crossSection)
         if getattr(state, f'{side}VolutePrintability') == 'roof' and roofAngle is None:
             warnings.warn(f'The {side} volute\'s roof is not checked: the check is drawn for a circular section, '
@@ -1592,7 +1594,7 @@ def solveRegenVolutes(state):
             lean = 0.0 if tilt not in (0.0, 180.0) else \
                 (1.0 if tilt == 0.0 else -1.0)*float(state.printOverhangAngle or 45.0)
         factors = safetyFactors()
-        yieldStrength, ultimate = strengths(state.material, max(float(temperature), ambientProofTemperature))
+        yieldStrength, ultimate = strengths(shellMaterialOf(state), max(float(temperature), ambientProofTemperature))
         line = buildFeedLine(
             side, fitting = getattr(state, f'{side}LineFitting'), size = getattr(state, f'{side}LineSize'),
             bore = getattr(state, f'{side}LineBore'), lean = float(lean), turn = float(getattr(state, f'{side}LineTurn')),
@@ -1619,7 +1621,7 @@ def solveRegenVolutes(state):
         print(f'  {side} line: joint {line.jointWall*1e3:.2f} mm thick, least margin {least.value:+.2f} ({least.check}, {least.mode}), '
               f'takes {line.momentCapacity:.0f} N m at its fitting')
         if ultimate is None:
-            warnings.warn(f'No ultimate strength of {state.material} is on record, so the {side} line has margins on yield only.',
+            warnings.warn(f'No ultimate strength of {shellMaterialOf(state)} is on record, so the {side} line has margins on yield only.',
                           stacklevel = 2)
         warnNegative(margins)
 
@@ -1658,7 +1660,7 @@ def solveRegenVolutes(state):
             return
         # The skirt ties the scroll to the jacket, which carries the coolant at every temperature it reaches
         scroll = state.coolantInitialTemperature if side == 'Inlet' else state.coolantExitTemperature
-        margins = skirtMargins(f'{side.lower()} skirt', state.material, float(scroll),
+        margins = skirtMargins(f'{side.lower()} skirt', shellMaterialOf(state), float(scroll),
                                (float(state.coolantInitialTemperature), float(state.coolantExitTemperature)))
         state.structuralMargins = [*(state.structuralMargins or []), *margins]
         warnNegative(margins)

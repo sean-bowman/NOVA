@@ -61,7 +61,8 @@ the throat it pulls the jacket apart. Over the bell it presses the two sides tog
 since the coolant can be at pressure with no gas in the chamber.
 
 **The strengths.** The hot wall at its metal's temperature over the cooled length, and everything else at the warmest of the
-coolant and room temperature, where the part is proof tested.
+coolant and room temperature, where the part is proof tested. With a jacket of a second alloy (`bimetalJacket`) the metal under the
+bond has the liner's strength, the metal over it the jacket's, and the bond itself what joints of the two have been measured to hold.
 
 **What is left out:** heat, which is self-equilibrated and does not move a limit; the ribs splitting along the channels, which is
 the ribs' check (`jacketRibs`); and the stress a sharp corner gathers, which matters to fatigue.
@@ -95,6 +96,8 @@ import numpy as np
 from scipy.optimize import linprog
 
 # Local imports
+from .bimetalJacket import interfaceCurve
+from .materials import bondStrength
 from .structuralMargins import Margin, pressureFactor, ringLoads, strengths, worst
 
 __all__ = ['MouthSection', 'Split', 'checkVoluteMouths', 'leastOpening', 'leastSplit', 'mouthMargins', 'mouthSections', 'openedRound']
@@ -640,7 +643,7 @@ def _mirrored(section: MouthSection) -> MouthSection:
                    within = slice(count - section.within.stop, count - section.within.start))
 
 def leastOpening(section: MouthSection, strength: np.ndarray, pressure: float, pull, under: float | None = None,
-                 ways: tuple = ('tearing', 'spreading')) -> Split | None:
+                 ways: tuple = ('tearing', 'spreading'), scroll: float | None = None) -> Split | None:
 
     '''
 
@@ -669,6 +672,8 @@ def leastOpening(section: MouthSection, strength: np.ndarray, pressure: float, p
         The most the loads may be multiplied by for a way to count [-].
     ways : tuple
         Which of the two to try.
+    scroll : float | None
+        The scroll's wall in tension [MPa], None for the strongest metal in the section.
 
     Returns:
     --------
@@ -699,7 +704,7 @@ def leastOpening(section: MouthSection, strength: np.ndarray, pressure: float, p
     if last - first < 3:
         return None
     stretch = np.arange(first, last) % len(bare)
-    arch = _Arch(bore[stretch], wall[stretch], line[stretch], float(np.max(strength)), around, pressure)
+    arch = _Arch(bore[stretch], wall[stretch], line[stretch], float(np.max(strength)) if scroll is None else scroll, around, pressure)
     tears, surfaces, moved = None, [], 0.0
     if 'tearing' in ways and free.any():
         tears = _Tears(section, strength, pressure, around, filled & ~section.flange, bore[stretch[0]], line[stretch[0]])
@@ -1009,11 +1014,18 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
     stations = -1e3 * loads['axial'][order]
     push = 0.5 * (loads['gasPressure'][:-1] + loads['gasPressure'][1:]) * math.pi * np.diff(loads['gasRadius']**2)
     forward = loads['beyond'] + np.concatenate([np.cumsum(push[::-1])[::-1], [0.0]])
-    cold = strengths(loads['material'], loads['shellTemperature'])
+    cold = outer = strengths(loads['material'], loads['shellTemperature'])
     warm = [strengths(loads['material'], float(value)) for value in loads['hotWallTemperature'][order]]
     if strength is not None:
         cold, warm = (strength, None), [(strength, None)] * len(warm)
-    factors = loads['factors']
+        outer = cold
+    factors, bonded = loads['factors'], None
+    if loads['shellMaterial'] and strength is None:
+        outer = strengths(loads['shellMaterial'], loads['shellTemperature'])
+        held = bondStrength(loads['material'], loads['shellMaterial'], loads['shellTemperature'])
+        places, bonded = 1e3 * np.column_stack(interfaceCurve(nozzle, beyond = 0.1)).T * [[-1.0], [1.0]]
+        turn = np.argsort(places)
+        places, bonded = places[turn], bonded[turn]
 
     def least(k: int) -> tuple:
 
@@ -1026,6 +1038,12 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
             heated = (section.axial >= stations[0]) & (section.axial <= stations[-1])
             wall = np.interp(section.axial, stations, [entry[k] for entry in warm])
             field = 1e-6 * np.where(heated[:, None] & (section.radial[None, :] < inner[:, None]), wall[:, None], cold[k])
+            if bonded is not None:
+                over = section.radial[None, :] - np.interp(section.axial, places, bonded)[:, None]
+                field = np.where(over > 0.0, 1e-6 * outer[k], field)
+                if held is not None:
+                    # The bond is the cell it runs through
+                    field = np.where(np.abs(over) <= 0.5 * (section.radial[1] - section.radial[0]), 1e-6 * min(held[k], cold[k], outer[k]), field)
             pull = np.where(section.gasSide, np.maximum(-np.interp(section.axial, stations, forward[order]), 0.0) / copies, 0.0)
             part = section.within
             for metal, starts, pulled in _fromEither(section, section.metal, pull):
@@ -1033,13 +1051,13 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
                                    pulled[part], starts[part], None if best is None else best.times)
                 if apart is not None:
                     best, place = apart, section
-            opening = leastOpening(section, field, load, pull, None if best is None else best.times)
+            opening = leastOpening(section, field, load, pull, None if best is None else best.times, scroll = 1e-6 * outer[k])
             if opening is not None:
                 best, place = opening, section
         return best, place
 
     rows = [('yield', 0, factors.onYield)]
-    if cold[1] is not None and all(entry[1] is not None for entry in warm):
+    if cold[1] is not None and outer[1] is not None and all(entry[1] is not None for entry in warm):
         rows.append(('ultimate', 1, max(pressureFactor(None, factors), factors.onUltimate)))
     body = 'inlet manifold' if side == 'inlet' and circuit is not None else f'{side} volute'
     margins, splits = [], []
@@ -1047,7 +1065,7 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
         # The place is the yield margin's, whose strengths stand in nearly the same proportion
         split, section = least(k)
         sections = [section]
-        margins.append(Margin(body, 'pull across the channels\' mouth', mode, cold[k] / split.times, cold[k], factor, 'mouthMargins'))
+        margins.append(Margin(body, 'pull across the channels\' mouth', mode, outer[k] / split.times, outer[k], factor, 'mouthMargins'))
         splits.append((split, section))
     return margins, splits
 

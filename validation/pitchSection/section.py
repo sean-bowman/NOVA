@@ -14,7 +14,8 @@ strain that is given or by the one that leaves a given force on it (generalized 
   are elastic and plastic with linear kinematic hardening, or perfectly plastic, all against temperature.
 - `limit` finds how many times its pressures the section carries before it collapses.
 
-The scripts beside it use it: `cylinders.py` on the copper cylinders NASA cycled to failure and `jacket.py` on an engine.
+The scripts beside it use it: `cylinders.py` on the copper cylinders NASA cycled to failure, `jacket.py` on an engine and
+`bimetal.py` on an engine whose jacket is a second alloy.
 Run in an environment with gmsh, numpy, scipy and CalculiX (conda-forge: calculix gmsh).
 
 Lengths are meters, stresses pascals and temperatures kelvin. x runs outward along the channel's middle, y round the axis.
@@ -121,7 +122,8 @@ class Shape:
 
     Half a pitch: the gas side's radius, the hot wall over the channel, the channel and the shell over it [m], and how many
     pitches go round, which need not come out whole. The channel is a rectangle with sharp corners, or `round` a circle; a width
-    of zero leaves a plain ring, whose wall is the hot wall's and the shell's together.
+    of zero leaves a plain ring, whose wall is the hot wall's and the shell's together. `closeout` [m] is how much of the shell
+    over a round channel is the wall's own metal, with the other metal round it; zero leaves the whole shell the other's.
 
     '''
 
@@ -132,6 +134,14 @@ class Shape:
     shell:  float
     count:  float
     round:  bool = False
+    closeout: float = 0.0
+
+    @property
+    def bond(self) -> float:
+
+        '''The radius the two metals meet at [m].'''
+
+        return self.radius + self.wall + self.depth + self.closeout
 
     @property
     def half(self) -> float:
@@ -162,12 +172,19 @@ class Mesh:
                 p = [point(r, 0.0, True), spoke(r, True), spoke(r + t + a, True), spoke(top, False), point(top, 0.0, False),
                      point(r + t + d, 0.0, False), point(r + t + a, a, True), point(r + t, 0.0, True)]
                 gas = geo.addCircleArc(p[0], center, p[1])
-                rib = [geo.addLine(p[1], p[2]), geo.addLine(p[2], p[3])]
                 back = geo.addCircleArc(p[3], center, p[4])
-                upper = geo.addLine(p[4], p[5])
                 bore = [geo.addCircleArc(p[5], middle, p[6]), geo.addCircleArc(p[6], middle, p[7])]
                 lower = geo.addLine(p[7], p[0])
-                loops = [geo.addPlaneSurface([geo.addCurveLoop([gas, *rib, back, upper, *bore, lower])])]
+                rib = [geo.addLine(p[1], p[2])]
+                if shape.closeout:
+                    ends = [point(shape.bond, 0.0, True), spoke(shape.bond, True)]
+                    bond, rib = geo.addCircleArc(ends[1], center, ends[0]), [*rib, geo.addLine(p[2], ends[1])]
+                    inner = [gas, *rib, bond, geo.addLine(ends[0], p[5]), *bore, lower]
+                    outer = [geo.addLine(ends[1], p[3]), back, geo.addLine(p[4], ends[0]), -bond]
+                    loops = [geo.addPlaneSurface([geo.addCurveLoop(lines)]) for lines in (inner, outer)]
+                else:
+                    loops = [geo.addPlaneSurface([geo.addCurveLoop([gas, *rib, geo.addLine(p[2], p[3]), back, geo.addLine(p[4], p[5]),
+                                                                    *bore, lower])])]
                 geo.synchronize()
                 gmsh.option.setNumber('Mesh.Algorithm', 8)
                 gmsh.option.setNumber('Mesh.RecombinationAlgorithm', 2)
@@ -258,8 +275,13 @@ class Mesh:
         self.middle = np.nonzero(np.abs(y) < small)[0]
         self.rib = np.nonzero(np.abs(angle - shape.half) * radial < small)[0]
         self.near, self.far = np.nonzero(np.abs(z) < small)[0], np.nonzero(np.abs(z - self.thickness) < small)[0]
-        # What is over the channel's outer side is the closeout, which may be another metal
-        self.closeout = self.nodes[self.elements[:, :8], 0].mean(axis = 1) > shape.radius + shape.wall + shape.depth
+        # What is over the channel's outer side, or over the bond, may be another metal
+        if shape.closeout:
+            self.closeout = radial[self.elements[:, :8]].mean(axis = 1) > shape.bond
+            self.bonded = np.nonzero((np.abs(radial - shape.bond) < small) & (np.abs(z) < small))[0]
+            self.bonded = self.bonded[np.argsort(angle[self.bonded])]
+        else:
+            self.closeout = self.nodes[self.elements[:, :8], 0].mean(axis = 1) > shape.radius + shape.wall + shape.depth
 
     def nearest(self, x: float, y: float) -> int:
 
@@ -452,7 +474,7 @@ def cycle(mesh: Mesh, metals: tuple, folder: str, name: str, start: float, state
     run(path, threads)
     found = readFrd(path + '.frd', len(mesh.nodes), ('DISP', 'STRESS', 'MESTRAIN', 'PE'))
     return {'DISP': found['DISP'][:, :, :3] / scale, 'STRESS': 1e6 * found['STRESS'], 'MESTRAIN': found['MESTRAIN'],
-            'PE': found['PE'][:, :, 0]}
+            'PE': found['PE'][:, :, 0] if plastic else np.zeros(found['DISP'].shape[:2])}
 
 def limit(mesh: Mesh, metals: tuple, folder: str, name: str, temperature: np.ndarray, gas: float, coolant: float, force: float | None,
           most: float) -> float:

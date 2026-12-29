@@ -222,6 +222,10 @@ class Nozzle:
         How the shell runs along the jacket: 'uniform' at shellThickness, a 'profile' of
         [key, thickness] pairs in the key named, or 'sized' to the ring check's margin at every
         station (jacketShell).
+    shellMaterial, closeoutThickness
+        The alloy of the structural jacket and all that stands on it, None where it is the liner's, and
+        the liner's metal left over the channels under it, part of the shell's thickness [m]
+        (bimetalJacket).
     maxWallTemperature : float
         Hot wall temperature the sizing loop solves each station to [K].
     climbWallThickness : float | None
@@ -447,6 +451,8 @@ class Nozzle:
         self.shellProfile                             = None     # [key, thickness [m]] pairs, or one thickness
         self.shellProfileKey: str                     = 'areaRatio'  # the key shellProfile is written in
         self.shellMargin: float                       = 0.0      # [-] the least margin a sized shell meets at every station
+        self.shellMaterial: str | None                = None     # a second alloy's name, None where the part is one alloy (bimetalJacket)
+        self.closeoutThickness: float                 = 0.001    # [m] the liner's metal over the channels under a jacket of a second alloy
         self.shellThicknessTrimmed                    = None     # [m] at each station of the jacketed wall, as built
         self.channelDepthTrimmed                      = None     # [m] the depth the shell closes over at those stations
         self.numCSPointsChannel: int | None           = None     # [int]
@@ -1465,6 +1471,7 @@ class Nozzle:
         self.regenChannelSolution = state
         self.checkJacket()
         self.checkRibs()
+        self.checkBond()
         self.checkHotWall()
         self.checkHotWallLife()
 
@@ -1586,6 +1593,21 @@ class Nozzle:
             return
         margins, summary, warning = found
         self.keepMargins({'ribMargins'}, margins)
+        print(summary)
+        if warning is not None:
+            warnings.warn(warning, stacklevel = 2)
+
+    def checkBond(self) -> None:
+
+        '''The bond between the liner and a jacket of a second alloy (`bimetalJacket.checkBond`).'''
+
+        from .bimetalJacket import checkBond
+
+        found = checkBond(self)
+        if found is None:
+            return
+        margins, summary, warning = found
+        self.keepMargins({'bondMargins'}, margins)
         print(summary)
         if warning is not None:
             warnings.warn(warning, stacklevel = 2)

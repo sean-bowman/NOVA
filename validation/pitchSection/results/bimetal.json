@@ -1,0 +1,1411 @@
+{
+ "closedForms": {
+  "lame": 4.470348358154297e-15,
+  "pressFit": 1.3322676295501878e-15
+ },
+ "rings": {
+  "stress": {
+   "inner hoop": {
+    "found_MPa": 88.06479999999999,
+    "exact_MPa": 88.05660737986564,
+    "error_percent": 0.009303810785055155
+   },
+   "outer hoop": {
+    "found_MPa": 14.2211,
+    "exact_MPa": 14.20338935663858,
+    "error_percent": 0.12469307794580331
+   },
+   "across the bond": {
+    "found_MPa": -0.828121,
+    "exact_MPa": -0.8267191740159392,
+    "error_percent": 0.16956495362883128
+   }
+  },
+  "collapse": {
+   "found_MPa": 75.72394170807507,
+   "exact_MPa": 75.68851948095799,
+   "error_percent": 0.04679999999999129
+  }
+ },
+ "sections": [
+  {
+   "pass": 0,
+   "station": 0,
+   "axial": -0.313033340852192,
+   "elements": 448,
+   "limit": 2.192113133464694,
+   "nova": {
+    "gasSide": 573.1333852663477,
+    "gasSideMean": 565.9060138769294,
+    "coolantSide": 537.6584285698175,
+    "hoop": 238560241.373086,
+    "ringStress": 244560241.373086,
+    "wallStress": 20612961.50952877,
+    "shellYield": 177610000.0,
+    "ringLimit": 1.8532203684656634,
+    "wallLimit": 7.425525042468552,
+    "rib": 0.0010002083825050214,
+    "ribStress": 107984186.99758068,
+    "ribLimit": 1.4582181742778093,
+    "freeStrain": 0.020639068640121213,
+    "cycles": 14.917255163847042
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = -313 mm",
+     "stress": 107984186.99758068,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = -313 mm",
+     "stress": 179548668.01283485,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 4080124.284763666,
+   "pull": 27869204.093392335,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 17118357.74417215,
+   "pullFiring": 27846318.47444466,
+   "shear": 43832743.53546008,
+   "strain": 0.011166046701976833,
+   "seconds": 100
+  },
+  {
+   "pass": 0,
+   "station": 2,
+   "axial": -0.27321527977488747,
+   "elements": 444,
+   "limit": 2.1473250617129676,
+   "nova": {
+    "gasSide": 777.4240537035091,
+    "gasSideMean": 765.4633722604449,
+    "coolantSide": 718.3070866339499,
+    "hoop": 238560241.53938642,
+    "ringStress": 244560241.53938642,
+    "wallStress": 20612961.63479991,
+    "shellYield": 177610000.0,
+    "ringLimit": 1.8090038311864436,
+    "wallLimit": 5.851718148946493,
+    "rib": 0.0010002083431067815,
+    "ribStress": 107984191.74987876,
+    "ribLimit": 1.2225877825278786,
+    "freeStrain": 0.028402114040733346,
+    "cycles": 8.478648496150651
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = -273 mm",
+     "stress": 107984191.74987876,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = -273 mm",
+     "stress": 179548675.5701794,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 4080096.251172882,
+   "pull": 27610677.303697713,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 17805126.775720518,
+   "pullFiring": 27610677.303697713,
+   "shear": 45221874.70109184,
+   "strain": 0.023932854677923856,
+   "seconds": 102
+  },
+  {
+   "pass": 0,
+   "station": 5,
+   "axial": -0.21348818815893003,
+   "elements": 511,
+   "limit": 2.1735512170432676,
+   "nova": {
+    "gasSide": 800.0587781532913,
+    "gasSideMean": 789.9402870419494,
+    "coolantSide": 724.4437684024109,
+    "hoop": 234658746.88094866,
+    "ringStress": 240658746.88094866,
+    "wallStress": 17702765.3233257,
+    "shellYield": 177610000.0,
+    "ringLimit": 1.8311515190939636,
+    "wallLimit": 6.520895899285962,
+    "rib": 0.0019245115620621853,
+    "ribStress": 50039816.56174963,
+    "ribLimit": 2.6150012728777003,
+    "freeStrain": 0.02926223356982507,
+    "cycles": 9.133105582829861
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = -213 mm",
+     "stress": 50039816.56174963,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = -213 mm",
+     "stress": 87404252.51622102,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3733206.4677929203,
+   "pull": 30426580.146269638,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 16373113.08698998,
+   "pullFiring": 30426580.146269638,
+   "shear": 45051071.42595633,
+   "strain": 0.025109403680378447,
+   "seconds": 126
+  },
+  {
+   "pass": 0,
+   "station": 10,
+   "axial": -0.11394303520490931,
+   "elements": 510,
+   "limit": 2.208280846684929,
+   "nova": {
+    "gasSide": 800.0330227532044,
+    "gasSideMean": 789.805452940544,
+    "coolantSide": 718.8077686010284,
+    "hoop": 233776167.6169399,
+    "ringStress": 239776167.6169399,
+    "wallStress": 17091165.481643423,
+    "shellYield": 177610000.0,
+    "ringLimit": 1.8378999060234578,
+    "wallLimit": 6.754588381553459,
+    "rib": 0.002120651876941956,
+    "ribStress": 44232274.68753783,
+    "ribLimit": 2.9825512004014945,
+    "freeStrain": 0.029261254864621767,
+    "cycles": 9.408016008511098
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = -114 mm",
+     "stress": 44232274.68753783,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = -114 mm",
+     "stress": 78176952.58412234,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3658460.8114523957,
+   "pull": 31216591.755073432,
+   "pullAt": "0.2 s into firing 1",
+   "pullOverRib": 16026968.069050048,
+   "pullFiring": 31083238.415633235,
+   "shear": 45631935.288083196,
+   "strain": 0.025740424868054154,
+   "seconds": 117
+  },
+  {
+   "pass": 0,
+   "station": 15,
+   "axial": -0.022887422198955055,
+   "elements": 268,
+   "limit": 4.398028984761629,
+   "nova": {
+    "gasSide": 799.9970129700332,
+    "gasSideMean": 781.9883817567506,
+    "coolantSide": 537.5821026217203,
+    "hoop": 104338075.05099455,
+    "ringStress": 138359583.50829464,
+    "wallStress": 11702303.04808217,
+    "shellYield": 177610000.0,
+    "ringLimit": 3.185087245150616,
+    "wallLimit": 9.865753224429035,
+    "rib": 0.002319092693506946,
+    "ribStress": 18614522.1556455,
+    "ribLimit": 8.45973776538148,
+    "freeStrain": 0.029259886492861265,
+    "cycles": 26.126127407440475
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = -23 mm",
+     "stress": 18614522.1556455,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = -23 mm",
+     "stress": 49826665.053696156,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 6617800.0,
+   "pull": 47522300.0,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 5777511.602808847,
+   "pullFiring": 47522300.0,
+   "shear": 22778776.311417792,
+   "strain": 0.017872342959802626,
+   "seconds": 55
+  },
+  {
+   "pass": 0,
+   "station": 20,
+   "axial": 0.06686556197898673,
+   "elements": 456,
+   "limit": 2.3577837635903185,
+   "nova": {
+    "gasSide": 695.2742220147385,
+    "gasSideMean": 681.8969017982554,
+    "coolantSide": 632.5632868340357,
+    "hoop": 46779404.412708566,
+    "ringStress": 62582470.32596566,
+    "wallStress": 42121154.58493279,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.15326187893642,
+    "wallLimit": 3.2381922851181817,
+    "rib": 0.0010771371359835444,
+    "ribStress": 94756968.14991513,
+    "ribLimit": 1.5371651004075482,
+    "freeStrain": 0.025280420436560064,
+    "cycles": 9.624291688768722
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 67 mm",
+     "stress": 94756968.14991513,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 67 mm",
+     "stress": 162247375.83486602,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 4013571.75239288,
+   "pull": 24198800.0,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 6352870.220072656,
+   "pullFiring": 24198800.0,
+   "shear": 12194871.845316509,
+   "strain": 0.024012788355179865,
+   "seconds": 107
+  },
+  {
+   "pass": 0,
+   "station": 25,
+   "axial": 0.15409044355439427,
+   "elements": 317,
+   "limit": 2.8394604746602496,
+   "nova": {
+    "gasSide": 302.51643948818514,
+    "gasSideMean": 300.93480846946795,
+    "coolantSide": 267.78273916226976,
+    "hoop": 33597087.09096173,
+    "ringStress": 40384737.67297087,
+    "wallStress": 28111684.63523816,
+    "shellYield": 177610000.0,
+    "ringLimit": 11.422774542553062,
+    "wallLimit": 6.307244211655325,
+    "rib": 0.001022757136314033,
+    "ribStress": 72953971.16411212,
+    "ribLimit": 2.4345487595248385,
+    "freeStrain": 0.010355624700551036,
+    "cycles": 6654.239648067045
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 154 mm",
+     "stress": 72953971.16411212,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 154 mm",
+     "stress": 109115245.8286182,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 2807000.0,
+   "pull": 14086600.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 3662629.0856507546,
+   "pullFiring": 14086600.0,
+   "shear": 8090047.724276879,
+   "strain": 0.00320911749743007,
+   "seconds": 49
+  },
+  {
+   "pass": 0,
+   "station": 30,
+   "axial": 0.24474069137375043,
+   "elements": 443,
+   "limit": 2.1157232360422076,
+   "nova": {
+    "gasSide": 283.58265234045484,
+    "gasSideMean": 279.89476625192765,
+    "coolantSide": 263.86897543803525,
+    "hoop": 40279300.91517829,
+    "ringStress": 46279300.91517829,
+    "wallStress": 42810008.15306346,
+    "shellYield": 177610000.0,
+    "ringLimit": 9.970044005468942,
+    "wallLimit": 4.148796219915934,
+    "rib": 0.0010205179314559491,
+    "ribStress": 99110781.73545037,
+    "ribLimit": 1.7920351034469915,
+    "freeStrain": 0.009636140788937285,
+    "cycles": 6713.092189943765
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 245 mm",
+     "stress": 99110781.73545037,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 245 mm",
+     "stress": 135311621.89461747,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3295557.7527718265,
+   "pull": 14772800.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 4011737.13589897,
+   "pullFiring": 14772800.0,
+   "shear": 7549107.344529737,
+   "strain": 0.0030551485361315764,
+   "seconds": 71
+  },
+  {
+   "pass": 0,
+   "station": 35,
+   "axial": 0.33794500304109,
+   "elements": 511,
+   "limit": 1.736972483711728,
+   "nova": {
+    "gasSide": 272.96659105746863,
+    "gasSideMean": 268.0863590422209,
+    "coolantSide": 259.5532692342807,
+    "hoop": 46507031.79498451,
+    "ringStress": 52507031.79498451,
+    "wallStress": 55898697.211400114,
+    "shellYield": 177610000.0,
+    "ringLimit": 8.787521421287813,
+    "wallLimit": 3.1773549091548023,
+    "rib": 0.0010173962097365184,
+    "ribStress": 121596370.31708606,
+    "ribLimit": 1.460652152172368,
+    "freeStrain": 0.00923273046018381,
+    "cycles": 6746.502001747074
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 338 mm",
+     "stress": 121596370.31708606,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 338 mm",
+     "stress": 157878927.13834816,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3536983.7520106975,
+   "pull": 16824500.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 4184283.4962265026,
+   "pullFiring": 16824500.0,
+   "shear": 9372035.563535983,
+   "strain": 0.0027458816342951914,
+   "seconds": 90
+  },
+  {
+   "pass": 0,
+   "station": 40,
+   "axial": 0.43291333214363953,
+   "elements": 614,
+   "limit": 1.5051162485979093,
+   "nova": {
+    "gasSide": 265.1857144063957,
+    "gasSideMean": 259.57086623932673,
+    "coolantSide": 255.05862380826431,
+    "hoop": 52057904.53256593,
+    "ringStress": 58057904.53256593,
+    "wallStress": 67361940.05063212,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.947353084502968,
+    "wallLimit": 2.636652089688936,
+    "rib": 0.0010143018069923952,
+    "ribStress": 140963538.35635197,
+    "ribLimit": 1.2599712100799199,
+    "freeStrain": 0.008937057147443037,
+    "cycles": 6771.09475069835
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 433 mm",
+     "stress": 140963538.35635197,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 433 mm",
+     "stress": 177336049.36230546,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3511265.5703605535,
+   "pull": 16618500.000000002,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 4225684.510853912,
+   "pullFiring": 16618500.000000002,
+   "shear": 11027574.66142929,
+   "strain": 0.0026585883434025485,
+   "seconds": 102
+  },
+  {
+   "pass": 0,
+   "station": 45,
+   "axial": 0.529121819982262,
+   "elements": 697,
+   "limit": 1.3489622417004934,
+   "nova": {
+    "gasSide": 258.6730868879549,
+    "gasSideMean": 252.58600171485432,
+    "coolantSide": 250.49759052053403,
+    "hoop": 56937455.26289536,
+    "ringStress": 62937455.26289536,
+    "wallStress": 77340394.65811051,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.33119355937303,
+    "wallLimit": 2.2964713431466106,
+    "rib": 0.0010115218634790223,
+    "ribStress": 157669560.61118802,
+    "ribLimit": 1.1264698100985069,
+    "freeStrain": 0.008689577301742288,
+    "cycles": 6791.747894346642
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 529 mm",
+     "stress": 157669560.61118802,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 529 mm",
+     "stress": 194127290.48985475,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3399434.5905517587,
+   "pull": 13973600.0,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 4101794.8234183765,
+   "pullFiring": 13973600.0,
+   "shear": 11989466.133516055,
+   "strain": 0.002663326197595697,
+   "seconds": 116
+  },
+  {
+   "pass": 0,
+   "station": 46,
+   "axial": 0.5484793629134755,
+   "elements": 720,
+   "limit": 1.3321800014501066,
+   "nova": {
+    "gasSide": 257.3369045450446,
+    "gasSideMean": 251.17711084273196,
+    "coolantSide": 249.4548535171843,
+    "hoop": 57811613.8921348,
+    "ringStress": 63811613.8921348,
+    "wallStress": 79127375.02818051,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.23076315616487,
+    "wallLimit": 2.244608770817252,
+    "rib": 0.001017041666190082,
+    "ribStress": 159699011.64889085,
+    "ribLimit": 1.1121546599830416,
+    "freeStrain": 0.008638802372711696,
+    "cycles": 6795.993039167163
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 159699011.64889085,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 195956851.1399733,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3371568.3454823424,
+   "pull": 13746800.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 4065510.2684988827,
+   "pullFiring": 13496000.0,
+   "shear": 12136800.435614372,
+   "strain": 0.0026532296384088445,
+   "seconds": 126
+  },
+  {
+   "pass": 0,
+   "station": 50,
+   "axial": 0.6262210817491075,
+   "elements": 756,
+   "limit": 1.323466536124626,
+   "nova": {
+    "gasSide": 251.44396134677794,
+    "gasSideMean": 245.0427233550845,
+    "coolantSide": 244.51785931290925,
+    "hoop": 60905070.22439461,
+    "ringStress": 66905070.22439461,
+    "wallStress": 85469076.58330685,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.896437969785297,
+    "wallLimit": 2.0780615293869853,
+    "rib": 0.001079333280785591,
+    "ribStress": 160086148.22282827,
+    "ribLimit": 1.1094651346897284,
+    "freeStrain": 0.008414870531177562,
+    "cycles": 6814.747010937343
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 626 mm",
+     "stress": 160086148.22282827,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 626 mm",
+     "stress": 194247221.7722016,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3244372.290185,
+   "pull": 12322609.538975693,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 3876479.8495139484,
+   "pullFiring": 12101076.855665172,
+   "shear": 12503001.141287025,
+   "strain": 0.0025661139153052657,
+   "seconds": 137
+  },
+  {
+   "pass": 0,
+   "station": 55,
+   "axial": 0.7239713786117685,
+   "elements": 853,
+   "limit": 1.3160485588964093,
+   "nova": {
+    "gasSide": 244.70410090370436,
+    "gasSideMean": 238.0813038106685,
+    "coolantSide": 238.63094286339603,
+    "hoop": 64309041.87794712,
+    "ringStress": 70309041.87794712,
+    "wallStress": 92421145.59267232,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.562550908710218,
+    "wallLimit": 1.9217463585961214,
+    "rib": 0.0011472579323136296,
+    "ribStress": 160450813.46167958,
+    "ribLimit": 1.1069435932926481,
+    "freeStrain": 0.008158755834340767,
+    "cycles": 6836.259703117812
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 724 mm",
+     "stress": 160450813.46167958,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 724 mm",
+     "stress": 192585784.91832328,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3098697.3568664715,
+   "pull": 11073327.083787935,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 3693934.2615916883,
+   "pullFiring": 10934546.865665875,
+   "shear": 12960639.96014481,
+   "strain": 0.0024515417070389003,
+   "seconds": 149
+  },
+  {
+   "pass": 0,
+   "station": 59,
+   "axial": 0.8025266492609439,
+   "elements": 878,
+   "limit": 1.312604850953159,
+   "nova": {
+    "gasSide": 239.59681117808643,
+    "gasSideMean": 232.8268951785567,
+    "coolantSide": 234.0246121403648,
+    "hoop": 66691090.448958196,
+    "ringStress": 72691090.44895819,
+    "wallStress": 97276064.5885166,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.347499587871152,
+    "wallLimit": 1.8258345539707082,
+    "rib": 0.0011946537385276387,
+    "ribStress": 160653374.95657718,
+    "ribLimit": 1.1055478918385997,
+    "freeStrain": 0.007964678824767285,
+    "cycles": 6852.606674833761
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 803 mm",
+     "stress": 160653374.95657718,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 803 mm",
+     "stress": 191512005.2770488,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 2993760.4921437697,
+   "pull": 10359490.640131313,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 3563443.165073855,
+   "pullFiring": 10359490.640131313,
+   "shear": 13130760.26696919,
+   "strain": 0.0023610409841531605,
+   "seconds": 157
+  },
+  {
+   "pass": 1,
+   "station": 21,
+   "axial": 0.08403317784653072,
+   "elements": 221,
+   "limit": 4.152627172681335,
+   "nova": {
+    "gasSide": 293.64262144986265,
+    "gasSideMean": 293.0501917639476,
+    "coolantSide": 222.1927682317855,
+    "hoop": 28420841.923130326,
+    "ringStress": 41719132.125921726,
+    "wallStress": 21385606.326531053,
+    "shellYield": 177610000.0,
+    "ringLimit": 11.059833777797518,
+    "wallLimit": 8.305118746137978,
+    "rib": 0.0010212685670243395,
+    "ribStress": 49171934.44027713,
+    "ribLimit": 3.612019783678029,
+    "freeStrain": 0.010018419615094781,
+    "cycles": 6530.000173624436
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 84 mm",
+     "stress": 49171934.44027713,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 84 mm",
+     "stress": 85410621.60718088,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 4534640.0,
+   "pull": 32766100.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 3962986.3805890945,
+   "pullFiring": 32766100.0,
+   "shear": 14615938.464550922,
+   "strain": 0.002720235525976407,
+   "seconds": 32
+  },
+  {
+   "pass": 1,
+   "station": 26,
+   "axial": 0.17196727155023467,
+   "elements": 315,
+   "limit": 2.6452263003113496,
+   "nova": {
+    "gasSide": 232.39324426102138,
+    "gasSideMean": 230.3894316292167,
+    "coolantSide": 200.6987870115887,
+    "hoop": 34943369.98369215,
+    "ringStress": 40943369.98369215,
+    "wallStress": 31164434.149619754,
+    "shellYield": 177610000.0,
+    "ringLimit": 11.269386639410634,
+    "wallLimit": 5.699124814758335,
+    "rib": 0.001022470379073063,
+    "ribStress": 78507244.09308828,
+    "ribLimit": 2.262338998798668,
+    "freeStrain": 0.0076909432819188125,
+    "cycles": 6670.0777958771
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 172 mm",
+     "stress": 78507244.09308828,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 172 mm",
+     "stress": 114670046.45235766,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 2625629.6734736273,
+   "pull": 29352200.0,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 4081596.2037228937,
+   "pullFiring": 29352200.0,
+   "shear": 9115587.298974304,
+   "strain": 0.002037403096187855,
+   "seconds": 45
+  },
+  {
+   "pass": 1,
+   "station": 31,
+   "axial": 0.263207048301394,
+   "elements": 451,
+   "limit": 2.0217746288630845,
+   "nova": {
+    "gasSide": 224.1677045841435,
+    "gasSideMean": 220.57327943788914,
+    "coolantSide": 205.2970479664806,
+    "hoop": 41578169.1317654,
+    "ringStress": 47578169.1317654,
+    "wallStress": 45561352.07948912,
+    "shellYield": 177610000.0,
+    "ringLimit": 9.697865115171279,
+    "wallLimit": 3.898260079949575,
+    "rib": 0.001019920196120152,
+    "ribStress": 103882860.83998692,
+    "ribLimit": 1.7097141777176952,
+    "freeStrain": 0.007378372774197454,
+    "cycles": 6720.845846559842
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 263 mm",
+     "stress": 103882860.83998692,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 263 mm",
+     "stress": 140098226.22697878,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3378643.084549809,
+   "pull": 24580200.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 4379112.813767152,
+   "pullFiring": 24580200.0,
+   "shear": 8581561.72069222,
+   "strain": 0.0020115310612555132,
+   "seconds": 74
+  },
+  {
+   "pass": 1,
+   "station": 36,
+   "axial": 0.35681756965193906,
+   "elements": 531,
+   "limit": 1.6817859066262568,
+   "nova": {
+    "gasSide": 225.86235576912998,
+    "gasSideMean": 221.11451445734974,
+    "coolantSide": 212.77204172439235,
+    "hoop": 47671032.82668802,
+    "ringStress": 53671032.82668802,
+    "wallStress": 58317779.07835416,
+    "shellYield": 177610000.0,
+    "ringLimit": 8.596940330114746,
+    "wallLimit": 3.045554937223657,
+    "rib": 0.0010167609739703924,
+    "ribStress": 125703057.66450965,
+    "ribLimit": 1.412933012926586,
+    "freeStrain": 0.007442769519226939,
+    "cycles": 6751.9036304622805
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 357 mm",
+     "stress": 125703057.66450965,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 357 mm",
+     "stress": 162003545.84640378,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3546187.6878612293,
+   "pull": 19792600.0,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 4300473.222475036,
+   "pullFiring": 19792600.0,
+   "shear": 10201491.752474854,
+   "strain": 0.0020276367225549883,
+   "seconds": 92
+  },
+  {
+   "pass": 1,
+   "station": 41,
+   "axial": 0.45206900611860634,
+   "elements": 633,
+   "limit": 1.4686888953178563,
+   "nova": {
+    "gasSide": 229.64612090765655,
+    "gasSideMean": 224.11982248745971,
+    "coolantSide": 219.70166087557774,
+    "hoop": 53086551.12515876,
+    "ringStress": 59086551.12515876,
+    "wallStress": 69471154.38369831,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.808996427787813,
+    "wallLimit": 2.5566006722594046,
+    "rib": 0.001013716175709162,
+    "ribStress": 144504791.7476548,
+    "ribLimit": 1.2290941902477257,
+    "freeStrain": 0.007586552594490949,
+    "cycles": 6775.45564096029
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 452 mm",
+     "stress": 144504791.7476548,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 452 mm",
+     "stress": 180894960.44566518,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3494646.7228836096,
+   "pull": 16169300.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 4191267.722547774,
+   "pullFiring": 15979400.0,
+   "shear": 11349463.836549679,
+   "strain": 0.002107236936847178,
+   "seconds": 106
+  },
+  {
+   "pass": 1,
+   "station": 46,
+   "axial": 0.5484793629134755,
+   "elements": 720,
+   "limit": 1.3321800014501066,
+   "nova": {
+    "gasSide": 233.46715330430408,
+    "gasSideMean": 227.42263939209397,
+    "coolantSide": 225.42336952086552,
+    "hoop": 57811613.8921348,
+    "ringStress": 63811613.8921348,
+    "wallStress": 79127375.02818051,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.23076315616487,
+    "wallLimit": 2.244608770817252,
+    "rib": 0.001017041666190082,
+    "ribStress": 159699011.64889085,
+    "ribLimit": 1.1121546599830416,
+    "freeStrain": 0.007731751825563555,
+    "cycles": 6795.993039167163
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 159699011.64889085,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 195956851.1399733,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3371568.3454823424,
+   "pull": 13882300.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 4069529.7165661776,
+   "pullFiring": 13505237.523111526,
+   "shear": 12136734.6064698,
+   "strain": 0.0022287779758955965,
+   "seconds": 122
+  },
+  {
+   "pass": 1,
+   "station": 51,
+   "axial": 0.6457252882820305,
+   "elements": 772,
+   "limit": 1.321705159613036,
+   "nova": {
+    "gasSide": 235.59519199386142,
+    "gasSideMean": 229.20250366559276,
+    "coolantSide": 228.7822786566121,
+    "hoop": 61625984.04466322,
+    "ringStress": 67625984.04466322,
+    "wallStress": 86942612.26883692,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.822919816766483,
+    "wallLimit": 2.0428417707396314,
+    "rib": 0.0010937588759155,
+    "ribStress": 160168467.81621057,
+    "ribLimit": 1.1088949180921377,
+    "freeStrain": 0.007812617295766735,
+    "cycles": 6819.190573138879
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 646 mm",
+     "stress": 160168467.81621057,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 646 mm",
+     "stress": 193878127.03873962,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3211480.9917966546,
+   "pull": 12008100.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 3852670.4661795953,
+   "pullFiring": 11851161.512216834,
+   "shear": 12568450.015456393,
+   "strain": 0.002271476709702432,
+   "seconds": 133
+  },
+  {
+   "pass": 1,
+   "station": 56,
+   "axial": 0.7435837110985023,
+   "elements": 863,
+   "limit": 1.3146432035677786,
+   "nova": {
+    "gasSide": 237.6559227179119,
+    "gasSideMean": 231.01818025430384,
+    "coolantSide": 231.69160904719018,
+    "hoop": 64932220.39900116,
+    "ringStress": 70932220.39900115,
+    "wallStress": 93691872.87067159,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.504895294003289,
+    "wallLimit": 1.8956820325831842,
+    "rib": 0.001159639382978049,
+    "ribStress": 160511282.32917592,
+    "ribLimit": 1.106526578211232,
+    "freeStrain": 0.007890925063280652,
+    "cycles": 6840.379165932897
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 744 mm",
+     "stress": 160511282.32917592,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 744 mm",
+     "stress": 192302590.68991953,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3070473.2681723307,
+   "pull": 10969630.42365456,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 3667380.2096664333,
+   "pullFiring": 10745057.864841796,
+   "shear": 13032511.352118969,
+   "strain": 0.0023174735195580984,
+   "seconds": 145
+  },
+  {
+   "pass": 1,
+   "station": 58,
+   "axial": 0.782861490965738,
+   "elements": 863,
+   "limit": 1.3120753657087938,
+   "nova": {
+    "gasSide": 238.4523088634398,
+    "gasSideMean": 231.73995754165708,
+    "coolantSide": 232.7547571801339,
+    "hoop": 66124428.88570102,
+    "ringStress": 72124428.88570103,
+    "wallStress": 96121080.94308165,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.397370125424209,
+    "wallLimit": 1.847773644006066,
+    "rib": 0.0011832647354147498,
+    "ribStress": 160624397.8570167,
+    "ribLimit": 1.1057473358319039,
+    "freeStrain": 0.007921187736810713,
+    "cycles": 6848.46214182003
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 783 mm",
+     "stress": 160624397.8570167,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 783 mm",
+     "stress": 191779909.1713213,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3018668.240945511,
+   "pull": 10462974.137363391,
+   "pullAt": "10.05 s into firing 2",
+   "pullOverRib": 3601375.9231562447,
+   "pullFiring": 10462974.137363391,
+   "shear": 13065691.95796966,
+   "strain": 0.0023358194952031895,
+   "seconds": 145
+  },
+  {
+   "pass": 1,
+   "station": 59,
+   "axial": 0.8025266492609439,
+   "elements": 879,
+   "limit": 1.4779721356853026,
+   "nova": {
+    "gasSide": 236.28195725188516,
+    "gasSideMean": 229.5403497014472,
+    "coolantSide": 230.6975161830087,
+    "hoop": 66691090.448958196,
+    "ringStress": 72691090.44895819,
+    "wallStress": 96127258.37251826,
+    "shellYield": 177610000.0,
+    "ringLimit": 6.347499587871152,
+    "wallLimit": 1.8476549004624143,
+    "rib": 0.0013459178474812573,
+    "ribStress": 141213066.96572214,
+    "ribLimit": 1.2577447952682226,
+    "freeStrain": 0.007838714375571636,
+    "cycles": 6852.606674833761
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 803 mm",
+     "stress": 141213066.96572214,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 803 mm",
+     "stress": 168597098.09138054,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 2959740.047513292,
+   "pull": 10671051.366551027,
+   "pullAt": "10.05 s into firing 1",
+   "pullOverRib": 3483442.3555799876,
+   "pullFiring": 10671051.366551027,
+   "shear": 12851156.962872496,
+   "strain": 0.002228856818521919,
+   "seconds": 140
+  }
+ ],
+ "studies": [
+  {
+   "pass": 0,
+   "station": 46,
+   "axial": 0.5484793629134755,
+   "elements": 422,
+   "limit": 1.3355331477499552,
+   "nova": {
+    "gasSide": 257.3369045450446,
+    "gasSideMean": 251.17711084273196,
+    "coolantSide": 249.4548535171843,
+    "hoop": 57811613.8921348,
+    "ringStress": 63811613.8921348,
+    "wallStress": 79127375.02818051,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.23076315616487,
+    "wallLimit": 2.244608770817252,
+    "rib": 0.001017041666190082,
+    "ribStress": 159699011.64889085,
+    "ribLimit": 1.1121546599830416,
+    "freeStrain": 0.008638802372711696,
+    "cycles": 6795.993039167163
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 159699011.64889085,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 195956851.1399733,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3364539.6754578357,
+   "pull": 14489200.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 3997722.2329909895,
+   "pullFiring": 13647282.974087527,
+   "shear": 12165006.053711038,
+   "strain": 0.002658511694677755,
+   "seconds": 71
+  },
+  {
+   "pass": 0,
+   "station": 46,
+   "axial": 0.5484793629134755,
+   "elements": 1378,
+   "limit": 1.329861158984042,
+   "nova": {
+    "gasSide": 257.3369045450446,
+    "gasSideMean": 251.17711084273196,
+    "coolantSide": 249.4548535171843,
+    "hoop": 57811613.8921348,
+    "ringStress": 63811613.8921348,
+    "wallStress": 79127375.02818051,
+    "shellYield": 177610000.0,
+    "ringLimit": 7.23076315616487,
+    "wallLimit": 2.244608770817252,
+    "rib": 0.001017041666190082,
+    "ribStress": 159699011.64889085,
+    "ribLimit": 1.1121546599830416,
+    "freeStrain": 0.008638802372711696,
+    "cycles": 6795.993039167163
+   },
+   "bond": [
+    {
+     "mode": "yield",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 159699011.64889085,
+     "strength": 177610000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond over a rib at x = 548 mm",
+     "stress": 195956851.1399733,
+     "strength": 319300000.0
+    },
+    {
+     "mode": "ultimate",
+     "check": "bond in shear",
+     "stress": 102543181.31076944,
+     "strength": 184347940.95224753
+    }
+   ],
+   "pullChilled": 3370274.25509457,
+   "pull": 13630100.0,
+   "pullAt": "0.6 s into firing 1",
+   "pullOverRib": 4056000.9999149544,
+   "pullFiring": 13457900.0,
+   "shear": 12194976.0477467,
+   "strain": 0.0026097697543768696,
+   "seconds": 222
+  }
+ ]
+}

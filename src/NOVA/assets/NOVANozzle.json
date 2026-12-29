@@ -37,6 +37,8 @@
   "shellProfile": null,
   "shellProfileKey": "areaRatio",
   "shellMargin": 0.02,
+  "shellMaterial": null,
+  "closeoutThickness": 0.001,
   "infillThickness": 0.001,
   "ribSizing": "sized",
   "ribMargin": 0.0,
