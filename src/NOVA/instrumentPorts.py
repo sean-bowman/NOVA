@@ -309,7 +309,7 @@ class _Around:
         self.laid = {name: _laid(body) for name, body in self.passages.items()}
         for body in self.bodies.metal:
             if isinstance(body, Revolved):
-                outline = _outlineOf(body)
+                outline = _outlineOf(body.pieces)
                 self.metal[body.name] = Meridional(None, outline) if body.frame is None else Turned(*body.frame, outline)
             elif body.ring:
                 self.metal[body.name] = Meridional(*_sections(body)[:2])

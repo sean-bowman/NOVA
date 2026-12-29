@@ -397,7 +397,7 @@ where $w$ is the width of metal and $b$ the width of coolant the surface passes 
 
 ### A jacket of a second alloy
 
-The shell is cold and carries pressure, so copper's conductivity is no use to it and strength is. `shellMaterial` builds it, and the volutes, lines, flanges and bosses that stand on it, of a nickel alloy. The liner keeps the hot wall, the ribs and `closeoutThickness` of its own metal over the channels, and the jacket meets it there. The closeout is part of `shellThickness`, so no surface of the engine moves. The ring check counts the hot wall, the closeout and the jacket each at its own alloy's strength, and a sized shell thins to suit.
+The shell is cold and carries pressure, so copper's conductivity is no use to it and strength is. `shellMaterial` builds it, and the volutes, lines, flanges and bosses that stand on it, of a nickel alloy. The liner keeps the hot wall, the ribs and `closeoutThickness` of its own metal over the channels, and the jacket meets it there. A flange that stands on a neck is all the jacket's alloy, and the bond turns in to the gas side behind it. The closeout is part of `shellThickness`, so no surface of the engine moves. The ring check counts the hot wall, the closeout and the jacket each at its own alloy's strength, and a sized shell thins to suit.
 
 The bond between the two has margins of its own. The ribs pull on it as they hold the shell to the hot wall. The liner pulls on it too: from room temperature to 20 K a GRCop alloy shrinks by 0.32 percent and Inconel 718 by 0.24, and the first firing leaves the liner in tension as it cools. The most it can pull is what its own strength holds, so over a rib
 

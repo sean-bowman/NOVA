@@ -152,7 +152,29 @@ class TestARollingBall:
         for axial, radial in (blend.pieces[0], blend.pieces[2]):
             share = np.linspace(0.0, 1.0, 30)[:, None]
             points = np.column_stack([axial, radial])
-            assert off(points[0] + share * (points[1] - points[0]))[0].max() < blends.sealedTo
+            assert off(points[0] + share * (points[1] - points[0]))[0].max() < 0.0
+
+    def testItsSidesStayDeepInANarrowCorner(self):
+
+        '''
+
+        Under a wall that rises 15 degrees with an arch 0.1 mm high in it, straight sides from the face's usual ends come out
+        at the arch. The ends go in deeper there, and the sides stay as deep as a scroll's fillet is held to.
+
+        '''
+
+        along = np.linspace(-3.0, 12.0, 61)
+        arch = np.where((along > 0.0) & (along < 8.0), 0.1 * np.sin(math.pi * along / 8.0), 0.0)
+        wall = np.vstack([np.column_stack([along, 50.0 + math.tan(math.radians(15.0)) * along + arch]), [[12.0, 70.0], [-3.0, 70.0]]])
+        ground = blends._closed(box((-20.0, 40.0), (30.0, 50.0)))
+        bodies, radius = tuple(blends._onPolygons([blends._closed(each)]) for each in (ground, wall)), 0.9
+        center = max(blends._contacts([ground], bodies[1], np.array([-5.0, 48.0]), np.array([14.0, 56.0]), radius * math.cos(blends.entryAngle)),
+                     key = lambda place: place[0])
+        section = blends._section(center, *(-off(center[None])[1][0] for off in bodies), radius, bodies, 1.5 * blends.sunkTo)
+        share = np.linspace(0.0, 1.0, 60)[:, None]
+        for end in (section[1], section[-2]):
+            points = section[0] + share * (end - section[0])
+            assert np.minimum(*(off(points)[0] for off in bodies)).max() < -blends.sunkTo
 
     def testAFilletOfTheRoomThereIs(self):
 
@@ -216,6 +238,56 @@ class TestARollingBall:
         over = blends.cornerBlend('disk', shaft, disk, np.array([10.0, 20.0]), 19.0, replace(settings, up = np.array([1.0, 0.0, 0.0])))
         assert (under.limit, float(under.radius[0])) == ('printing', settings.hanging)
         assert over.limit == 'stress' and over.radius[0] > settings.hanging
+
+class TestAScrollInAHollow:
+
+    '''
+
+    A round scroll in the hollow of a throat, whose outline is given at stations 17 mm apart on a circle of 100 mm. The kernels draw a
+    spline through them, up to 0.36 mm off the straight lines between.
+
+    '''
+
+    turn = np.linspace(0.0, 2.0 * math.pi, 61)
+
+    def hollow(self) -> fusedPart.Revolved:
+
+        axial = np.linspace(-59.5, 59.5, 8)
+        loop = [(axial[-1], 30.0), (axial[0], 30.0)]
+        radial = 150.0 - np.sqrt(100.0**2 - axial**2)
+        return fusedPart.Revolved('shaft', [(axial, radial), (np.array([axial[-1], loop[0][0]]), np.array([radial[-1], loop[0][1]])),
+                                            (np.array([loop[0][0], loop[1][0]]), np.array([30.0, 30.0])),
+                                            (np.array([loop[1][0], axial[0]]), np.array([30.0, radial[0]]))])
+
+    def drawn(self, shaft: fusedPart.Revolved) -> np.ndarray:
+
+        '''The curve a kernel draws, as a closed line of points [mm].'''
+
+        vertices, _ = fusedPart.revolvedMesh(shaft, 8, 0.001)
+        first = np.abs(np.arctan2(vertices[:, 2], vertices[:, 1])) < 1e-6
+        return np.column_stack([vertices[first, 0], np.hypot(vertices[first, 1], vertices[first, 2])])
+
+    def testTheOutlineIsTheCurveTheKernelsDraw(self):
+
+        shaft = self.hollow()
+        straight = blends._closed(np.vstack([np.column_stack(piece) for piece in shaft.pieces]))
+        assert np.abs(blends._toPolygon(self.drawn(shaft), blends._outlineOf(shaft.pieces))[0]).max() < 0.6 * blends.followedTo
+        assert np.abs(blends._toPolygon(self.drawn(shaft), straight)[0]).max() > 0.3
+
+    def testItsFilletsLieInTheMetal(self):
+
+        around, shaft = np.linspace(0.0, 2.0 * math.pi, 41), self.hollow()
+        axial = np.broadcast_to((8.0 + 9.0 * np.cos(around))[:, None], (len(around), len(self.turn)))
+        radial = (57.5 + 9.0 * np.sin(around))[:, None]
+        scroll = fusedPart.Swept('scroll', np.stack([axial, radial * np.cos(self.turn), radial * np.sin(self.turn)], axis = -1), 3, ring = True)
+        angles, sections, _ = blends._sections(scroll, off = blends.followedTo)
+        followed = blends.Meridional(angles, sections)
+        fillets = blends.ringBlends('scroll', followed, [blends._outlineOf(shaft.pieces)], np.full(len(angles), 3.0),
+                                    replace(settings, radius = 1.0), blends._sections(scroll)[0])
+        metal = blends._onPolygons([blends._closed(self.drawn(shaft))])
+        assert len(fillets) == 2
+        for body in (body for fillet in fillets for body in fillet.bodies):
+            assert blends._buriedDepths(body, metal, followed, 20).min() > 0.5 * blends.sunkTo
 
 class TestAScrollThatSinksThroughAShoulder:
 
@@ -284,7 +356,7 @@ class TestAScrollThatSinksThroughAShoulder:
             assert np.abs(np.diff(flat[6], axis = 0)).max() < blends.longestStep
         for fillet in (aft, forward):
             for body in fillet.bodies:
-                assert blends._edgeDepths(body, onGround, drawn, 20).min() > 0.0
+                assert blends._buriedDepths(body, onGround, drawn, 20).min() > 0.0
             assert len(fillet.radius) == len(fillet.openAngle) == len(fillet.wall) == fillet.grid.shape[1] - 1
         # The view shows the gap as one
         assert np.isnan(aft.face()).any(axis = (0, 2)).sum() == len(aft.stops) == 2
@@ -423,7 +495,7 @@ class TestAnEngine:
         '''
 
         named = {body.name: body for body in fusedPart.partBodies(engine, finished = False).metal}
-        ground = blends._onPolygons([blends._outlineOf(body) for body in named.values()
+        ground = blends._onPolygons([blends._outlineOf(body.pieces) for body in named.values()
                                      if isinstance(body, fusedPart.Revolved) and body.frame is None])
         scroll = blends.Meridional(*blends._sections(named['outlet volute shell'])[:2])
         for blend in engine.jointBlends:
@@ -449,22 +521,24 @@ class TestAnEngine:
 
         bodies = fusedPart.partBodies(engine)
         exact = fusedPart.ExactPart(bodies, mesh = part)
-        assert exact.metalSurfaces == exact.mesh.metalSurfaces == part.metalSurfaces
+        # As a run holds them: on the mesh refined until the two agree, since a fillet's edges are sunk to clear that one
+        meshed = exact.mesh
+        assert exact.metalSurfaces == meshed.metalSurfaces and len(exact.metalSurfaces) == 1
         # The mesh kernel's volume with what its chords cut off each body put back
-        lost = sum(exact.bodyVolumes[body.name] - part.bodyVolumes[body.name] for body in bodies.metal)
-        assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(part.metal.volume() + lost, rel = 1e-4)
+        lost = sum(exact.bodyVolumes[body.name] - meshed.bodyVolumes[body.name] for body in bodies.metal)
+        assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(meshed.metal.volume() + lost, rel = 1e-4)
 
     def testTheVolutesFilletsStayInTheMetalBetweenTheirStations(self, engine):
 
         named = {body.name: body for body in fusedPart.partBodies(engine, finished = False).metal}
-        ground = blends._onPolygons([blends._outlineOf(body) for body in named.values()
+        ground = blends._onPolygons([blends._outlineOf(body.pieces) for body in named.values()
                                      if isinstance(body, fusedPart.Revolved) and body.frame is None])
         for blend in engine.jointBlends:
             side = blend.name.split(' ')[0]
             if blend.name in (f'{side} volute aft blend', f'{side} volute forward blend'):
                 scroll = blends.Meridional(*blends._sections(named[f'{side} volute shell'], off = 0.5 * blends.followedTo)[:2])
                 for body in blend.bodies:
-                    assert blends._edgeDepths(body, ground, scroll, 20).min() > 0.0, body.name
+                    assert blends._buriedDepths(body, ground, scroll, 20).min() > 0.0, body.name
 
     def testTheyAddTheMetalTheyAreSaidTo(self, engine, part):
 

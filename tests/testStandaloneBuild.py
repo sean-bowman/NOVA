@@ -11,6 +11,8 @@ build's inputs instead:
     from the checkout, each one there, each at its checkout path
     pyproject.toml, NOVA and novaGui declare one version, the one a release is tagged with
     a tag that names another version stops the build before PyInstaller starts
+    the small parts the smoke test fuses, of one alloy and of two, come out at their closed forms from
+    the checkout, so a miss in the exe is the build's
 
 Author: Sean Bowman
 
@@ -19,6 +21,7 @@ Author: Sean Bowman
 import json
 import os
 import re
+import subprocess
 import sys
 
 import pytest
@@ -31,6 +34,8 @@ for folder in (root, os.path.join(root, 'packaging')):
 import buildRelease
 import bundleData
 import novaGui
+import smokeTest
+from NOVA import fusedPart
 from novaGui import configSchema, validationStatus
 
 def _relative(path: str) -> str:
@@ -94,3 +99,15 @@ def testATagNamingAnotherVersionStopsTheBuildBeforeItStarts(monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         buildRelease.main(['--tag', 'v0.0.0'])
     assert 'does not match' in str(stopped.value)
+
+@pytest.mark.skipif(not fusedPart.kernelsInstalled(), reason = 'the cad extra is not installed')
+@pytest.mark.parametrize('twoAlloys', [False, True])
+def testTheSmokeTestsPartsMeetTheirClosedForms(tmp_path, monkeypatch, twoAlloys):
+
+    # The checkout's Python in the exe's place
+    start, source = subprocess.Popen, {**os.environ, 'PYTHONPATH': os.path.join(root, 'src')}
+    monkeypatch.setattr(smokeTest.subprocess, 'Popen', lambda command, **given: start(fusedPart._childCommand(command[-1]), env = source, **given))
+    part, offs = smokeTest._fusedPart('NOVA.exe', str(tmp_path / 'job'), twoAlloys)
+    assert len(offs) == 1 + twoAlloys and max(map(abs, offs)) < 1e-6, part.get('message')
+    if twoAlloys:
+        assert smokeTest._solidNames(str(tmp_path / 'job' / 'part.step')) == ['smoke liner, GRCop-42', 'smoke jacket, Inconel 718 deposited']

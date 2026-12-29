@@ -72,7 +72,7 @@ from .geometryTools import parallelOffset
 from .materials import availableShellMaterials, bondStrength, resolveWallMaterialName, thermalStrain
 from .structuralMargins import Margin, SafetyFactors, channelRibs, pressureFactor, ringLoads, strengths, worst
 
-__all__ = ['bondMargins', 'checkBond', 'checkCloseout', 'interfaceCurve', 'linerMismatch', 'readShellMaterial']
+__all__ = ['bondMargins', 'bondTurns', 'checkBond', 'checkCloseout', 'interfaceCurve', 'linerMismatch', 'readShellMaterial']
 
 #----------------------------------------------------------------------#
 # -- Inputs and geometry -- #
@@ -144,6 +144,41 @@ def interfaceCurve(source, beyond: float = 0.0) -> tuple:
     line = np.column_stack([axial, radius])
     ends = [end + beyond * (end - inside) / np.linalg.norm(end - inside) for end, inside in ((line[0], line[1]), (line[-1], line[-2]))]
     return tuple(np.vstack([ends[0], line, ends[1]]).T)
+
+def bondTurns(nozzle) -> list:
+
+    '''
+
+    Where the bond turns in to the gas side, square to the axis, at the ends that carry a flange on a neck.
+
+    A neck runs on along the gas side past the channels, under the bond's own line, and it and its ring are the jacket's alloy. It
+    joins the rest of the jacket through the ribs between the channels as they climb. The bond meets the gas one of the neck's walls
+    behind where the neck leaves the jacket, so the notch there is all in one alloy, or halfway to the last passage where that is
+    nearer than a wall. At every other end the bond runs on straight.
+
+    Returns:
+    --------
+    list
+        A pair for each such end: the way it looks along the export frame's X, 1 for the injector's and -1 for the extension's, and the
+        bond's place there [m], along that same X.
+
+    '''
+
+    from .interfaceFlanges import ENDS, _passages
+
+    found = []
+    for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
+        root = getattr(flange, 'root', None)
+        if root is None or not getattr(nozzle, 'shellMaterial', None):
+            continue
+        outward, leaves = ENDS[end], -ENDS[end] * root
+        axial, radius = interfaceCurve(nozzle, beyond = 1.0)
+        order = np.argsort(axial)
+        passages = 1e-3 * _passages(nozzle)
+        under = passages[:, 1] < np.interp(-passages[:, 0], axial[order], radius[order])
+        last, place = float(np.max(outward * passages[under, 0])), leaves - flange.joint.ring.hubSmall
+        found.append((outward, outward * (0.5 * (last + leaves) if place < last < leaves else place)))
+    return found
 
 #----------------------------------------------------------------------#
 # -- The mismatch and the bond -- #

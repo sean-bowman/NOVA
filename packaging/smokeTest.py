@@ -12,6 +12,7 @@ as the window would:
     the build carries every data file NOVA reads, as the checkout has it
     the Design form's schema loads, with the shipped configuration behind it
     a small part fuses in the geometry kernels the build carries, NOVA.exe started again on it
+    the same part in two alloys comes out as two solids, each named for its alloy in the STEP file
     every validation model's passages, read from the bundled records, match the checkout's
     the shipped nozzle runs to the end in a worker process (NOVA.exe started again by spawn)
     the finished run draws an interactive (plotly) and a static (Matplotlib) figure
@@ -37,6 +38,7 @@ Date:   11/21/2026
 import filecmp
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -213,12 +215,15 @@ def _fluidState(client: Client) -> tuple:
 
     return density, offered['backend']
 
-def _fusedPart(exe: str, folder: str) -> dict:
+def _fusedPart(exe: str, folder: str, twoAlloys: bool = False) -> tuple:
 
     '''
 
     A small part fused by the exe's own kernels, as a run's fused part is: the exe started again on a
-    job folder. The part is a ring with six channels through it, whose volume is a closed form [mm^3].
+    job folder. The part is a ring with six channels through it, and in two alloys it is divided on a
+    cylinder outside them, so every volume is a closed form.
+
+    Returns its report and how far each solid's volume is from its closed form [-], infinite for one it lacks.
 
     '''
 
@@ -230,15 +235,21 @@ def _fusedPart(exe: str, folder: str) -> dict:
     sys.path.insert(0, os.path.join(root, 'src'))
     from NOVA import fusedPart
 
-    corners = [(0.0, 40.0), (80.0, 40.0), (80.0, 60.0), (0.0, 60.0)]
-    ring = fusedPart.Revolved('ring', [(np.array([a[0], b[0]]), np.array([a[1], b[1]]))
-                                       for a, b in zip(corners, corners[1:] + corners[:1])])
+    def turned(name: str, corners: list) -> fusedPart.Revolved:
+
+        return fusedPart.Revolved(name, [(np.array([a[0], b[0]]), np.array([a[1], b[1]])) for a, b in zip(corners, corners[1:] + corners[:1])])
+
+    ring = turned('ring', [(0.0, 40.0), (80.0, 40.0), (80.0, 60.0), (0.0, 60.0)])
     angle = np.linspace(0.0, 2.0 * np.pi, 41)[:, None]
     stations = np.linspace(0.0, 80.0, 5)[None, :]
     grid = np.stack([stations * np.ones_like(angle), 50.0 + 3.0 * np.cos(angle) * np.ones_like(stations),
                      3.0 * np.sin(angle) * np.ones_like(stations)], axis = -1)
     grid[-1] = grid[0]
     bodies = fusedPart.PartBodies('smoke', [ring], [fusedPart.Swept('channel', grid, openEnds = (0, 1))], copies = 6)
+    if twoAlloys:
+        # The bond's own line first, from past one end of the ring to past the other
+        bodies.bond = turned('bond', [(-5.0, 55.0), (0.0, 55.0), (80.0, 55.0), (85.0, 55.0), (85.0, 20.0), (-5.0, 20.0)])
+        bodies.alloys = (('GRCop-42', 8756.0), ('Inconel 718 deposited', 8190.0))
 
     os.makedirs(folder, exist_ok = True)
     with open(os.path.join(folder, 'bodies.pkl'), 'wb') as handle:
@@ -253,8 +264,27 @@ def _fusedPart(exe: str, folder: str) -> dict:
     if os.path.isfile(path):
         with open(path, encoding = 'utf-8') as handle:
             result = json.load(handle)
-    result['expected'] = math.pi * (60.0**2 - 40.0**2) * 80.0 - 6.0 * math.pi * 9.0 * 80.0
-    return result
+
+    def annulus(inside: float, outside: float) -> float:
+
+        return math.pi * (outside**2 - inside**2) * 80.0
+
+    channels = 6.0 * math.pi * 9.0 * 80.0
+    if not twoAlloys:
+        forms, found = [annulus(40.0, 60.0) - channels], [result]
+    else:
+        forms, found = [annulus(40.0, 55.0) - channels, annulus(55.0, 60.0)], (result.get('alloys') or {}).get('solids', [])
+    volumes = [solid.get('volume_mm3', math.inf) for solid in found] or [math.inf]
+    return result, [volume / form - 1.0 for volume, form in zip(volumes, forms)]
+
+def _solidNames(path: str) -> list:
+
+    '''The products a STEP file names, in the order it holds them.'''
+
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding = 'utf-8') as handle:
+        return re.findall(r"PRODUCT\('([^']*)'", re.sub(r'\s+', ' ', handle.read()))
 
 def main(argv: list) -> int:
 
@@ -284,10 +314,16 @@ def main(argv: list) -> int:
         schema = client.json('/schema')
         _check(bool(schema), 'the Design form schema loads')
 
-        part = _fusedPart(exe, os.path.join(store, 'fusedPart'))
-        off = part.get('volume_mm3', 0.0) / part['expected'] - 1.0
+        part, (off,) = _fusedPart(exe, os.path.join(store, 'fusedPart'))
         _check(abs(off) < 1e-5, f'a part fuses in the kernels it carries ({1e6 * off:+.1f} ppm of its closed form) '
                                 f'{part.get("message", "")}')
+
+        folder = os.path.join(store, 'twoAlloys')
+        part, offs = _fusedPart(exe, folder, twoAlloys = True)
+        names = _solidNames(os.path.join(folder, 'part.step'))
+        parted = len(offs) == 2 and max(map(abs, offs)) < 1e-5 and names == ['smoke liner, GRCop-42', 'smoke jacket, Inconel 718 deposited']
+        _check(parted, f'a part of two alloys comes out as two named solids ({", ".join(f"{1e6 * off:+.1f}" for off in offs)} ppm of their '
+                       f'closed forms) {part.get("message", "") or names * (not parted) or ""}')
 
         density, backend = _fluidState(client)
         _check(abs(density - 111.7254) < 0.002, f'the Fluids workspace solves a state in a worker of its own ({backend}: {density} kg/m^3)')

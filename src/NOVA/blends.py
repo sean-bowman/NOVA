@@ -13,8 +13,9 @@ axis, so the ball beside a volute is stood in the plane of each section, touchin
 Beside a line it is stood in half planes through the line's axis, touching the line and the bodies in space. A fillet's
 section is the ball's arc, closed through one point buried in the metal past the corner. The arc runs into each surface
 at 5 degrees rather than tangent to it, which gives the kernels a crossing they can find. Its two edges end one to three
-hundredths of a millimeter under the surface. One that came out between two stations would leave a slit, so beside a
-volute the stations are as many as it takes to keep both edges in metal.
+hundredths of a millimeter under the surface, and its two buried sides run no shallower. In a narrow corner between curved
+surfaces no straight side does from there, and the edges go in deeper. An edge that came out between two stations would leave
+a slit, and a side a sealed pocket behind the face, so beside a volute the stations are as many as it takes to keep both in metal.
 
 **Where the corner jumps** the fillet stops, with a flat end a step short of the place, and another starts past it. A flat of
 a volute that sinks through one of the jacket's lies for a moment in the same plane, and the corner goes from one end of it
@@ -88,15 +89,19 @@ runOn = 0.12                        # [-] of the radius, how far the face goes o
 loopStations = 97                   # [-] round a line, the last on the first
 dropped = 4.0                       # [-] of the usual step round a tube, a step no fillet follows. Those drawn take up to 2.7
 settledTo = 1e-3                    # [mm] how near a contact is found
+standsClear = 0.98                  # [-] of its reach, how far off the ground a rolled ball stands at least, in a hollow curve drawn as short edges
 longestStep = 2.0                   # [mm] a scroll's corner runs, in the section's plane, before the ball is stood at a place between
 sealedTo = 0.01                     # [mm] how far a fillet's buried sides may stand off the metal they run through
-followedTo = 0.01                   # [mm] how far a scroll drawn straight between its sections may lie off the one that is built
+followedTo = 0.01                   # [mm] how far a scroll drawn straight between its sections may lie off the built one; an outline, half that
+atOnce = 30000                      # [-] points times corners a distance is worked out for at a time
 finelyDrawn = 48                    # [-] places along a scroll, between two of the sections it was given by, its surface is taken at
-sunkTo = 0.02                       # [mm] of metal over the edges of a scroll's fillet between its stations, twice a refined mesh's chord
+sunkTo = 0.02                       # [mm] of metal over a scroll fillet's edges and sides between its stations, twice a refined mesh's chord
+deeper = (0.05, 0.1, 0.2, 0.4)      # [mm] a fillet's edges are sunk to in turn where its sides run too shallow from there
 closestStations = 0.5               # [mm] round the axis, between two stations of a scroll's fillet
 thinnest = 0.03                     # [mm] a scroll's fillet stands over its corner; a thinner one is left out
 leastStations = 4                   # [-] of a fillet that stops, as many as a cubic along it takes
-sinkings = 12                       # [-] times a fillet's edges are looked at and sunk or given more stations
+sinkings = 12                       # [-] times a fillet's edges and sides are looked at and sunk or given more stations
+sidePlaces = 9                      # [-] along each buried side its depth is taken at
 leastRadius = 1.0                   # [mm] of a sized fillet; a printed corner is about this round without one
 seamShare = 0.21                    # [-] of the way round, from a body's own seam to the seam of the fillet beside it
 nutRoom = 1.8                       # [-] of a bolt hole's radius, from its center to the outside of a nut's washer
@@ -302,28 +307,41 @@ def _toEdges(points: np.ndarray, corners: np.ndarray) -> tuple:
 
     '''
 
-    corners = np.broadcast_to(corners, (len(points), *corners.shape[-2:]))
-    start, edge = corners[:, :-1], np.diff(corners, axis = 1)
-    away = points[:, None] - start
-    share = np.clip(np.sum(away * edge, axis = -1) / np.maximum(np.sum(edge * edge, axis = -1), 1e-30), 0.0, 1.0)
-    nearest = start + share[..., None] * edge
-    distance = np.linalg.norm(points[:, None] - nearest, axis = -1)
-    best = np.argmin(distance, axis = 1)
-    rows = np.arange(len(points))
-    return distance[rows, best], nearest[rows, best]
+    distance, nearest = np.empty(len(points)), np.empty((len(points), 2))
+    for some in _blocks(len(points), corners.shape[-2]):
+        line = corners if corners.ndim == 2 else corners[some]
+        startX, startY = line[..., :-1, 0], line[..., :-1, 1]
+        edgeX, edgeY = line[..., 1:, 0] - startX, line[..., 1:, 1] - startY
+        awayX, awayY = points[some, 0, None] - startX, points[some, 1, None] - startY
+        share = np.clip((awayX * edgeX + awayY * edgeY) / np.maximum(edgeX * edgeX + edgeY * edgeY, 1e-30), 0.0, 1.0)
+        offX, offY = awayX - share * edgeX, awayY - share * edgeY
+        square, rows = offX * offX + offY * offY, np.arange(len(share))
+        best = np.argmin(square, axis = 1)
+        distance[some] = np.sqrt(square[rows, best])
+        nearest[some] = points[some] - np.column_stack([offX[rows, best], offY[rows, best]])
+    return distance, nearest
+
+def _blocks(count: int, corners: int) -> list:
+
+    '''Slices of so many points that each with every corner stays in the processor's cache.'''
+
+    size = max(1, atOnce // max(corners, 1))
+    return [slice(first, first + size) for first in range(0, count, size)]
 
 def _toPolygon(points: np.ndarray, corners: np.ndarray) -> tuple:
 
     '''`_toEdges` for a closed polygon, the distance negative inside it.'''
 
     distance, nearest = _toEdges(points, corners)
-    corners = np.broadcast_to(corners, (len(points), *corners.shape[-2:]))
-    start, stop, level = corners[:, :-1], corners[:, 1:], points[:, None, 1]
-    crossed = (start[..., 1] > level) != (stop[..., 1] > level)
-    rise = np.where(crossed, stop[..., 1] - start[..., 1], 1.0)
-    at = start[..., 0] + (level - start[..., 1]) / rise * (stop[..., 0] - start[..., 0])
-    inside = np.sum(crossed & (points[:, None, 0] < at), axis = 1) % 2 == 1
-    return np.where(inside, -distance, distance), nearest
+    for some in _blocks(len(points), corners.shape[-2]):
+        line, level = corners if corners.ndim == 2 else corners[some], points[some, 1, None]
+        above = line[..., 1] > level
+        rows, edges = np.nonzero(above[:, :-1] != above[:, 1:])
+        start, stop = (line[edges], line[edges + 1]) if corners.ndim == 2 else (line[rows, edges], line[rows, edges + 1])
+        at = start[:, 0] + (level[rows, 0] - start[:, 1]) / (stop[:, 1] - start[:, 1]) * (stop[:, 0] - start[:, 0])
+        inside = np.bincount(rows[points[some, 0][rows] < at], minlength = len(level)) % 2 == 1
+        distance[some] = np.where(inside, -distance[some], distance[some])
+    return distance, nearest
 
 @dataclass
 class Meridional:
@@ -516,7 +534,7 @@ def _contacts(ground: list, wall, low: np.ndarray, high: np.ndarray, reach: floa
             continue
         gap = wall(centers)[0] - reach
         for k in np.nonzero((gap[1:] > 0.0) != (gap[:-1] > 0.0))[0]:
-            if onGround(centers[k:k + 2])[0].max() < 0.999 * reach:
+            if onGround(centers[k:k + 2])[0].max() < standsClear * reach:
                 continue                            # the ball would stand in another part of the ground there
             near, touching = (centers[k], centers[k + 1]) if gap[k] > 0.0 else (centers[k + 1], centers[k])
             center = _settled(near, onGround, wall, reach)
@@ -574,7 +592,8 @@ def _section(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: 
     The section of the fillet a ball leaves between two bodies it touches.
 
     Its face is the ball's arc, run on straight past each crossing. From there it goes down to one point past the
-    corner the two bodies make, which both sides reach through metal, so nothing behind the ball is left open.
+    corner the two bodies make, which both sides reach through metal, so nothing behind the ball is left open. The ends of
+    the face go in deeper where that takes it.
 
     Parameters:
     -----------
@@ -608,15 +627,21 @@ def _section(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: 
 
     # Straight on from each end the way the arc leaves, or steeper where the body falls away, as past an edge
     steeper = np.radians(np.array([0.0, 5.0, 10.0, 20.0, 30.0, 45.0, 60.0, 75.0, 90.0]))
-    ends = []
-    for start, bearing, side in ((arc[0], low, -1.0), (arc[-1], high, 1.0)):
-        # The tangent, turned down toward the metal
-        lean = np.stack([side * np.array([-math.sin(bearing), math.cos(bearing)]), np.array([math.cos(bearing), math.sin(bearing)])])
-        ways = np.column_stack([np.cos(steeper), np.sin(steeper)]) @ lean @ plane
-        places = start + max(radius * runOn, 1.5 * sunk) * ways
-        under = depth(places)
-        ends.append(places[int(np.argmax(under > max(0.4 * radius * runOn * math.sin(low), min(sunk, 0.99 * under.max()))))
-                           if np.any(under > 0.0) else 0])
+
+    def runOns(least: float) -> list:
+
+        '''The face's two ends, each at least so deep in the metal where it can be.'''
+
+        ends = []
+        for start, bearing, side in ((arc[0], low, -1.0), (arc[-1], high, 1.0)):
+            # The tangent, turned down toward the metal
+            lean = np.stack([side * np.array([-math.sin(bearing), math.cos(bearing)]), np.array([math.cos(bearing), math.sin(bearing)])])
+            ways = np.column_stack([np.cos(steeper), np.sin(steeper)]) @ lean @ plane
+            places = start + max(radius * runOn, 1.5 * least) * ways
+            under = depth(places)
+            ends.append(places[int(np.argmax(under > max(0.4 * radius * runOn * math.sin(low), min(least, 0.99 * under.max()))))
+                               if np.any(under > 0.0) else 0])
+        return ends
 
     # The corner itself, from where the two faces would meet if they ran on straight
     middle = (first + second) / max(float(np.linalg.norm(first + second)), 1e-30)
@@ -630,30 +655,33 @@ def _section(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: 
         corner = corner + (step * min(1.0, radius / max(float(np.linalg.norm(step)), 1e-30))) @ plane
     share = np.linspace(0.0, 1.0, 14)[1:, None, None]
 
-    def sealed(places: np.ndarray) -> np.ndarray:
-
-        '''Whether a point is reached through metal from both ends, to within what the kernels fill.'''
-
-        return depth(np.stack([end + share * (places[None] - end) for end in ends])).min(axis = (0, 1)) > -sealedTo
-
+    # Points past the corner, straight on first and near it
     straight = math.atan2(*(plane @ middle)[::-1])
     turned = np.radians(np.array([0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0, 80.0, -80.0, 100.0, -100.0]))
-    for some, size in ((1, 0.5), (1, 0.25), *((len(turned), size) for size in (0.5, 0.25, 0.8, 0.12, 1.2, 0.06, 1.8))):
-        bearing = straight + turned[:some]
-        places = corner + size * radius * np.column_stack([np.cos(bearing), np.sin(bearing)]) @ plane
-        found = np.nonzero(sealed(places))[0]
-        if len(found):
-            deep = places[found[0]]
-            break
-    else:
-        # The faces do not run straight to their corner: any point both ends reach will do, the nearest first
-        way, far = np.meshgrid(np.linspace(0.02, 0.98, 40) * turn, radius * np.geomspace(1.05, 7.0, 40), indexing = 'ij')
-        places = center + np.column_stack([(far * np.cos(way)).ravel(), (far * np.sin(way)).ravel()]) @ plane
-        found = np.nonzero(sealed(places))[0]
-        if not len(found):
-            raise BlendError(f'the corner behind a ball of {radius:.1f} mm does not close')
-        deep = places[found[np.argmin(far.ravel()[found])]]
-    return np.vstack([deep, ends[0], arc, ends[1], deep])
+    bearing = straight + np.concatenate([[0.0, 0.0], np.tile(turned, 7)])
+    away = radius * np.concatenate([[0.5, 0.25], np.repeat([0.5, 0.25, 0.8, 0.12, 1.2, 0.06, 1.8], len(turned))])
+    past = corner + np.column_stack([away * np.cos(bearing), away * np.sin(bearing)]) @ plane
+    # And all over the corner, the nearest first, for one whose faces do not run straight to it
+    way, far = (values.ravel() for values in np.meshgrid(np.linspace(0.02, 0.98, 40) * turn, radius * np.geomspace(1.05, 7.0, 40)))
+    anywhere = center + np.column_stack([far * np.cos(way), far * np.sin(way)]) @ plane
+
+    # The first point both ends reach as deep in metal as they are themselves, from ends sunk deeper and deeper. Where there is
+    # none the deepest there is will do, to within what the kernels fill
+    deepest, best = -sealedTo, None
+    for places in (past[:1], past, anywhere):
+        for least in (sunk, *(more for more in deeper if more > sunk and len(places) > 1)):
+            ends = runOns(least)
+            under = depth(np.stack([end + share * (places[None] - end) for end in ends])).min(axis = (0, 1))
+            enough = min(max(sunkTo, 0.75 * sunk), 0.9 * float(depth(np.stack(ends)).min()))
+            reached = np.nonzero(under > enough)[0]
+            at = int(reached[0]) if len(reached) else int(np.argmax(under))
+            if len(reached) or under[at] > deepest:
+                deepest, best = float(under[at]), np.vstack([places[at], ends[0], arc, ends[1], places[at]])
+            if len(reached):
+                return best
+    if best is None:
+        raise BlendError(f'the corner behind a ball of {radius:.1f} mm does not close')
+    return best
 
 #----------------------------------------------------------------------#
 # -- Blends -- #
@@ -945,11 +973,11 @@ def _around(axial: np.ndarray, radial: np.ndarray, angle: np.ndarray) -> np.ndar
 
     return np.stack([axial, radial * np.cos(angle), radial * np.sin(angle)], axis = -1)
 
-def _edgeDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndarray:
+def _buriedDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndarray:
 
     '''
 
-    How deep the two edges of a scroll's fillet lie in the metal between its stations, as the kernels draw it.
+    How deep the two edges of a scroll's fillet and its two buried sides lie in the metal between its stations, as the kernels draw it.
 
     Parameters:
     -----------
@@ -965,7 +993,7 @@ def _edgeDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndarra
     Returns:
     --------
     numpy.ndarray
-        The least depth of either edge from each station to the next [mm], negative in the open.
+        The least depth of either edge or side from each station to the next [mm], negative in the open.
 
     '''
 
@@ -978,10 +1006,15 @@ def _edgeDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndarra
     places = (given[:-1, None] + np.diff(given)[:, None] * np.arange(among) / among).ravel()
     net = np.asarray(fit['net'])
     # A straight side is one cubic span, so each corner is the third pole in from its end
-    edges = BSpline(fit['alongKnotVector'], np.moveaxis(net[[3, -4]], 1, 0), fit['alongDegree'])(places).reshape(-1, 3)
-    flat = np.column_stack([edges[:, 0], np.hypot(edges[:, 1], edges[:, 2])])
-    off = np.minimum(onGround(flat)[0], _toPolygon(flat, scroll.at(np.arctan2(edges[:, 2], edges[:, 1])))[0])
-    return -off.reshape(len(given) - 1, among, 2).max(axis = (1, 2))
+    deep, *edges = np.moveaxis(BSpline(fit['alongKnotVector'], np.moveaxis(net[[0, 3, -4]], 1, 0), fit['alongDegree'])(places), 1, 0)
+    least = np.full(len(places), np.inf)
+    for edge in edges:
+        for share in np.linspace(0.0, 1.0, sidePlaces):
+            points = deep + share * (edge - deep)
+            flat = np.column_stack([points[:, 0], np.hypot(points[:, 1], points[:, 2])])
+            off = np.minimum(onGround(flat)[0], _toPolygon(flat, scroll.at(np.arctan2(points[:, 2], points[:, 1])))[0])
+            least = np.minimum(least, -off)
+    return least.reshape(len(given) - 1, among).min(axis = 1)
 
 def _runs(count: int, jumps: tuple) -> list:
 
@@ -1080,10 +1113,10 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
 
         (_, _, _, places), radius, openAngle, factor, limit = _sized(settings, walls, draw)
 
-        # The fillet is drawn at more places wherever, between two, its edge comes near the surface or its corner runs along
-        # a body faster than the scroll turns, and on both sides of those. An edge in the open leaves a slit behind it a few
-        # hundredths of a millimeter wide, that each kernel closes or not by its own rounding. Where the places are as close
-        # as they get the edges beside the slit are sunk deeper, and at a corner that still jumps the fillet stops. Its end is
+        # The fillet is drawn at more places wherever, between two, its edge or a buried side comes near the surface or its corner
+        # runs along a body faster than the scroll turns, and on both sides of those. An edge in the open leaves a slit behind it a
+        # few hundredths of a millimeter wide, that each kernel closes or not by its own rounding, and a side a pocket. Where the
+        # places are as close as they get the edges there are sunk deeper, and at a corner that still jumps the fillet stops. Its end is
         # the last place but one: an end in the plane where the two flats are one lies along the curve they cross in
         angles, polygons, sunk, stuck = first, list(sections), np.full(len(places), 1.5 * sunkTo), np.zeros(len(places), dtype = bool)
         drawn = [section(*each) for each in zip(polygons, places, radius, sunk)]
@@ -1097,7 +1130,7 @@ def ringBlends(name: str, scroll: Meridional, ground: list, wall: np.ndarray, se
             runs = [run[1:-1] if len(jumps) else np.append(run, 0) for run in _runs(len(places), jumps)]
             runs = [run for run in runs if len(run) >= leastStations]
             for run in runs:
-                under[run[:-1]] = _edgeDepths(Swept('', grid[:, run], ring = not len(jumps), corners = corners), onGround, scroll)
+                under[run[:-1]] = _buriedDepths(Swept('', grid[:, run], ring = not len(jumps), corners = corners), onGround, scroll)
             shallow = under < sunkTo
             between = (shallow | wide | np.roll(wide, 1) | np.roll(wide, -1)) & ~close & ~bare
             if tried == sinkings - 1 or not (shallow.any() or between.any()):
@@ -1257,9 +1290,13 @@ def settingsFor(nozzle) -> BlendSettings:
                          overhangAngle = float(nozzle.printOverhangAngle or 45.0),
                          hanging = 0.5e3 * float(nozzle.printUnsupportedHole))
 
-def _outlineOf(body) -> np.ndarray:
+def _outlineOf(pieces: list) -> np.ndarray:
 
-    return _closed(np.vstack([np.column_stack(piece) for piece in body.pieces]))
+    '''A solid of revolution's closed outline, from its (axial, radial) pieces, as the kernels draw it.'''
+
+    from .fusedPart import drawnOutline
+
+    return _closed(drawnOutline(pieces, 0.5 * followedTo))
 
 def _sections(body, times: int = 2, step: float = 1.5, off: float | None = None) -> tuple:
 
@@ -1463,7 +1500,7 @@ def buildBlends(nozzle) -> tuple:
 
     settings, bodies, refused, blends = settingsFor(nozzle), partBodies(nozzle, finished = False), [], []
     named = {body.name: body for body in bodies.metal}
-    ground = [_outlineOf(body) for body in bodies.metal if isinstance(body, Revolved) and body.frame is None]
+    ground = [_outlineOf(body.pieces) for body in bodies.metal if isinstance(body, Revolved) and body.frame is None]
     factors = SafetyFactors(float(nozzle.yieldFOS), float(nozzle.ultimateFOS), nozzle.pressureFOS)
     cold, warm = float(nozzle.coolantInitialTemperature), float(nozzle.coolantExitTemperature)
     temperature = {}
@@ -1478,7 +1515,7 @@ def buildBlends(nozzle) -> tuple:
     shell = None
     for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
         if shell is None:
-            shell = _closed(np.vstack([np.column_stack(piece) for piece in jacketSection(nozzle)[1]]))
+            shell = _outlineOf(jacketSection(nozzle)[1])
         path = [np.column_stack([-1e3 * np.asarray(axial), 1e3 * np.asarray(radial)]) for axial, radial in flange.path]
         try:
             found = cornerBlend(f'{end} flange', shell, np.vstack(path), path[-1][-1], 1e3 * flange.joint.ring.hubSmall, settings,
@@ -1489,7 +1526,7 @@ def buildBlends(nozzle) -> tuple:
         if found is not None:
             blends.append(found)
             temperature[found.name] = float(flange.temperature)
-            ground.append(_outlineOf(found))
+            ground.append(_outlineOf(found.pieces))
 
     # -- The scrolls, then what leaves them -- #
     ridges = []
@@ -1530,7 +1567,7 @@ def buildBlends(nozzle) -> tuple:
         standing = [*(scroll for scroll, *_ in scrolls.values()), *(Meridional(None, outline) for outline in ground), *ridges]
         for body in bodies.metal:
             if isinstance(body, Revolved) and body.frame is not None:
-                standing.append(Turned(*body.frame, _outlineOf(body)))
+                standing.append(Turned(*body.frame, _outlineOf(body.pieces)))
             elif not isinstance(body, Revolved) and not body.ring:
                 standing.append(Pipe.of(body.grid))
         for port in ports:
