@@ -355,9 +355,15 @@ class TestOnAnAnnulus:
 @pytest.fixture(scope = 'module')
 def engine(tmp_path_factory):
 
-    '''A one-and-a-half-pass engine: a volute in the way at the injector, a plain face at the extension.'''
+    '''
 
-    return runConfiguration(tmp_path_factory.mktemp('flangedEngine'), export = True,
+    A one-and-a-half-pass engine: a volute in the way at the injector, a plain face at the extension.
+
+    The scroll's wall is thin enough to leave a gap over the neck, which a cone run straight down would shut in.
+
+    '''
+
+    return runConfiguration(tmp_path_factory.mktemp('flangedEngine'), export = True, voluteFOS = 1.5,
                             **{**ENGINE, 'injectorFlange': True, 'extensionFlange': True, 'injectorFlangeForce': 2.0e4})
 
 class TestAnEngine:

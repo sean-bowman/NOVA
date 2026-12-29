@@ -2,13 +2,13 @@
 
 '''
 
-Tests for the check across the channels' mouth: the least surface a part splits on, the ribs torn open from the scroll's bore, the ribs
-parted under a scroll that folds open, and the widths of metal and coolant all three are worked out on.
+Tests for the check across the channels' mouth: the least surface a part splits on, the scroll's wall at its limit, the ribs torn open
+from the scroll's bore or parted under it as that wall folds, and the widths of metal and coolant they are worked out on.
 
-Parting is held to sections whose limit is a sum by hand. Tearing and spreading are held to the same mechanisms written out for a round
-scroll on a square climb, whose folds, areas and swept volume are found without the raster, and to the least of each over every tear and
-every three folds. The widths are held to a circle's own chords. The slices the check is compared with are finite elements of the fused
-part (`validation/partCut`).
+Parting is held to sections whose limit is a sum by hand, and the wall to a clamped strip's. Tearing and spreading are held to the same
+mechanisms written out for a round scroll on a square climb, whose folds can stretch and whose swept volume is found without the raster,
+and to the least of each over every tear and every place to fold. The widths are held to a circle's own chords. The slices the check is
+compared with are finite elements of the fused part (`validation/partCut`).
 
 Author: Sean Bowman
 
@@ -27,7 +27,7 @@ from scipy.optimize import minimize
 from NOVA import voluteMouths
 from NOVA.errors import InvalidInputError
 from NOVA.geometryTools import parallelOffset
-from NOVA.voluteMouths import MouthSection, _fromEither, leastSplit, leastSpread, leastTear, openedRound
+from NOVA.voluteMouths import MouthSection, _Arch, _fromEither, _mirrored, _Surfaces, leastOpening, leastSplit, openedRound
 from testDefectGuards import runConfiguration
 
 repositoryRoot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -91,8 +91,8 @@ class TestParting:
     def testWhatIsHeldBesideTheMetalAddsToIt(self):
 
         axial, radial, metal, opened = bar()
-        split = leastSplit(axial, radial, metal, opened, 200.0, 10.0, 1000.0, held = 500.0)
-        assert (split.times, split.resistance) == pytest.approx((2.5, 2500.0), rel = 1e-9)
+        load, resistance, _ = _Surfaces(axial, radial, metal, opened, 200.0, 10.0, 1000.0).least(1.0, held = 500.0)
+        assert (load, resistance) == pytest.approx((1000.0, 2500.0), rel = 1e-9)
 
     def testNoneMayStartIsNone(self):
 
@@ -121,6 +121,76 @@ class TestParting:
         assert both.times < 0.8 * fromGas.times and both.path[0, 0] < 0.0 < both.path[np.argmax(both.path[:, 1] > 52.0), 0]
 
 #----------------------------------------------------------------------#
+# -- The scroll's wall -- #
+#----------------------------------------------------------------------#
+
+class TestTheWallAtItsLimit:
+
+    '''A flat strip 40 mm long, 1 mm thick and 2 mm wide, clamped at both ends and so far from the axis that nothing resists round it.'''
+
+    LONG, THICK, WIDE, FAR = 40.0, 1.0, 2.0, 1.0e6
+
+    def strip(self, pressure: float) -> _Arch:
+
+        '''From its +x end to the other, with the pressure under it.'''
+
+        line = np.column_stack([np.linspace(0.5 * self.LONG, -0.5 * self.LONG, 401), np.full(401, self.FAR)])
+        return _Arch(line - [0.0, 0.5 * self.THICK], np.full(401, self.THICK), line, 200.0, self.WIDE / self.FAR, pressure)
+
+    def pulled(self, load: float) -> np.ndarray:
+
+        '''A side that a load pulls off, with next to nothing to hold it but the wall.'''
+
+        return np.array([[1.0, 0.0, 0.0, load, 1e-3]])
+
+    def testItIsPulledApart(self):
+
+        times, state, _, share = self.strip(0.0).most(self.pulled(100.0), 1e3)
+        full = 200.0 * self.THICK * self.WIDE
+        assert times == pytest.approx(full / 100.0, rel = 1e-4) and state[0] == pytest.approx(-full, rel = 1e-4)
+        assert share == pytest.approx([1.0 / 100.0], rel = 1e-6)
+
+    def testThePressureFoldsItAtItsEndsAndItsMiddle(self):
+
+        arch = self.strip(5.0)
+        times, _, turned, _ = arch.most(np.empty((0, 5)), 1e3)
+        # A strip clamped at both ends gives way at 16 times its fold's strength over the square of its length
+        assert times == pytest.approx(16.0 * 0.25 * 200.0 * self.THICK**2 / (5.0 * self.LONG**2), rel = 1e-3)
+        assert arch.folds(turned)[:, 0] == pytest.approx([20.0, 0.0, -20.0], abs = 0.01)
+
+    @pytest.mark.parametrize('share', [0.25, 0.5, 0.75])
+    def testTensionTakesItsSquareOffAFold(self, share):
+
+        # Pulled to a share of what tears it as the pressure folds it. The shares are ends of the chords the limit is taken as
+        full, fold = 200.0 * self.THICK * self.WIDE, 0.25 * 200.0 * self.THICK**2 * self.WIDE
+        pressure = 16.0 * fold * (1.0 - share**2) / (self.WIDE * self.LONG**2)
+        times = self.strip(pressure).most(self.pulled(share * full), 1e3)[0]
+        assert times == pytest.approx(1.0, rel = 1e-3)
+
+    def testBetweenThemTheLimitIsTakenLow(self):
+
+        full, fold, share = 200.0 * self.THICK * self.WIDE, 0.25 * 200.0 * self.THICK**2 * self.WIDE, 0.625
+        pressure = 16.0 * fold * (1.0 - share**2) / (self.WIDE * self.LONG**2)
+        assert 0.98 < self.strip(pressure).most(self.pulled(share * full), 1e3)[0] < 1.0
+
+    def testTwoWaysAtOnceTakeLessThanEither(self):
+
+        # One pulls the first section and the other bends it, each to its limit at the same multiple alone. Together that is k + k^2 = 1
+        full, fold = 200.0 * self.THICK * self.WIDE, 0.25 * 200.0 * self.THICK**2 * self.WIDE
+        pulls, bends = np.array([1.0, 0.0, 0.0, full, 1e-3]), np.array([0.0, 0.0, 1.0, fold, 1e-3])
+        for way in (pulls, bends):
+            assert self.strip(0.0).most(way[None], 1e3)[0] == pytest.approx(1.0, rel = 1e-4)
+        times, _, _, shares = self.strip(0.0).most(np.vstack([pulls, bends]), 1e3)
+        assert times == pytest.approx(0.5 * (math.sqrt(5.0) - 1.0), rel = 0.015) and np.all(shares > 0.0)
+
+    def testTheStressRoundTheAxisHoldsItIn(self):
+
+        # A long tube's wall carries S t / r beside what it carries bending, which is next to nothing at this length
+        line = np.column_stack([np.linspace(100.0, -100.0, 2001), np.full(2001, 50.0)])
+        times = _Arch(line - [0.0, 0.05], np.full(2001, 0.1), line, 200.0, 0.1, 0.4).most(np.empty((0, 5)), 1e3)[0]
+        assert times == pytest.approx(200.0 * 0.1 / (0.4 * 49.95), rel = 0.002)
+
+#----------------------------------------------------------------------#
 # -- Tearing -- #
 #----------------------------------------------------------------------#
 
@@ -129,24 +199,25 @@ BORE, WALL, EDGE = 5.0, 1.0, 4.0    # [mm] the scroll's bore and wall, and the c
 BACK, PITCH, RIB = 1.0, 2.0, 0.6    # [mm] the climb's walls round the channels, and a pitch's width with the rib's share of it
 CENTER = FLOOR + RISE + BORE
 STRENGTH, PRESSURE = 178.0, 20.0    # [MPa]
+PULL = 400.0                        # [N] on a pitch of the jacket, where the ribs part
 
-def made(x, r) -> tuple:
+def made(x, r, edge: float = EDGE) -> tuple:
 
     '''What a pitch is at each place, metal and coolant [mm]: a round scroll on a climb with a square end, its channels open to it.'''
 
     x, r = np.broadcast_arrays(x, r)
     away = np.hypot(x, r - CENTER)
-    solid = (away >= BORE) & ((away < BORE + WALL) | ((x <= EDGE) & (x > -8.0) & (r < CENTER)))
-    channel = solid & (x > -8.0) & (x < EDGE - BACK) & (r > FLOOR + BACK) & (r < CENTER - 2.0)
+    solid = (away >= BORE) & ((away < BORE + WALL) | ((x <= edge) & (x > -8.0) & (r < CENTER)))
+    channel = solid & (x > -8.0) & (x < edge - BACK) & (r > FLOOR + BACK) & (r < CENTER - 2.0)
     return np.where(channel, RIB, PITCH * solid), np.where(channel, PITCH - RIB, PITCH * (away < BORE))
 
-def scroll(**changes) -> MouthSection:
+def scroll(edge: float = EDGE, **changes) -> MouthSection:
 
     '''The section on a raster of 0.05 mm.'''
 
     cell = 0.05
     axial, radial = -9.0 + cell * (np.arange(360) + 0.5), FLOOR + cell * (np.arange(320) + 0.5)
-    metal, opened = made(*np.meshgrid(axial, radial, indexing = 'ij'))
+    metal, opened = made(*np.meshgrid(axial, radial, indexing = 'ij'), edge)
     turn = np.linspace(0.0, 2.0 * math.pi, 801)[:-1]
     ring = np.column_stack([np.sin(turn), -np.cos(turn)])
     return dataclasses.replace(MouthSection(
@@ -160,102 +231,172 @@ def cut(outline: np.ndarray, times: int) -> np.ndarray:
     steps = np.diff(outline, axis = 0)[:, None] * (np.arange(times) / times)[None, :, None]
     return np.vstack([(outline[:-1, None] + steps).reshape(-1, 2), outline[-1:]])
 
-def worked(place: float, height: float, hinge: float) -> float:
+def at(angle, radius: float) -> np.ndarray:
+
+    '''Places on a circle about the scroll's middle, by the angle from its bottom toward +x.'''
+
+    return np.stack([radius * np.sin(angle), CENTER - radius * np.cos(angle)], axis = -1)
+
+def moving(place: np.ndarray, about: np.ndarray, turn: float, along) -> np.ndarray:
+
+    '''The speed of a place on a body that moves by `along` at one place and turns about it, counterclockwise from +x to +r.'''
+
+    away = place - about
+    return np.asarray(along) + turn * np.stack([-away[..., 1], away[..., 0]], axis = -1)
+
+def swept(first: float, stop: float, *motion) -> float:
+
+    '''How fast the bore grows between two angles as its wall moves [mm^2].'''
+
+    angles = np.linspace(first, stop, 2001)
+    speed = moving(at(angles, BORE), *motion)
+    return BORE * float(np.trapezoid(np.sum(speed * np.column_stack([np.sin(angles), -np.cos(angles)]), axis = 1), angles))
+
+def folded(turn: float, stretch: float) -> float:
+
+    '''What a fold takes over the strength and the width [mm^2]: its fibers' stretch, summed through the wall.'''
+
+    fibers = (np.arange(400) + 0.5) / 400.0 - 0.5
+    return WALL * float(np.mean(np.abs(stretch + turn * WALL * fibers)))
+
+MIDDLE = BORE + 0.5 * WALL          # [mm] the radius of the wall's middle
+
+def ring(folds: tuple, stretched: tuple, leaves: np.ndarray, spin: float) -> tuple:
 
     '''
 
-    What the loads could be multiplied by for one tear, by hand: up the column `place`, `height` deep, about a hinge at `hinge`.
+    The scroll's wall between a side that moves and one that stands, folded at three angles from its bottom [rad] and stretched by so
+    much at each. The side that moves does so by `leaves` at the first fold and turns by `spin`.
+
+    Returns:
+    --------
+    tuple
+        What the folds take over the strength [mm^3] and how fast the bore grows along the two arcs [mm^3].
 
     '''
 
-    top = np.array([place, CENTER - math.sqrt(BORE**2 - place**2)])
+    A, Q, B = at(np.array(folds), MIDDLE)
+    first, middle, last = (stretch * np.array([math.cos(angle), math.sin(angle)]) for stretch, angle in zip(stretched, folds))
+    # Going round from the side that moves to the one that stands, what the two arcs' turns have to make up
+    start = leaves + first
+    one, two = np.array([-(Q - A)[1], (Q - A)[0]]), np.array([-(B - Q)[1], (B - Q)[0]])
+    turns = np.linalg.solve(np.column_stack([one, two]), -(start + middle + last))
+    then = moving(Q, A, turns[0], start) + middle
+    takes = sum(folded(turn, stretch) for turn, stretch in zip((turns[0] - spin, turns[1] - turns[0], -turns[1]), stretched))
+    return PITCH * takes, PITCH * (swept(folds[0], folds[1], A, turns[0], start) + swept(folds[1], folds[2], Q, turns[1], then))
+
+CORNER, BEHIND = math.asin(EDGE / (BORE + WALL)), 1.5 * math.pi    # [rad] where the wall leaves the climb and where it is back on it
+
+def torn(place: float, height: float, hinge: float, folds: tuple, stretched: tuple, edge: float = EDGE) -> float:
+
+    '''
+
+    What the loads could be multiplied by for one tear, by hand: up the column `place`, `height` deep, about a hinge at `hinge`, with the
+    scroll's wall folded where it leaves the climb and at two more angles.
+
+    '''
+
+    top, corner = np.array([place, CENTER - math.sqrt(BORE**2 - place**2)]), math.asin(edge / (BORE + WALL))
     H = np.array([hinge, top[1] - height])
-    # The climb's end meets the scroll's outer face at J, and the line from the hinge through J meets the wall's middle again at Q
-    middle, angle = BORE + 0.5 * WALL, math.asin(EDGE / (BORE + WALL))
-    J = np.array([middle * math.sin(angle), CENTER - middle * math.cos(angle)])
-    along = (J - H) / np.linalg.norm(J - H)
-    Q = J - 2.0 * along @ (J - [0.0, CENTER]) * along
-    swing = np.linalg.norm(J - H) / np.linalg.norm(Q - J) / height
-    down, row = np.linspace(0.0, 1.0, 4001), np.linspace(place, EDGE, 4001)
-    (torn, wet), (left, under) = made(place, H[1] + height * down * 0.99999), made(row, H[1])
-    metal = height * np.trapezoid(torn * np.hypot(down, abs(hinge - place) / height / math.sqrt(3.0)), down)
-    metal += np.trapezoid(left * np.abs(row - hinge), row) / height + PITCH * 0.25 * WALL**2 * (2.0 * swing + 1.0 / height)
-    pushed = height * np.trapezoid(wet * down, down) + np.trapezoid(under * (hinge - row), row) / height
-    # What the bore grows by as its two parts turn, from the area inside it before and after a small turn
-    small, last = 1e-6, math.atan2(Q[0], CENTER - Q[1]) % (2.0 * math.pi)
+    takes, grows = ring((corner, *folds), stretched, moving(at(corner, MIDDLE), H, -1.0 / height, [0.0, 0.0]), -1.0 / height)
+    down, row = np.linspace(0.0, 1.0, 2001), np.linspace(place, edge, 2001)
+    (ribs, wet), (left, under) = made(place, H[1] + height * down * 0.99999, edge), made(row, H[1], edge)
+    metal = height * np.trapezoid(ribs * np.hypot(down, abs(hinge - place) / height / math.sqrt(3.0)), down)
+    metal += np.trapezoid(left * np.abs(row - hinge), row) / height + takes
+    pushed = height * np.trapezoid(wet * down, down) + np.trapezoid(under * (hinge - row), row) / height + grows
+    pushed += PITCH * swept(math.asin(place / BORE), corner, H, -1.0 / height, [0.0, 0.0])
+    return STRENGTH * metal / (PRESSURE * pushed) if pushed > 0.0 else 1e3
 
-    def swept(first: float, stop: float, about: np.ndarray, turn: float) -> np.ndarray:
+def folding(times, tried: tuple, stretches: tuple = (0.1, 0.1, 0.1)):
 
-        places = np.linspace(first, stop, 4001)
-        away = np.column_stack([BORE * np.sin(places), CENTER - BORE * np.cos(places)]) - about
-        return about + away @ np.array([[math.cos(turn), -math.sin(turn)], [math.sin(turn), math.cos(turn)]])
+    '''The least of a mechanism over where the wall folds and how far it stretches there, from a few starts.'''
 
-    def area(turn: float) -> float:
+    def least(given) -> float:
 
-        # The climb's half opens the tear by one at its top, and the arc turns the other way about Q. Both ends are where they were
-        end = [BORE * math.sin(last), CENTER - BORE * math.cos(last)]
-        loop = np.vstack([[[0.0, CENTER], top], swept(math.asin(place / BORE), angle, H, turn / height),
-                          swept(angle, last, Q, -turn * swing), [end]]) - [0.0, CENTER]
-        return 0.5 * float(np.sum(loop[:, 0] * np.roll(loop[:, 1], -1) - np.roll(loop[:, 0], -1) * loop[:, 1]))
+        folds = given[:-3]
+        if not CORNER < folds[0] or folds[-1] > BEHIND or np.any(np.diff(folds) < 0.1):
+            return 1e3
+        return times(tuple(folds), tuple(given[-3:]))
 
-    pushed += PITCH * (area(small) - area(-small)) / (2.0 * small)
-    return STRENGTH * metal / (PRESSURE * pushed)
+    found = [minimize(least, (*start, *stretches), method = 'Nelder-Mead', options = {'maxiter': 3000, 'maxfev': 3000}) for start in tried]
+    return min(found, key = lambda one: one.fun)
 
 class TestTearing:
 
+    strength = np.full((360, 320), STRENGTH)
+
+    def least(self, section: MouthSection, **changes):
+
+        return leastOpening(section, self.strength, PRESSURE, 0.0, ways = ('tearing',), **changes)
+
     @pytest.fixture(scope = 'class')
-    def torn(self):
+    def tear(self):
 
-        return leastTear(scroll(), np.full((360, 320), STRENGTH), PRESSURE)
+        return self.least(scroll())
 
-    def testItIsTheMechanismWorkedByHand(self, torn):
+    @pytest.mark.parametrize('edge', [EDGE, -0.5])
+    def testItIsTheMechanismWorkedByHand(self, edge):
 
-        hinge, foot, top, _, _ = torn.path
-        assert torn.times == pytest.approx(worked(foot[0], top[1] - foot[1], hinge[0]), rel = 0.015)
+        # The second climb ends short of the scroll's middle, so the wall comes free of it under the bore
+        tear = self.least(scroll(edge = edge))
+        hinge, foot, top = tear.path
+        found = folding(lambda folds, stretched: torn(foot[0], top[1] - foot[1], hinge[0], folds, stretched, edge),
+                        ((2.5, 4.7), (2.0, 4.0), (3.0, 4.5)))
+        assert tear.way == 'tearing' and foot[0] < edge and tear.times == pytest.approx(found.fun, rel = 0.015)
+        # It folds where the hand's does. The last of the hand's three can be idle
+        angles = (np.arctan2(tear.folds[:, 0], CENTER - tear.folds[:, 1]) + 0.5) % (2.0 * math.pi) - 0.5
+        hand = [math.asin(edge / (BORE + WALL)), *found.x[:2]]
+        assert len(angles) >= 2 and angles == pytest.approx(hand[:len(angles)], abs = 0.25)
 
-    def testNoOtherTearTakesLess(self, torn):
+    def testNoOtherTearTakesLess(self, tear):
+
+        hinge, foot, top = tear.path
 
         def times(given) -> float:
 
-            place, height, about = given
-            if not (abs(place) < 0.5 * BORE and 0.2 < height < CENTER - math.sqrt(BORE**2 - place**2) - FLOOR and place <= about < EDGE):
+            place, height, about = given[:3]
+            if not (abs(place) < 0.5 * BORE and 0.2 < height < CENTER - math.sqrt(BORE**2 - place**2) - FLOOR and place <= about < EDGE
+                    and 1.0 < given[3] < given[4] - 0.1 < BEHIND - 0.1):
                 return 1e3
-            return worked(place, height, about)
+            return torn(place, height, about, tuple(given[3:5]), tuple(given[5:]))
 
-        least = min((minimize(times, start, method = 'Nelder-Mead') for start in ((-1.0, 3.0, 3.0), (0.0, 2.0, 1.5), (1.5, 2.5, 2.5))),
-                    key = lambda found: found.fun)
-        assert torn.times == pytest.approx(least.fun, rel = 0.015)
+        near = (foot[0], top[1] - foot[1], hinge[0], 2.5, 4.6, 0.1, 0.1, 0.1)
+        least = min(minimize(times, start, method = 'Nelder-Mead', options = {'maxiter': 6000, 'maxfev': 6000}).fun for start in (
+            near, (0.0, 2.0, 1.5, *near[3:]), (1.5, 2.5, 2.5, *near[3:])))
+        assert tear.times == pytest.approx(least, rel = 0.015)
 
-    def testItScalesWithTheStrengthAndThePressure(self, torn):
+    def testAWallThatOnlyFoldsTakesMore(self, tear):
 
-        again = leastTear(scroll(), np.full((360, 320), 2.0 * STRENGTH), 0.5 * PRESSURE)
-        assert again.times == pytest.approx(4.0 * torn.times, rel = 1e-9)
+        # Folds that cannot stretch, the way a wall with no tension in it goes
+        hinge, foot, top = tear.path
+        rigid = folding(lambda folds, stretched: torn(foot[0], top[1] - foot[1], hinge[0], folds, (0.0, 0.0, 0.0)), ((2.5, 4.7), (2.0, 4.0)))
+        assert 1.05 < rigid.fun / tear.times < 1.3
 
-    def testItReadsEitherWayRound(self, torn):
+    def testItScalesWithTheStrengthAndThePressure(self, tear):
 
-        plain = scroll()
-        flipped = scroll(axial = -plain.axial[::-1], metal = plain.metal[::-1], opened = plain.opened[::-1], flange = plain.flange[::-1],
-                         gasSide = plain.gasSide[::-1], starts = plain.starts[::-1], bore = plain.bore * [-1.0, 1.0],
-                         shell = plain.shell * [-1.0, 1.0])
-        turned = leastTear(flipped, np.full((360, 320), STRENGTH), PRESSURE)
-        assert turned.times == pytest.approx(torn.times, rel = 1e-3) and turned.path[:, 0] == pytest.approx(-torn.path[:, 0], abs = 0.2)
+        again = leastOpening(scroll(), 2.0 * self.strength, 0.5 * PRESSURE, 0.0, ways = ('tearing',))
+        assert again.times == pytest.approx(4.0 * tear.times, rel = 1e-6)
+
+    def testItReadsEitherWayRound(self, tear):
+
+        turned = self.least(_mirrored(scroll()))
+        assert turned.times == pytest.approx(tear.times, rel = 1e-9)
+        assert turned.path * [-1.0, 1.0] == pytest.approx(tear.path, abs = 1e-9) and turned.folds * [-1.0, 1.0] == pytest.approx(tear.folds)
 
     def testNothingSwingsWhereTheWallRunsOn(self):
 
-        assert leastTear(scroll(gasSide = np.ones(360, dtype = bool)), np.full((360, 320), STRENGTH), PRESSURE) is None
+        assert self.least(scroll(gasSide = np.ones(360, dtype = bool))) is None
 
-    def testAFlangeAgainstTheClimbHoldsIt(self, torn):
+    def testAFlangeAgainstTheClimbHoldsIt(self, tear):
 
         plain = scroll()
         x, r = np.meshgrid(plain.axial, plain.radial, indexing = 'ij')
         ring = (x >= EDGE) & (r < FLOOR + 3.5) & (plain.metal == 0.0)
-        held = scroll(metal = np.where(ring, PITCH, plain.metal), flange = ring)
-        found = leastTear(held, np.full((360, 320), STRENGTH), PRESSURE)
-        assert found is None or found.times > 1.2 * torn.times
+        found = self.least(scroll(metal = np.where(ring, PITCH, plain.metal), flange = ring))
+        assert found is None or found.times > 1.1 * tear.times
         # One that stands clear of it changes nothing
         ring = (x >= EDGE + 1.0) & (r < FLOOR + 1.0)
-        clear = scroll(metal = np.where(ring, PITCH, plain.metal), flange = ring)
-        assert leastTear(clear, np.full((360, 320), STRENGTH), PRESSURE).times == pytest.approx(torn.times, rel = 1e-9)
+        assert self.least(scroll(metal = np.where(ring, PITCH, plain.metal), flange = ring)).times == pytest.approx(tear.times, rel = 1e-9)
 
     def testTheOutlinesPointsDoNotSetIt(self):
 
@@ -263,63 +404,27 @@ class TestTearing:
         turn = np.linspace(0.0, 2.0 * math.pi, 25)
         bore = np.column_stack([BORE * np.sin(turn), CENTER - BORE * np.cos(turn)])
         shell = np.array([[-7.0, 3.8], [4.2, 3.8], [6.4, 7.0], [6.4, 12.0], [2.0, 15.4], [-3.0, 15.4], [-7.0, 12.0], [-7.0, 3.8]]) + [0.0, FLOOR]
-        strength = np.full((360, 320), STRENGTH)
-        few, many = (leastTear(scroll(bore = cut(bore, times), shell = cut(shell, times)), strength, PRESSURE).times for times in (1, 40))
+        few, many = (self.least(scroll(bore = cut(bore, times), shell = cut(shell, times))).times for times in (1, 40))
         assert few == pytest.approx(many, rel = 2e-3)
 
 #----------------------------------------------------------------------#
 # -- Spreading -- #
 #----------------------------------------------------------------------#
 
-def clamped(place: float, folds: tuple) -> float:
+def clamped(place: float, folds: tuple, stretched: tuple) -> float:
 
     '''
 
-    What the loads could be multiplied by for one way to spread, by hand: the ribs parted straight up at `place`, and the ring of the
-    scroll's wall folded at three angles from its bottom [rad].
-
-    The +x side is moved by a small length, the middle fold is put where it is as far from both others as it was, and the pressure's
-    work is the change in the area inside the bore.
+    What the loads could be multiplied by for one way to spread, by hand: the ribs parted straight up at `place`, and the scroll's wall
+    folded at three angles from its bottom [rad], as the +x side moves off by one.
 
     '''
 
-    small, middle = 1e-5, BORE + 0.5 * WALL
-
-    def at(angles, radius: float) -> np.ndarray:
-
-        return np.column_stack([radius * np.sin(angles), -radius * np.cos(angles)])
-
-    A, Q, B = at(np.array(folds), middle)
-
-    def moved(by: float) -> tuple:
-
-        '''Where Q goes, and what each arc turns by.'''
-
-        across = B - A - [by, 0.0]
-        apart, one, two = np.linalg.norm(across), np.linalg.norm(Q - A), np.linalg.norm(Q - B)
-        along = (apart**2 + one**2 - two**2) / (2.0 * apart)
-        out, unit = math.sqrt(one**2 - along**2), across / apart
-        side = math.copysign(1.0, np.cross(B - A, Q - A))
-        there = A + [by, 0.0] + along * unit + side * out * np.array([-unit[1], unit[0]])
-        angles = [np.angle(complex(*(after)) / complex(*(before))) for after, before in (
-            (there - A - [by, 0.0], Q - A), (there - B, Q - B))]
-        return there, angles
-
-    def area(by: float) -> float:
-
-        there, (first, second) = moved(by)
-        bottom = math.asin(place / BORE) + np.array([0.0, 2.0 * math.pi])
-        arcs = [at(np.linspace(*ends, 2001), BORE) for ends in zip((bottom[0], *folds), (*folds, bottom[1]))]
-        turn = [np.array([[math.cos(angle), math.sin(angle)], [-math.sin(angle), math.cos(angle)]]) for angle in (first, second)]
-        loop = np.vstack([arcs[0] + [by, 0.0], (arcs[1] - Q) @ turn[0] + there, (arcs[2] - Q) @ turn[1] + there, arcs[3]])
-        return 0.5 * float(np.sum(loop[:, 0] * np.roll(loop[:, 1], -1) - np.roll(loop[:, 0], -1) * loop[:, 1]))
-
-    first, second = (angle / small for angle in moved(small)[1])
-    rows = np.linspace(FLOOR, CENTER - math.sqrt(BORE**2 - place**2), 4001)
+    takes, grows = ring(folds, stretched, np.array([1.0, 0.0]), 0.0)
+    rows = np.linspace(FLOOR, CENTER - math.sqrt(BORE**2 - place**2), 2001)
     metal, wet = made(place, rows - 1e-9)
-    resists = np.trapezoid(metal, rows) + PITCH * 0.25 * WALL**2 * (abs(first) + abs(first - second) + abs(second))
-    pushed = np.trapezoid(wet, rows) + PITCH * (area(small) - area(-small)) / (2.0 * small)
-    return STRENGTH * resists / (PRESSURE * pushed)
+    pushed = PULL / PRESSURE + np.trapezoid(wet, rows) + PITCH * swept(math.asin(place / BORE), folds[0], np.zeros(2), 0.0, [1.0, 0.0]) + grows
+    return STRENGTH * (np.trapezoid(metal, rows) + takes) / (PRESSURE * pushed) if pushed > 0.0 else 1e3
 
 class TestSpreading:
 
@@ -331,58 +436,66 @@ class TestSpreading:
 
         return scroll(starts = np.where(np.abs(scroll().axial) < 0.5 * BORE, 0, 319), **changes)
 
+    def least(self, section: MouthSection, **changes):
+
+        return leastOpening(section, self.strength, PRESSURE, PULL, ways = ('spreading',), **changes)
+
     @pytest.fixture(scope = 'class')
     def spread(self):
 
-        return leastSpread(self.under(), self.strength, PRESSURE, np.zeros(360))
+        return self.least(self.under())
 
-    def testItIsTheMechanismWorkedByHand(self, spread):
+    def testNoOtherWayToSpreadTakesLess(self, spread):
 
-        folds = np.arctan2(spread.folds[:, 0], CENTER - spread.folds[:, 1]) % (2.0 * math.pi)
-        assert spread.way == 'spreading' and np.all(np.diff(folds) > 0.0) and np.ptp(spread.path[:, 0]) < 0.11
+        place = float(spread.path[-1, 0])
+        least = folding(lambda folds, stretched: clamped(place, folds, stretched), ((1.0, 3.0, 4.5), (1.5, 2.5, 4.0), (0.8, 2.0, 4.6)))
         # The raster starts half a cell into the wall, which is 1.3 percent of the metal there
-        assert spread.times == pytest.approx(clamped(float(spread.path[-1, 0]), tuple(folds)), rel = 0.02)
-
-    def testNoOtherFoldsTakeLess(self, spread):
-
-        corner, back = math.asin(EDGE / (BORE + WALL)), 1.5 * math.pi
-
-        def times(given) -> float:
-
-            place, *folds = given
-            if abs(place) > 0.4 * BORE or not corner < folds[0] < folds[1] - 0.1 < folds[2] - 0.2 < back - 0.2:
-                return 1e3
-            found = clamped(place, tuple(folds))
-            return found if found > 0.0 else 1e3
-
-        least = min((minimize(times, start, method = 'Nelder-Mead', options = {'maxiter': 600}) for start in (
-            (0.0, 1.0, 3.0, 4.5), (0.0, 1.5, 2.5, 4.0), (1.0, 0.8, 2.0, 4.6))), key = lambda found: found.fun)
-        assert spread.times == pytest.approx(least.fun, rel = 0.02)
+        assert spread.way == 'spreading' and np.ptp(spread.path[:, 0]) < 0.11 and spread.times == pytest.approx(least.fun, rel = 0.02)
 
     def testItScalesWithTheStrengthAndThePressure(self, spread):
 
-        again = leastSpread(self.under(), 2.0 * self.strength, 0.5 * PRESSURE, np.zeros(360))
+        again = leastOpening(self.under(), 2.0 * self.strength, 0.5 * PRESSURE, 0.5 * PULL, ways = ('spreading',))
         assert again.times == pytest.approx(4.0 * spread.times, rel = 1e-6)
 
     def testItReadsEitherWayRound(self, spread):
 
-        plain = scroll()
-        flipped = self.under(axial = -plain.axial[::-1], metal = plain.metal[::-1], opened = plain.opened[::-1], flange = plain.flange[::-1],
-                         gasSide = plain.gasSide[::-1], bore = plain.bore * [-1.0, 1.0], shell = plain.shell * [-1.0, 1.0])
-        assert leastSpread(flipped, self.strength, PRESSURE, np.zeros(360)).times == pytest.approx(spread.times, rel = 0.01)
+        assert self.least(_mirrored(self.under())).times == pytest.approx(spread.times, rel = 1e-9)
 
     def testALimitRulesItOutOrChangesNothing(self, spread):
 
-        given = (self.under(), self.strength, PRESSURE, np.zeros(360))
-        assert leastSpread(*given, under = 0.99 * spread.times) is None
-        assert leastSpread(*given, under = 1.2 * spread.times).times == pytest.approx(spread.times, rel = 1e-6)
+        assert self.least(self.under(), under = 0.99 * spread.times) is None
+        assert self.least(self.under(), under = 1.2 * spread.times).times == pytest.approx(spread.times, rel = 1e-3)
+
+    def testAWallThatBurstsFirstIsNotTheMouths(self):
+
+        # With no pull on the jacket the ribs outlast the wall, which gives way to the pressure as a tube does
+        assert leastOpening(self.under(), self.strength, PRESSURE, 0.0, ways = ('spreading',)) is None
+
+    def testAJacketThatPushesBackStillSpreads(self):
+
+        # Pushed together hard enough, the loads on the ribs alone work against their parting, and the scroll's wall pulls them apart
+        weak = np.where(np.arange(320) * 0.05 < 3.5, 0.2, 1.0) * self.strength
+        eased, pushed = (leastOpening(self.under(), weak, PRESSURE, pull, ways = ('spreading',)) for pull in (-120.0, -160.0))
+        assert pushed.way == 'spreading' and pushed.times > 1.2 * eased.times and len(pushed.path) > 1
 
     def testAScrollHeldAtItsCrownDoesNotFold(self):
 
         plain = scroll()
         x, r = np.meshgrid(plain.axial, plain.radial, indexing = 'ij')
-        held = self.under(metal = np.where((np.abs(x) < 2.0) & (r > CENTER + BORE), PITCH, plain.metal))
-        assert leastSpread(held, self.strength, PRESSURE, np.zeros(360)) is None
+        assert self.least(self.under(metal = np.where((np.abs(x) < 2.0) & (r > CENTER + BORE), PITCH, plain.metal))) is None
+
+class TestBothAtOnce:
+
+    @pytest.mark.parametrize('ribs, way', [(1.0, 'tearing'), (1.4, 'tearing'), (1.6, 'spreading')])
+    def testAPartGoesTheWayThatTakesLess(self, ribs, way):
+
+        # Stronger metal under the bore is harder to tear than to part
+        section, below = scroll(), np.arange(320) * 0.05 < 3.5
+        field = np.where(below[None, :], ribs * STRENGTH, STRENGTH) * np.ones((360, 1))
+        both, *alone = (leastOpening(section, field, PRESSURE, 0.0, ways = ways)
+                        for ways in (('tearing', 'spreading'), ('tearing',), ('spreading',)))
+        least = min(one.times for one in alone)
+        assert both.way == way and 0.98 * least < both.times < 1.001 * least
 
 #----------------------------------------------------------------------#
 # -- What a pitch is made of -- #
@@ -514,11 +627,13 @@ class TestOnAnEngine:
             # The shell and the channel together never thin to less than the turn's own radius
             assert np.min(np.linalg.norm(outer[:, None] - inner[None], axis = 2)) > 9.0e-3
 
-    def testTheMouthsMarginsDoNotReadTheShell(self, engine, heavy):
+    def testAHeavyShellOnlyHoldsMoreOfTheScrollsWall(self, engine, heavy):
 
         heavy.checkVoluteMouths()
-        for name, margin in mouths(engine).items():
-            assert mouths(heavy)[name].value == pytest.approx(margin.value, abs = 0.02)
+        for (body, mode), margin in mouths(engine).items():
+            gained = mouths(heavy)[body, mode].value - margin.value
+            # The aft climb's shell buries its scroll's wall 50 degrees round from the bottom, and the forward one's no farther than a thin one
+            assert -0.005 < gained < (0.15 if body == 'inlet volute' else 0.005)
 
     @pytest.mark.parametrize('side', ['inlet', 'outlet'])
     def testTheWallUnderTheClimbThickens(self, engine, thicker, side):
@@ -544,7 +659,7 @@ class TestOnAnEngine:
         before, after = mouths(engine), mouths(thicker)
         assert after['outlet volute', 'yield'].value > before['outlet volute', 'yield'].value + 0.1
         # The aft climb's wall stands on the gas wall at the tear already, which leaves it little room to thicken
-        assert 0.0 <= after['inlet volute', 'yield'].value - before['inlet volute', 'yield'].value < 0.05
+        assert after['inlet volute', 'yield'].value == pytest.approx(before['inlet volute', 'yield'].value, abs = 0.05)
 
     @pytest.mark.parametrize('side', ['inlet', 'outlet'])
     def testNeitherTheOutlinesPointsNorTheCellsSetTheMargin(self, engine, side, monkeypatch):
@@ -589,9 +704,10 @@ class TestAgainstTheSlices:
 
         ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'inputs', 'clocking_deg')): entry['checked'] / entry['solved']
                   for entry in compared['slices']}
-        assert len(ratios) == 28 and 0.79 < min(ratios.values()) and max(ratios.values()) < 1.08
-        # The fold of a wall that also carries the pressure's tension is counted too strong, which shows where nothing else outweighs it
-        assert {key[:3] for key, ratio in ratios.items() if ratio > 1.0} == {('NOVANozzle', 'outlet', 'neck')}
+        assert len(ratios) == 28 and 0.765 < min(ratios.values()) and max(ratios.values()) < 1.005
+        # What resists the shipped outlet with no flange is nearly half its scroll's fold, with the pressure's tension in it
+        bare = [ratio for key, ratio in ratios.items() if key[:3] == ('NOVANozzle', 'outlet', 'neck')]
+        assert len(bare) == 3 and min(bare) > 0.98
 
     def testTheWeakestPlaceOfEachScroll(self, compared):
 
@@ -602,9 +718,9 @@ class TestAgainstTheSlices:
         assert len(stretches) == 10
         for found in stretches.values():
             solved, checked = (min(found, key = lambda entry: entry[key]) for key in ('solved', 'checked'))
-            # Ribs that part cannot draw in along the cut, which resists more than the plain tension the check counts
-            least = 0.82 if checked['way'] == 'spreading' else 0.87
-            assert least < checked['checked'] / solved['solved'] < 1.08
+            # A rib cannot draw in along the cut as it parts, so it resists more than the plain tension the check counts
+            least = 0.81 if checked['way'] == 'spreading' else 0.835
+            assert least < checked['checked'] / solved['solved'] < 1.0
 
     def testEveryEngineAsItShipsHoldsByTheSolverToo(self, compared):
 
@@ -612,7 +728,7 @@ class TestAgainstTheSlices:
         shipped = [entry for entry in compared['slices'] if entry['inputs'] == 'example']
         assert {(entry['engine'], entry['side']) for entry in shipped} == {
             ('novaSinglePass', 'inlet'), ('novaSinglePass', 'outlet'), ('methaloxBooster', 'outlet'), ('NOVANozzle', 'outlet')}
-        assert min(entry['solved'] for entry in shipped) > 1.3 and min(entry['checked'] for entry in shipped) > 1.2
+        assert min(entry['solved'] for entry in shipped) > 1.4 and min(entry['checked'] for entry in shipped) > 1.2
         thin = [entry for entry in compared['slices'] if entry['inputs'] == 'thin' and entry['clocking_deg'] == 30]
         assert len(thin) == 4 and max(entry['solved'] for entry in thin) < 1.0
 
@@ -623,7 +739,7 @@ class TestAgainstTheSlices:
             config = json.load(handle)
         inputs = ('infillThickness', 'ribSizing', 'ribMargin', 'climbWallThickness', 'voluteFOS', 'shellThickness', 'shellSizing', 'shellMargin')
         assert tuple(config.get(key) for key in inputs) == {
-            'novaSinglePass': (2.0e-3, None, None, 3.0e-3, 1.5, 2.0e-3, 'sized', 0.02),
+            'novaSinglePass': (2.0e-3, None, None, 3.0e-3, 1.75, 2.0e-3, 'sized', 0.02),
             'methaloxBooster': (1.0e-3, 'sized', 1.3, 3.0e-3, 2.5, 2.0e-3, 'sized', 0.05)}[name]
 
     def testAFinerMeshTakesLittleOffIt(self, compared):

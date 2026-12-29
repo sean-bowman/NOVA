@@ -82,7 +82,7 @@ Five checks hold the part, and one that fails any of them is not written:
 | Engine | Mass [kg] | Closed surfaces | Volume, mesh over exact | Time [s] | Peak memory [GB] |
 | --- | --- | --- | --- | --- | --- |
 | NOVANozzle | 91.57 | -120 and 0 | -3.8e-5 | 318 | 4.0 |
-| novaSinglePass | 17.07 | -120 and 0 | +3.3e-5 | 170 | 2.0 |
+| novaSinglePass | 17.42 | -120 and 0 | +3.4e-5 | 170 | 2.0 |
 | keroloxF1 | 3343.8 | -180 | -1.6e-6 | 174 | 3.7 |
 | hydroloxVulcain | 116.07 | -360 | -2.7e-5 | 154 | 1.8 |
 | methaloxBooster | 60.18 | -480 | -1.4e-5 | 495 | 5.7 |
@@ -384,7 +384,7 @@ The examples carry sized shells as well:
 
 | Example | Shell | Sized to, on yield | At 2 mm throughout | Part | Of which the sizing |
 | --- | --- | --- | --- | --- | --- |
-| Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.1 kg | 2.9 kg |
+| Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.4 kg | 2.9 kg |
 | Methalox | 2.00 to 11.88 mm | +0.05 | -0.77 | 60.2 kg | 28.7 kg |
 | Vulcain-like | 2.15 to 16.15 mm | +0.07 | -0.82 | 116.1 kg | 75.0 kg |
 | SSME-like | 7.50 to 32.91 mm | +0.02 | -0.91 | 206.8 kg | 156.2 kg |
@@ -461,36 +461,34 @@ What is left: more channels where the wall is wide, which the split gives a sing
 
 Where the channels open into a scroll the shell ends. The scroll's own crown, the ribs between the channels as they climb and the hot wall are left to hold the jacket on one side to the part on the other, against the coolant's pressure on the open scroll. A run with volutes reports each mouth's margins on yield and on ultimate ([voluteMouths.py](../src/NOVA/voluteMouths.py)).
 
-The check finds the least load that takes the part apart, in three ways. One side can move straight off the other, on a surface found by a search over every one there is. The ribs can tear open under the scroll while the free half of the climb swings back, which a flange that touches the scroll stops. Or the ribs can part up to the scroll's bore while a scroll too thick to shear through opens round them like a clamp, folding in three places.
+The check finds the least load that takes the part apart, in three ways. One side can move straight off the other, on a surface found by a search over every one there is. The ribs can tear open under the scroll while the free half of the climb swings back, which a flange that touches the scroll stops. Or the ribs can part up to the scroll's bore while a scroll too thick to shear through opens round them like a clamp. In the last two the scroll's wall folds with the pressure's tension already in it, so it is held to the limit of a wall under both. A part can do some of each, and the check finds the load that sets off the two together.
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.50 | +1.24 |
+| Shipped engine, outlet | +0.43 | +1.13 |
 | Shipped engine, inlet manifold | +1.78 | +3.12 |
-| Single-pass example, inlet | +0.12 | +0.68 |
-| Single-pass example, outlet | +0.06 | +0.58 |
-| Methalox example, outlet | +0.15 | +0.66 |
+| Single-pass example, inlet | +0.11 | +0.66 |
+| Single-pass example, outlet | +0.06 | +0.59 |
+| Methalox example, outlet | +0.12 | +0.63 |
 
-On 28 slices of the fused part the check gives 0.80 to 1.08 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and the mouths of the single pass to 1.34 and 1.31, against a factor of safety of 1.10.
+On 28 slices of the fused part the check gives 0.77 to 1.00 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and both mouths of the single pass to 1.41, against a factor of safety of 1.10.
 
-The shipped engine's outlet with no flange beside it is the one mouth the check puts over the solver, by 5 to 8 percent. The solver takes it to 1.59 times its pressure.
+The check comes closest on the shipped engine's outlet with no flange beside it, to 0.99 to 1.00 of the solver, which takes that outlet to 1.59 times its pressure. It reads lowest where the ribs do most of the work: as one parts it cannot draw in along the cut, so it resists more than the plain tension the check counts.
 
-The check reads the section on a raster a fifth of the hot wall fine, and the scroll's outlines a cell at a time. Finer cells, more places round the scroll, more folds and finer channels each move the outlets' margins and the single pass's inlet by 0.015 at the most. Finer channels take the shipped inlet manifold to +1.89.
+The check reads the section on a raster a fifth of the hot wall fine, and the scroll's outlines a cell at a time. Finer cells, more places round the scroll, more sections of its wall and more tears each move the margins by 0.01 at the most. Channels drawn finer take the shipped inlet manifold to +1.89.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 
-Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm leave the two examples at -0.41 to -0.45, giving way under their own pressure. What each ships with:
+Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm and scrolls sized to a factor of 1.5 would leave the two examples at -0.43 to -0.48, giving way under their own pressure. What each ships with:
 
 | Example | Ribs | Under the climb | Scroll sized to | Jacket spends |
 | --- | --- | --- | --- | --- |
-| Single pass | 2 mm throughout | 3 mm | 1.5 | 0.20 MPa, 0.09 with 1 mm ribs |
+| Single pass | 2 mm throughout | 3 mm | 1.75 | 0.20 MPa, 0.09 with 1 mm ribs |
 | Methalox | sized to a margin of 1.3, 1 mm at the least | 3 mm | 2.5 | 1.91 MPa, 1.78 with 1 mm ribs |
 
-The methalox outlet stands at 18 MPa, so it needs all three. Ribs of 2 mm throughout would spend 3.9 MPa. Sized ones are thick at the chamber end only.
+The methalox outlet stands at 18 MPa and needs the thicker scroll. Ribs of 2 mm throughout would spend 3.9 MPa. Sized ones are thick at the chamber end only.
 
-What is left:
-- How often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
-- The tension in a wall that folds. The pressure stretches the scroll's wall as it bends, which leaves less of its strength for the fold. The check counts the fold at its full strength, which is why it stands over the solver on the shipped outlet.
+What is left: how often a mouth can be filled to pressure. The ribs' ends strain past yield where the margin is thin, and no fatigue is counted there.
 
 ### S17. Structural jacket of a second alloy
 
