@@ -492,30 +492,44 @@ What is left: how often a mouth can be filled to pressure. The ribs' ends strain
 
 ### S17. Structural jacket of a second alloy
 
-The shell carries the gas's pressure on the wall and the coolant's on the channels, and it is cold. Conducting heat is no use there and strength is. NOVA builds the whole jacket in one alloy (`material`), so an engine with a copper hot wall carries its load in copper. On the three largest examples the shell is 44 to 82 percent of the part's mass (S12).
+The shell carries the gas's pressure on the wall and the coolant's on the channels, and it is cold. Conducting heat is no use there and strength is. `shellMaterial` builds it in a second alloy over the liner's (`material`), and `closeoutThickness` sets how much of the liner's own metal covers the channels under it ([bimetalJacket.py](../src/NOVA/bimetalJacket.py)). It is null by default, for a part of one alloy, and no shipped configuration has it on.
 
-What a second alloy would save, by the ring check with the shell's strength taken from that alloy:
-
-| Example | Shell of the liner's alloy | Inconel 625 | Inconel 718 |
+| Engine | Shell of the liner's alloy | Deposited Inconel 625 | Deposited Inconel 718 |
 | --- | --- | --- | --- |
-| Vulcain-like | 1.95 to 14.98 mm, 84 kg | 1.50 to 6.25 mm, 35 kg | 1.50 to 2.27 mm, 15 kg |
-| SSME-like | 6.64 to 32.16 mm, 164 kg | 3.01 to 13.58 mm, 64 kg | 1.50 to 4.87 mm, 23 kg |
-| F-1-like | 2.62 to 29.02 mm, 1176 kg | 1.50 to 11.85 mm, 489 kg | 1.50 to 4.35 mm, 277 kg |
+| Vulcain-like | 2.15 to 16.15 mm, 92 kg | 1.50 to 7.08 mm, 39 kg | 1.50 to 3.33 mm, 20 kg |
+| SSME-like | 6.78 to 32.91 mm, 171 kg | 3.38 to 14.30 mm, 70 kg | 1.78 to 6.50 mm, 32 kg |
+| F-1-like | 3.01 to 31.92 mm, 1318 kg | 1.56 to 13.43 mm, 572 kg | 1.50 to 6.19 mm, 330 kg |
+| Methalox booster | 1.50 to 11.88 mm, 37 kg | 1.50 to 5.24 mm, 16 kg | 1.50 to 2.53 mm, 9 kg |
+| Shipped | 1.50 to 4.03 mm, 22 kg | 1.50 to 2.00 mm, 18 kg | 1.50 mm, 17 kg |
 
-These are estimates. Each shell is the thinnest that takes the ring to a margin of zero on yield, 1.5 mm at the least, over the channels and hot wall the example has. The strengths are the store's, for wrought metal: 414 MPa for annealed 625 and 1115 to 1125 MPa for aged 718. Neither is a deposited alloy's. Nothing is counted for the bond, for the copper that closes the channels or for the two metals' mismatch.
+Each is the shell alone, the thinnest that takes the ring check to the margin its configuration asks for, over the channels and hot wall that configuration has. All are at least 1.5 mm, the two-alloy ones with 0.5 mm of that in the closeout.
 
-Both ways of making one have fired. The SSME's main combustion chamber is a NARloy-Z liner with 390 slots, a barrier of electrodeposited copper, a closeout of electrodeposited nickel and a structural shell of Inconel 718 [4]. NASA has laid jackets of Inconel 625 on printed GRCop-84 liners by directed energy deposition, and one of NASA HR-1 on a printed GRCop-42 liner by cold spray: 41 starts and 1459 s across its bimetallic chambers by August 2021 [5].
+![A jacket of a second alloy](../featureShowcase/secondAlloyJacket.png)
 
-What it would take:
-- **Inputs.** `shellMaterial`, null for a jacket of one alloy, and the thickness of copper left over the channels. A second alloy cannot be laid over an open channel, so the liner prints closed and the copper closeout stays under the jacket.
-- **The ring check on three ligaments.** The hot wall, the copper closeout and the shell, each at its own alloy's strength and its own temperature. The hot wall's and the shell's temperatures are apart already. The shell's sizing, its mass and the part's density follow.
-- **The mismatch.** Copper shrinks more than a nickel alloy as the coolant chills them both, so the liner pulls away from its jacket and the bond holds it. The hot wall's thermal strain and its life are taken against the cold jacket (S8), which would contract as the second alloy does. The materials store has no expansion curve below room temperature for either copper alloy, and the check needs one.
-- **The bond.** A margin in tension and in shear where the two metals meet, on a measured strength for that pair and process. NASA reports that bonds can be strong with the heat controlled, and that some pairs may need a third metal between them [5].
-- **Two solids.** The liner and the jacket share a face and go into one STEP file as two bodies, each with its own mass. Volutes, lines, flanges and ports that stand on the shell need an alloy each. The print check reads the liner alone.
+- **Strengths.** A jacket on copper cannot have a nickel alloy's full heat treatment: GRCop-84 starts to melt at 1077 degC. The store has each alloy as laid down, at strengths measured on deposited bars: 410 MPa on yield for 625, and 1029 MPa for 718 aged at 700 degC. The wrought alloys and 316L can be chosen too, for a jacket made apart and joined on.
+- **The ring check** counts the hot wall, the closeout and the jacket each at its own alloy's strength, and a sized shell follows.
+- **The mismatch.** GRCop-84's measured fit gives a GRCop-42 liner 0.32 percent of shrinkage from room temperature to 20 K, where 718 has 0.24. The hot wall's strain and its life are still counted against a jacket that shrinks as the liner does. A jacket that shrinks less takes that much off a firing's strain and leaves its range as it was, so both stand for either alloy.
+- **The bond** has margins in tension over a rib and in shear, against joints of 625 laid on GRCop-84 [5]. No strength was found for a joint to NARloy-Z, CuCrZr or pure copper, so the SSME-like example gets a warning and no margin there.
+- **Volutes, lines, flanges, bosses and fillets** stand on the jacket and are its alloy. A channel's mouth into a volute is checked with the liner's strength under the bond, the jacket's over it and the bond's where the two meet.
+- **Two solids.** The fused part is divided along the bond once it has passed its checks ([partAlloys.py](../src/NOVA/partAlloys.py)). The STEP file holds the liner and the jacket as two named solids that meet face to face. Both kernels divide it, and their two solids have to agree in number, surfaces and size. The print check reads the liner alone, which has an STL of its own.
 
-What would hold it: the closed form for two bonded cylinders under pressure and a change of temperature, then a section of S9 with two metals.
+With the 2 mm floor the shipped engine has and 1 mm of closeout, its margins on yield and on ultimate are:
 
-What it would leave out: the liner's shrinkage as the jacket goes on. NASA reports that the residual stresses can be very high and the shrinkage significant [5]. NOVA has no model of a deposition.
+| Shipped engine | GRCop-42 throughout | Jacket of deposited Inconel 718 |
+| --- | --- | --- |
+| Ring | +0.02 / +0.39 | +0.65 / +0.61 |
+| Bond over a rib | -- | +0.005 / +0.06 |
+| Bond in shear | -- | +0.63 on ultimate |
+| Ribs | +0.005 / +0.09 | the same |
+| Hot wall, over a channel and under thermal strain | +0.66 / +0.65 | the same |
+| Outlet volute's roof | +0.36 / +1.03 | +0.36 / +0.23 |
+| Outlet volute's mouth | +0.43 / +1.13 | +0.34 / +0.45 |
+
+The bond holds what the ribs hold, since the same pull crosses both and the joint yields where the liner does. The volutes are sized to their factor on yield, and 718 breaks at 1.2 times its yield where GRCop-42 takes twice it, so their margins on ultimate drop.
+
+Cross-checked, not validated. Finite elements of the shipped engine's jacket in two metals put a section's collapse at 1.15 to 1.76 times what the least of the pressure checks gives, and the greatest pull on the bond at 0.05 to 0.95 of what its check counts ([validation/pitchSection](../validation/pitchSection/README.md)). Their solver repeats two bonded cylinders in closed form within 0.2 percent.
+
+What it leaves out: the liner's shrinkage as the jacket goes on, and the stress that leaves. NASA measured up to 10 percent along the axis with an electron beam on wire, residual stresses near the liner's yield strength, and cracks where copper mixed into the first layers. NOVA has no model of a deposition. The sources are in [references_secondAlloyJacket_2026-12-28.md](references_secondAlloyJacket_2026-12-28.md).
 
 ---
 

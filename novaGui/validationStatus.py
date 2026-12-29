@@ -60,7 +60,7 @@ sectionModelIds = {
     'Chamber': ['cea'],
     'Throat': ['cea'],
     'Cooling': ['gasSide', 'coolantSide', 'chamberBoreWall', 'pressureDrop', 'circuit', 'chamberFilm', 'jacketMargins', 'ribMargins',
-                'hotWallMargins', 'wallLife'],
+                'bondMargins', 'hotWallMargins', 'wallLife'],
     'Coolant passes': ['coolantCircuit', 'coolantSide', 'chamberBoreWall', 'pressureDrop', 'turnaround'],
     'Extension circuit': ['extensionCircuit', 'coolantSide', 'extensionBoreWall', 'pressureDrop'],
     'Gas generator and turbine': ['gasGenerator'],
@@ -148,6 +148,8 @@ def modelsFor(ids: list, nozzle) -> list:
             modelId = 'coolantCircuit' if getattr(nozzle, 'coolantCircuitSolution', None) is not None else None
         elif modelId == 'wallLife':
             modelId = 'wallLife' if getattr(nozzle, 'hotWallLife', None) is not None else None
+        elif modelId == 'bondMargins':
+            modelId = 'bondMargins' if getattr(nozzle, 'shellMaterial', None) else None
         elif modelId in ('chamberBoreWall', 'extensionBoreWall'):
             drawn = 'channelType' if modelId == 'chamberBoreWall' else 'extensionChannelType'
             modelId = 'boreWall' if getattr(nozzle, drawn, None) == 'circle' else None

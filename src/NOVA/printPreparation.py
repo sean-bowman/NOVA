@@ -1084,7 +1084,8 @@ def announce(report: dict | None, stem: str) -> dict | None:
 
     if report is None:
         return None
-    print(f"  Printed at a tilt of {report['tilt_deg']:g} degrees: {report['externalSupportArea_mm2']:.0f} mm^2 "
+    what = 'The liner printed' if report.get('body') == 'liner' else 'Printed'
+    print(f"  {what} at a tilt of {report['tilt_deg']:g} degrees: {report['externalSupportArea_mm2']:.0f} mm^2 "
           'to support from outside' + ('' if report['prints'] else ', and it will not print as drawn'))
     supports = report.get('supports') or {}
     if supports.get('columns'):

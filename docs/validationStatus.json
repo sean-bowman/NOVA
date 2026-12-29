@@ -228,6 +228,17 @@
                 {"path": "validation/pitchSection/README.md", "quote": "Cross-checked, not validated."}
             ]
         },
+        "bondMargins": {
+            "name": "Margins of the bond under a second alloy",
+            "status": "crossCheck",
+            "reference": "Finite elements of a pitch of the shipped engine's jacket in two metals at 25 stations, their solver held to two bonded cylinders in closed form (validation/pitchSection)",
+            "result": "The check is statics, held by tests to sums worked by hand, against strengths measured on joints of Inconel 625 laid on GRCop-84. The greatest pull across the bond through two firings is 0.05 to 0.95 of what the check counts against the joint's breaking, and the greatest shear 0.45 of it. With the shell in Inconel 718 the section collapses at 1.15 to 1.76 times the pressure the least of the ring's, the hot wall's and the ribs' checks gives.",
+            "gap": "A bimetallic chamber's jacket pulled off its liner, or one taken to burst. The stress that laying the jacket on leaves in the liner is not counted.",
+            "sources": [
+                {"path": "src/NOVA/bimetalJacket.py", "quote": "**Cross-checked, not validated.** The checks are statics, held by tests to sums worked by hand."},
+                {"path": "validation/pitchSection/README.md", "quote": "Cross-checked, not validated."}
+            ]
+        },
         "mouthMargins": {
             "name": "Volute mouth margins",
             "status": "crossCheck",

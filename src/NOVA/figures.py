@@ -1612,7 +1612,7 @@ def volutesFigure(nozzle):
 
     The nozzle wall and shell, the print bed, both volutes with their shells, print supports and
     lines, the flanges at the jacket's ends, the instrument ports, the fillets between them, the part's mark and the ringed
-    extension past the jacket, in one 3D assembly.
+    extension past the jacket, in one 3D assembly. A jacket of a second alloy shows the surface it meets its liner on.
 
     A representative channel is highlighted in the accent so the outlet volute's smallest
     cross section can be checked by eye against the channel flare it attaches to.
@@ -1660,6 +1660,15 @@ def volutesFigure(nozzle):
     figure.add_trace(go.Surface(x = channelX, y = channelY, z = channelZ,
                                 colorscale = _solid(_color('accent')), opacity = 1,
                                 showscale = False))
+
+    # Where the liner ends under a jacket of a second alloy
+    if getattr(nozzle, 'shellMaterial', None):
+        from .bimetalJacket import interfaceCurve
+        axial, radius = interfaceCurve(nozzle)
+        around = np.linspace(0.0, 2.0 * np.pi, 121)
+        figure.add_trace(go.Surface(x = np.tile(axial[:, None], len(around)), y = np.outer(radius, np.sin(around)),
+                                    z = np.outer(radius, np.cos(around)), colorscale = _solid(_color('accentDim')), opacity = 0.6,
+                                    showscale = False, name = f'{nozzle.material} liner under {nozzle.shellMaterial}', hoverinfo = 'name'))
 
     colors = [] if inlet is None and outlet is None else _stationColors(nozzle.numCSVolute)
     if inlet is not None:

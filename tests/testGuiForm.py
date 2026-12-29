@@ -63,7 +63,7 @@ def testRegenerativeCoolingShowsTheJacketsDesignInputsAndFoldsTheRest():
     assert main == ['makeCoolingChannels', 'Regen truncation', 'material', 'channelType', 'channelHelixAngle',
                     'channelSizingMode', 'manualChannelProfileKey', 'manualChannelProfile', 'nChannel',
                     'hotWallThickness', 'infillThickness', 'ribSizing', 'shellThickness', 'shellSizing',
-                    'shellProfileKey', 'shellProfile', 'maxWallTemperature',
+                    'shellProfileKey', 'shellProfile', 'shellMaterial', 'closeoutThickness', 'maxWallTemperature',
                     'coolantClass', 'coolant', 'coolantInitialTemperature', 'coolantInitialPressure',
                     'coolantMassFlow']
     assert all(configSchema.foldOf(item) == configSchema.advancedFold
@@ -90,6 +90,14 @@ def testTheLabelsSayChamberDiameterAndNameNoStandardAlloy():
     spec = next(field for field in configSchema.allFields() if field.key == 'chamberDiameter')
     assert spec.label == 'Chamber diameter'
     assert all('standard' not in label for label, _ in configSchema.materialChoices)
+
+def testTheJacketsAlloysAreTheStores():
+    from novaGui import backend
+    offered = [value for _, value in configSchema.shellMaterialChoices]
+    assert offered[0] is None and sorted(offered[1:]) == sorted(backend.materialsModule().availableShellMaterials())
+    closeout = next(field for field in configSchema.allFields() if field.key == 'closeoutThickness')
+    cooled = {'makeCoolingChannels': True}
+    assert not closeout.showWhen(cooled) and closeout.showWhen({**cooled, 'shellMaterial': 'Inconel 718 deposited'})
 
 def testTheExtensionMaterialsAreTheStoresHotStructures():
     '''Every material the store carries that can be a radiation-cooled shell, and no other.'''

@@ -395,6 +395,24 @@ where $w$ is the width of metal and $b$ the width of coolant the surface passes 
 
 *The strain at three mouths as finite elements bring them to collapse, with the check's own mechanism over each; the load each finds on 28 slices; the single-pass example's margins against the wall under its climbs; and the methalox example's against the factor its scroll is sized to. A ring marks what each example ships with.*
 
+### A jacket of a second alloy
+
+The shell is cold and carries pressure, so copper's conductivity is no use to it and strength is. `shellMaterial` builds it, and the volutes, lines, flanges and bosses that stand on it, of a nickel alloy. The liner keeps the hot wall, the ribs and `closeoutThickness` of its own metal over the channels, and the jacket meets it there. The closeout is part of `shellThickness`, so no surface of the engine moves. The ring check counts the hot wall, the closeout and the jacket each at its own alloy's strength, and a sized shell thins to suit.
+
+The bond between the two has margins of its own. The ribs pull on it as they hold the shell to the hot wall. The liner pulls on it too: from room temperature to 20 K a GRCop alloy shrinks by 0.32 percent and Inconel 718 by 0.24, and the first firing leaves the liner in tension as it cools. The most it can pull is what its own strength holds, so over a rib
+
+$$
+\sigma = {p_c w \over t_{rib}} + \left({N_\theta \over r} + \kappa N_x\right) {w + t_{rib} \over t_{rib}}
+$$
+
+where $N_\theta$ and $N_x$ are the liner's strength times its thickness round the axis and along the wall, $r$ the bond's radius and $\kappa$ the wall's curvature where it is hollow toward the axis. That is held to the strength measured across joints of Inconel 625 laid on GRCop-84, 319 MPa. Yielding lets the liner's pull go, so the joint's yield is held to the ribs' pull alone. In shear the joint is held to the most the liner can hand over, its own yield in shear. No joint to NARloy-Z, CuCrZr or pure copper has a measured strength on record, and a jacket on one of those gets a warning and no bond margin.
+
+![A jacket of a second alloy](../featureShowcase/secondAlloyJacket.png)
+
+*The Vulcain-like example's shell sized to the same check in three alloys; what each engine's shell weighs in deposited Inconel 625 and 718 over what it weighs in the liner's alloy; and, for the shipped engine under Inconel 718, finite elements beside the checks: the pressure a section carries over its own, and the pull square to the bond.*
+
+Cross-checked, not validated: nothing here has been held to a test of a bimetallic chamber. The section's collapse is 1.15 to 1.76 times the pressure the least of the checks gives, and the greatest pull on the bond is 0.05 to 0.95 of what the check counts. The stress and the shrinkage that laying a jacket on leaves in the liner are not modeled.
+
 ### The jacket
 
 With one channel defined, the jacket is that channel patterned about the nozzle axis `nChannel` times. EZPZ lemon squeezy.

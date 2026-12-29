@@ -81,7 +81,46 @@ Each cylinder's two published temperatures, the hot face's peak and the greatest
 - **Life.** 253 mm forward of the throat the fatigue curve gives 87 firings at the mean strain and 13 at the largest, against `wallLife`'s 8.
 - **Thinning.** The wall there loses 10 um in its first firing and 0.3 in its second. With a tenth of the hardening it still loses 11 um in the third.
 
+## A jacket of a second alloy
+
+`bimetal.py` solves the same section with the hot wall, the ribs and 1 mm of closeout in GRCop-42 and the rest of the shell in deposited Inconel 718, off a run of the shipped engine with that jacket. Each metal has its own strength, expansion and conductivity by temperature. The two are joined where they meet and nothing gives way there.
+
+Cross-checked, not validated. The solver is held to closed forms first, on a plain ring of two metals 3 mm thick each:
+
+| Quantity | Closed form | Here | Difference |
+| --- | --- | --- | --- |
+| Hoop stress at the bore, under 6 MPa and chilled to 200 K | 88.06 MPa | 88.06 MPa | 0.01 % |
+| Hoop stress at the outside | 14.20 MPa | 14.22 MPa | 0.12 % |
+| Stress square to the bond | -0.827 MPa | -0.828 MPa | 0.17 % |
+| Collapse pressure | 75.69 MPa | 75.72 MPa | 0.05 % |
+
+The two bonded cylinders' closed form repeats Lame's cylinder and the press fit of two to rounding.
+
+| Station, mm | Pass | Collapse | Least check | Pull on the bond, MPa | Counted, MPa | Shear, MPa | Counted, MPa |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| -313 | up | 2.19 | 1.46 | 28 | 180 | 44 | 103 |
+| -273 | up | 2.15 | 1.22 | 28 | 180 | 45 | 103 |
+| -114 | up | 2.21 | 1.84 | 31 | 78 | 46 | 103 |
+| -23 | up | 4.40 | 3.19 | 48 | 50 | 23 | 103 |
+| 67 | up | 2.36 | 1.54 | 24 | 162 | 12 | 103 |
+| 154 | up | 2.84 | 2.43 | 14 | 109 | 8 | 103 |
+| 433 | up | 1.51 | 1.26 | 17 | 177 | 11 | 103 |
+| 803 | up | 1.31 | 1.11 | 10 | 192 | 13 | 103 |
+| 84 | down | 4.15 | 3.61 | 33 | 85 | 15 | 103 |
+| 452 | down | 1.47 | 1.23 | 16 | 181 | 11 | 103 |
+| 803 | down | 1.48 | 1.26 | 11 | 169 | 13 | 103 |
+
+- **Collapse.** Over 25 stations the section carries 1.15 to 1.76 times what the least of the ring's, the hot wall's and the ribs' checks gives. The bell goes with its ribs, as it does in one alloy.
+- **The bond in tension.** The greatest pull anywhere on it through two firings is 0.05 to 0.95 of what the check counts against the joint's breaking. Most of what the check counts is the ribs' pull, which the closeout and the jacket spread before it reaches the bond: over the rib it averages 3 to 18 MPa. The check comes nearest at the throat. The pull there is 48 MPa and the ribs' share of it, all the check counts against the joint's yield, is 19. The joint yields at 178.
+- **The bond in shear.** At most 46 MPa round the axis, against 103 counted.
+- **Strain.** The hot wall's mean strain range is at most 0.95 of the free mismatch, against 0.98 in one alloy, so the closed form that carries all of it stands for both. In the bell, whose wall is cool, it is 0.20 to 0.32 percent of length, 0.03 to 0.04 more than at the stations solved in one alloy too.
+
+With 3 and 6 elements through the wall the most heavily pulled station carries 1.336 and 1.330 times its pressures, and the pull is 14.5 and 13.6 MPa.
+
 ## Limits
+
+- The section is straight along the axis. The pull a wall's curvature adds and the ends of the bond are the checks' alone.
+- The stress that laying the jacket on leaves in the liner is not counted, nor a flaw in the bond.
 
 - The hardening is NARloy-Z's: none of GRCop-42's was found. Twice as much takes the barrel's largest strain from 5.3 to 4.5 percent, and a tenth as much raises it to 5.9.
 - The films rise and fall with NASA's cylinder times. NOVA solves no transient.
@@ -92,4 +131,4 @@ Each cylinder's two published temperatures, the hot face's peak and the greatest
 
 ## Running it
 
-`cylinders.py` takes about 11 minutes on five workers and `jacket.py` about 25, in an environment with `gmsh`, `scipy` and CalculiX's `ccx`. `engineCases.py <run>.pkl` runs in NOVA's own environment on a pickled run. The sources are in [docs/references_finiteElementSections_2026-12-23.md](../../docs/references_finiteElementSections_2026-12-23.md).
+`cylinders.py` takes about 11 minutes on five workers and `jacket.py` about 25, in an environment with `gmsh`, `scipy` and CalculiX's `ccx`. `bimetal.py` takes about 13 on four. `engineCases.py <run>.pkl` runs in NOVA's own environment on a pickled run, and `engineCases.py <run>.pkl bimetalCases` on one with a second alloy. The sources are in [docs/references_finiteElementSections_2026-12-23.md](../../docs/references_finiteElementSections_2026-12-23.md) and [docs/references_secondAlloyJacket_2026-12-28.md](../../docs/references_secondAlloyJacket_2026-12-28.md).

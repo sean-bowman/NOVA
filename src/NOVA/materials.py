@@ -31,6 +31,11 @@ What it holds:
       Cycles to failure of a wall alloy at a repeated strain, for the hot wall's life. None for an
       alloy with no curve traceable to a source.
 
+  thermalStrain(material, temperatureK), bondStrength(liner, jacket, temperatureK)
+      What a jacket of a second alloy brings (`bimetalJacket`): each alloy's change of length from room
+      temperature, cryogenic range included, and what the joint of the two has been measured to hold.
+      Alloys deposited on a part have entries of their own, 'Inconel 718 deposited'.
+
 Validation of the conductivity curves against their cited sources is in
 tests/testMaterials.py; the error at each reference temperature is quantified there. The mean is
 checked there against the closed-form heat through a cylinder of linearly varying conductivity,
@@ -50,6 +55,8 @@ import warnings
 import numpy as np
 
 from . import units
+
+roomTemperature = 293.15     # [K] lengths and expansions are measured from
 
 #--------------------------------------------------------------------------------------------------------------------------#
 # -- Material and Surface Data -- #
@@ -646,6 +653,80 @@ _FATIGUE = {
     },
 }
 
+# An alloy laid onto another part, in the condition it can be given there. A jacket on a copper liner cannot
+# be solution treated or hot isostatically pressed as the alloy alone is: GRCop-84 starts to melt at 1077 degC.
+# Each is its wrought alloy with the strengths and elongation measured on deposited bars at room temperature,
+# and the wrought curves' shape over temperature.
+_DEPOSITED = {
+
+    'Inconel 625 deposited': {
+        'wrought':       'Inconel 625',
+        'yieldStrength': 410.0e6,
+        'ultimate':      721.0e6,
+        'elongation':    44.0,
+        'source':        ('As deposited, the lower on each property of an electron beam on powder (410 and 750 MPa, 44 %) and an '
+                          'arc on wire (438 and 721 MPa, 49 %): Hales, Domack and Taminger, NASA/TP-2020-5005040, Table 1.'),
+    },
+    'Inconel 718 deposited': {
+        'wrought':       'Inconel 718',
+        'yieldStrength': 1029.0e6,
+        'ultimate':      1263.1e6,
+        'elongation':    18.6,
+        'source':        ('Deposited by an arc on wire and aged at 700 degC for 16 h with no solution treatment: Song et al., '
+                          'Scientific Reports 13 (2023) 19235. Without the ageing it yields at 427.7 MPa and breaks at 787.4.'),
+    },
+}
+
+def _addDeposited() -> None:
+
+    '''Enter each deposited alloy beside its wrought one, so every lookup finds it by name.'''
+
+    for name, given in _DEPOSITED.items():
+        wrought = _WALLCURVEDATA[given['wrought']]
+        entry = dict(wrought)
+        provenance = dict(wrought['provenance'])
+        for key in ('yieldStrength', 'elongation'):
+            values = np.atleast_1d(np.asarray(wrought[key], dtype = float))
+            room = float(np.interp(20.0, wrought['temperatureC'], values)) if values.size > 1 else float(values[0])
+            scaled = values * given[key] / room
+            entry[key] = [float(value) for value in scaled] if values.size > 1 else float(scaled[0])
+            provenance[key] = (f"{given['source']} Over temperature it follows {given['wrought']}'s own curve.", (20, 20))
+        entry['provenance'] = provenance
+        entry['source'] = f"{given['source']} Everything else is {given['wrought']}'s. {wrought['source']}"
+        _WALLCURVEDATA[name] = entry
+        strength = _ULTIMATESTRENGTH[given['wrought']]
+        room = float(np.interp(20.0, strength['temperatureC'], strength['strength']))
+        _ULTIMATESTRENGTH[name] = {'temperatureC': strength['temperatureC'], 'source': given['source'],
+                                   'strength': [value * given['ultimate'] / room for value in strength['strength']]}
+
+_addDeposited()
+
+# How an alloy with no expansion data of its own below room temperature is read there: the alloy it is taken
+# for, the ratio of their room-temperature coefficients, and why.
+_CONTRACTSAS = {
+    'NARloy-Z':    ('OFHC Copper', 1.0, 'Copper with 3.5 percent of silver and zirconium in it.'),
+    'CuCrZr':      ('OFHC Copper', 1.0, 'Copper with about 1 percent of chromium and zirconium in it.'),
+    'Inconel 625': ('Inconel 718', 12.8 / 13.0,
+                    'By the ratio of the two room-temperature coefficients. Clark measured both alloys and others of their '
+                    'kind from 20 to 293 K and found the room-temperature coefficient a good guide to the whole change of '
+                    'length (AEC-NASA Tech Brief 69-10707, from Cryogenics 8(5), 1968).'),
+}
+
+# What a joint of two alloys has been measured to hold, by the liner and the wrought name of the jacket.
+_nickelOnGRCop = {
+    'yieldStrength': 192.6e6,
+    'ultimate':      319.3e6,
+    'source':        ('Gradl et al., AIAA 2021, NTRS 20210018594, Table 1: Inconel 625 laid on printed GRCop-84 by an electron '
+                      'beam on wire, after hot isostatic pressing, the lower 95 percent confidence value. The joints broke at '
+                      'the bond with copper left on both halves. As deposited they held 374.7 MPa. NASA HR-1 laid on GRCop-42 by '
+                      'laser broke at 324 to 373 MPa before its solution treatment (Table 3), and printed bars of GRCop-42 on '
+                      'Inconel 625 held as much as GRCop-42 alone from 21 to 649 degC (Fig. 6).'),
+}
+_BONDS = {
+    ('GRCop-42', 'Inconel 625'): _nickelOnGRCop,
+    ('GRCop-42', 'Inconel 718'): _nickelOnGRCop,
+}
+
 #--------------------------------------------------------------------------------------------------------------------------#
 # -- Non-metallic and refractory materials -- #
 #--------------------------------------------------------------------------------------------------------------------------#
@@ -1097,6 +1178,8 @@ _WALLMATERIALALIASES = {
     'in718': 'Inconel 718', 'alloy 718': 'Inconel 718', 'inconel 718': 'Inconel 718',
     'inconel625': 'Inconel 625', 'in625': 'Inconel 625', 'alloy 625': 'Inconel 625',
     'inconel 625': 'Inconel 625',
+    'inconel 625 deposited': 'Inconel 625 deposited', 'inconel 625 ded': 'Inconel 625 deposited',
+    'inconel 718 deposited': 'Inconel 718 deposited', 'inconel 718 ded': 'Inconel 718 deposited',
     '316': '316L', '316l': '316L', 'ss316': '316L', 'ss316l': '316L', '304l': '316L',
     'stainless': '316L', 'stainless steel': '316L',
     'ti6al4v': 'Ti-6Al-4V', 'ti-6al-4v': 'Ti-6Al-4V', 'ti64': 'Ti-6Al-4V',
@@ -1129,6 +1212,17 @@ def availableWallMaterials() -> list:
 
     return ['GRCop-42', 'CuCrZr', 'OFHC Copper', 'NARloy-Z',
             'AlSi10Mg', 'Al 6061-T6', 'Inconel 718', 'Inconel 625', '316L', 'Ti-6Al-4V']
+
+def availableShellMaterials() -> list:
+
+    '''
+
+    Alloys a structural jacket can be made of over a liner of another: the deposited ones first, then the same
+    alloys wrought, for a jacket made and heat treated apart and joined round the liner.
+
+    '''
+
+    return [*_DEPOSITED, *(given['wrought'] for given in _DEPOSITED.values()), '316L']
 
 def propertyProvenance(material, propertyName: str) -> tuple:
 
@@ -1262,6 +1356,117 @@ def wallMaterialCurves(material) -> dict:
                                 ('thermalConductivity', 'yieldStrength', 'cte', 'elongation')},
         'provenance':          entry['provenance'],
     }
+
+def thermalStrain(material, temperatureK):
+
+    '''
+
+    An alloy's change of length from 293.15 K, over its length there [-], negative below it.
+
+    The four curves of `wallMaterialCurves` that reach below room temperature are used as they are. GRCop-42 is
+    read off the fit to GRCop-84 at every temperature, -0.3287 + 2.265e-4 T^1.285 percent with T in kelvin
+    (Ellis and Keller, NASA/CR-2000-210055, eq. 22; 15 specimens of five powder lots, 70 to 1273 K). The two alloys
+    differ in how much Cr2Nb they hold. From 300 to 900 degC the fit is within 1.1 percent of GRCop-42's own mean
+    coefficient, and under 300 degC GRCop-42's own entries are not physical. An alloy with nothing measured cold and none
+    like it that was keeps its coefficient at room temperature, which overstates how far it shrinks. `thermalStrainSource`
+    says what each rests on.
+
+    Parameters:
+    -----------
+    material : str
+        Canonical name or alias.
+    temperatureK : float or numpy.ndarray
+
+    Returns:
+    --------
+    float or numpy.ndarray
+
+    '''
+
+    curves = wallMaterialCurves(material)
+    name = _DEPOSITED.get(curves['material'], {}).get('wrought', curves['material'])
+    temperature = np.asarray(temperatureK, dtype = float)
+
+    def fitted(at):
+
+        return 1e-2 * (-0.3287 + 2.265e-4 * np.maximum(at, 0.0)**1.285)
+
+    def own(of: dict):
+
+        grid = of['temperatureK']
+        within = np.minimum(temperature, grid[-1])
+        return np.interp(within, grid, of['cte']) * (within - roomTemperature)
+
+    if name == 'GRCop-42':
+        strain = fitted(temperature) - fitted(roomTemperature)
+    elif name in _CONTRACTSAS:
+        other, ratio, _ = _CONTRACTSAS[name]
+        strain = np.where(temperature < roomTemperature, ratio * own(wallMaterialCurves(other)), own(curves))
+    else:
+        strain = own(curves)
+    return float(strain) if np.ndim(strain) == 0 else strain
+
+def thermalStrainSource(material) -> str:
+
+    '''What an alloy's `thermalStrain` below room temperature rests on.'''
+
+    canonical = resolveWallMaterialName(material) or 'GRCop-42'
+    name = _DEPOSITED.get(canonical, {}).get('wrought', canonical)
+    if name == 'GRCop-42':
+        return ('Measured on GRCop-84 from 70 to 1273 K, Ellis and Keller, NASA/CR-2000-210055, eq. 22, and taken for GRCop-42, '
+                'whose own mean coefficient it is within 1.1 percent of from 300 to 900 degC.')
+    if name in _CONTRACTSAS:
+        other, _, why = _CONTRACTSAS[name]
+        return f"Taken from {other}. {why} {propertyProvenance(other, 'cte')[0]}"
+    source, coldest = propertyProvenance(name, 'cte')[0], float(wallMaterialCurves(name)['temperatureK'][0])
+    return source if coldest < 273.0 else f'{source} Nothing under {coldest:.0f} K is on record, so its coefficient there is held.'
+
+def bondStrength(liner, jacket, temperatureK: float) -> tuple | None:
+
+    '''
+
+    What the joint between a liner and a jacket of another alloy holds at a temperature [Pa].
+
+    The record is at room temperature. At another the joint is taken to weaken as the liner does, since the joints
+    measured hot kept pace with the liner's own alloy, and never to hold more than the liner. In shear it is taken at
+    the tensile ultimate over sqrt(3), 184 MPa, under the 220 +/- 18 MPa measured on Inconel 718 and GRCop-84 printed
+    together (Onuike and Bandyopadhyay, Additive Manufacturing 27 (2019) 576).
+
+    Parameters:
+    -----------
+    liner, jacket : str
+        Canonical names or aliases.
+    temperatureK : float
+
+    Returns:
+    --------
+    tuple | None
+        Yield and ultimate in tension across the joint, and ultimate in shear along it; None where no joint of that pair
+        is on record.
+
+    '''
+
+    inner, outer = resolveWallMaterialName(liner), resolveWallMaterialName(jacket)
+    entry = _BONDS.get((inner, _DEPOSITED.get(outer, {}).get('wrought', outer)))
+    if entry is None:
+        return None
+    curves = wallMaterialCurves(inner)
+
+    def held(measured: float, at) -> float:
+
+        return min(measured / at(roomTemperature), 1.0) * at(temperatureK)
+
+    yielding = held(entry['yieldStrength'], lambda t: float(np.interp(t, curves['temperatureK'], curves['yieldStrength'])))
+    breaking = held(entry['ultimate'], lambda t: ultimateStrength(inner, t))
+    return yielding, breaking, breaking / math.sqrt(3.0)
+
+def bondSource(liner, jacket) -> str | None:
+
+    '''Where the strength of a joint came from, None where none is on record.'''
+
+    outer = resolveWallMaterialName(jacket)
+    entry = _BONDS.get((resolveWallMaterialName(liner), _DEPOSITED.get(outer, {}).get('wrought', outer)))
+    return None if entry is None else entry['source']
 
 def ultimateStrength(material, temperatureK: float) -> float | None:
 

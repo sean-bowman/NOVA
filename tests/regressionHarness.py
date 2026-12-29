@@ -69,6 +69,8 @@ strippedToContour = {
     'hotWallThickness'              : None,
     'shellThickness'                : None,
     'shellSizing'                   : None,
+    'shellMaterial'                 : None,
+    'closeoutThickness'             : None,
     'shellProfile'                  : None,
     'shellProfileKey'               : None,
     'shellMargin'                   : None,

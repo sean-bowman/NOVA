@@ -54,6 +54,9 @@ minutes on the SSME-like example's 390 channels.
 The part's mark goes on last and is built onto its face, as holes in the face with the letters' sides and tops
 sewn to them (`ExactPart._built`). The boolean now and then drops a letter from an engine's part without an error.
 
+An engine with a jacket of a second alloy is fused and checked as one solid and then divided along the bond into a liner and a
+jacket, two solids in one STEP file (`partAlloys`). The liner alone is what is printed.
+
 **The checks.** A part that fails any of them is not written.
 
     networks    The coolant's passages, united on their own, fall into the networks the circuit has:
@@ -161,6 +164,7 @@ pitchAttempts = 8               # tries at joining one pitch, its seams moved ro
 steps = ('Meshing the bodies', 'Fusing the mesh part', 'Building the exact bodies', 'Fusing the metal',
          'Cutting the passages', 'Writing the STEP file', 'Reading the STEP file back', 'Comparing the two parts',
          'Writing the print mesh', 'Checking how it prints')
+alloyStep = 'Dividing the two alloys'    # and once more for a part of two, before its print mesh
 
 #----------------------------------------------------------------------#
 # -- Bodies -- #
@@ -333,6 +337,10 @@ class PartBodies:
         Its instrument ports in plain numbers (`instrumentPorts.InstrumentPort.summary`), for whoever machines them.
     mark : Wrapped | None
         The mark on the finished part. It goes on last, so the metal and the passages are joined and checked without it.
+    bond : Revolved | None
+        Everything nearer the axis than the bond between two alloys (`partAlloys.bondBody`); None for a part of one.
+    alloys : tuple
+        The liner's and the jacket's, each (name, density [kg/m^3]).
 
     '''
 
@@ -348,6 +356,8 @@ class PartBodies:
     datums:   dict | None = None
     ports:    list = field(default_factory = list)
     mark:     Wrapped | None = None
+    bond:     Revolved | None = None
+    alloys:   tuple = ()
 
     @property
     def networks(self) -> int:
@@ -549,11 +559,17 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
         metal.append(Revolved(datumFeatures.bandName, datums['band']))
         trims.append(Swept(datumFeatures.flatName, datums['cut'], 1))
 
-    mark = getattr(nozzle, 'placedMark', None) if finished else None
+    mark, bond, alloys = getattr(nozzle, 'placedMark', None) if finished else None, None, ()
+    if finished and getattr(nozzle, 'shellMaterial', None):
+        from .partAlloys import bondBody
+
+        bond = bondBody(nozzle, metal)
+        alloys = tuple((curves['material'], float(curves['density']))
+                       for curves in map(wallMaterialCurves, (nozzle.material, nozzle.shellMaterial)))
     return PartBodies(name = name, metal = metal, pitch = pitch, copies = copies, bores = bores,
                       supports = supports, density = float(wallMaterialCurves(nozzle.material)['density']),
                       printing = printing, trims = trims, datums = datums['report'] if datums else None,
-                      ports = [port.summary() for port in ports], mark = None if mark is None else mark.body)
+                      ports = [port.summary() for port in ports], mark = None if mark is None else mark.body, bond = bond, alloys = alloys)
 
 def thinnestShell(nozzle) -> float:
 
@@ -2542,6 +2558,7 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
 
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 
+    from .partAlloys import linerPart, partByAlloy
     from .printPreparation import checkPrint
 
     started = time.perf_counter()
@@ -2587,6 +2604,12 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         raise FusedPartError('OpenCASCADE finds the exact part invalid.', check = 'validity')
     marking = None if bodies.mark is None else checkMarking(shape, bodies.mark, mesh)
 
+    # What was checked as one solid is divided along the bond, and its STEP file written again as two
+    divided = None
+    if bodies.bond is not None:
+        report(alloyStep)
+        divided, mesh = partByAlloy(shape, mesh, bodies, stepPath)
+
     report('Writing the print mesh')
     mesh.write(stlPath)
     stl = checkStl(stlPath)
@@ -2595,11 +2618,17 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
             f'The STL has {stl["badEdges"]} edges not shared by exactly two facets and encloses '
             f'{stl["volume"]:.6g} mm^3 against the part\'s {mesh.volume:.6g}.', check = 'files')
 
+    # Of two alloys only the liner is printed
+    printed = mesh if divided is None else linerPart(mesh, bodies)
+    if divided is not None:
+        printed.write(stem + 'Liner.stl')
+
     # How it prints, on the mesh that was written. The facets that need action go beside it
     printing = None
     if bodies.printing is not None:
         report('Checking how it prints')
-        printing, corners, passage, columns = checkPrint(mesh, bodies.printing)
+        printing, corners, passage, columns = checkPrint(printed, bodies.printing)
+        printing['body'] = 'part' if divided is None else 'liner'
         if len(corners):
             # The attribute word marks a passage wall's facets with 1, the outside's with 0
             writeFacets(stem + 'Overhangs.stl', corners, f'NOVA {bodies.name} overhangs, mm',
@@ -2607,11 +2636,15 @@ def buildPart(bodies: PartBodies, stem: str, report = lambda step: None) -> dict
         if len(columns):
             writeFacets(stem + 'Supports.stl', columns, f'NOVA {bodies.name} support envelope, mm')
 
+    mass = None if bodies.density is None else volume * 1e-9 * bodies.density
+    if divided is not None:
+        mass = sum(solid['mass_kg'] for solid in divided['solids'])
     return {
         'name':                bodies.name,
         'volume_mm3':          volume,
-        'mass_kg':             None if bodies.density is None else volume * 1e-9 * bodies.density,
-        'density_kgm3':        bodies.density,
+        'mass_kg':             mass,
+        'density_kgm3':        bodies.density if divided is None else 1e9 * mass / volume,
+        'alloys':              divided,
         'surfaceArea_mm2':     area,
         'coolantVolume_mm3':   float(sum(networks)),
         'filledHollows':       {'count': len(exact.filled), 'volume_mm3': float(sum(exact.filled))},
@@ -2751,7 +2784,8 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
     bodies : PartBodies
         What to fuse.
     stem : str
-        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`.
+        Path and name of the files: `<stem>.step`, `<stem>.stl` and `<stem>Report.json`, with `<stem>Liner.stl` where the
+        part is of two alloys.
 
     Returns:
     --------
@@ -2785,7 +2819,7 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
                                    env = environment, creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
             # The print check is the last step, and a part built without one has a step fewer
-            total = len(steps) - (bodies.printing is None)
+            total = len(steps) - (bodies.printing is None) + (bodies.bond is not None)
             for step in progress.track(_childSteps(process, folder), total = total, label = 'Fusing the part'):
                 print(f'  {step}')
         finally:
@@ -2808,9 +2842,9 @@ def fusePart(bodies: PartBodies, stem: str) -> dict:
             raise FusedPartError(result['message'], check = result['failed'])
         for extension in ('.step', '.stl'):
             os.replace(os.path.join(folder, 'part' + extension), stem + extension)
-        # The overhangs that need action and the supports under them, where there are any; none
-        # left from an earlier run
-        for kind in ('Overhangs', 'Supports'):
+        # The overhangs that need action, the supports under them and a second alloy's liner, where there
+        # are any; none left from an earlier run
+        for kind in ('Overhangs', 'Supports', 'Liner'):
             written = os.path.join(folder, f'part{kind}.stl')
             if os.path.isfile(written):
                 os.replace(written, f'{stem}{kind}.stl')

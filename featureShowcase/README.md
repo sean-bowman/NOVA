@@ -32,6 +32,7 @@ python featureShowcase/buildPrintShowcase.py       # the fused part's print chec
 python featureShowcase/buildLineShowcase.py        # the feed and drain lines on the shipped engine, about 3 minutes
 python featureShowcase/buildFlangeShowcase.py      # the flanges to the injector and an extension, about 3 minutes
 python featureShowcase/buildJacketRibs.py          # the ribs between the shipped engine's channels, about three minutes
+python featureShowcase/buildSecondAlloy.py         # a jacket of a second alloy, off the engines buildCoolingShowcase.py keeps
 python featureShowcase/buildWallLife.py            # the firings the shipped engine's hot wall lasts, about a minute
 python featureShowcase/buildFamiliesReportFigures.py  # figures for the contour families report
 python featureShowcase/buildCalorimeter40k.py figures # figures for the 40k calorimeter report
@@ -69,6 +70,7 @@ Every figure here draws from `showcasePalette.py`: the Engineering Flat Metal pa
 | `boreConduction.png` | The wall behind a round channel in the shipped engine's GRCop-42 and in Inconel 718, and its hot face over the channel and over the web as the channel's radius changes ([validation/boreConduction](../validation/boreConduction/README.md)) |
 | `jacketRibs.png` | The ribs between the shipped engine's channels at each station of both passes, one thickness from end to end and sized to their check: how thick they stand and the margin each leaves on yield (`buildJacketRibs.py`) |
 | `voluteMouths.png` | The jacket where its channels open into a volute: the strain at three mouths as finite elements bring them to collapse, with the check's own way for the part to come apart drawn over each; the load the check and the solver each find on 28 slices; and what the ribs, the wall under the climb and the scroll's wall do for the two examples' margins (`buildVoluteMouths.py`, [validation/partCut](../validation/partCut/README.md)) |
+| `secondAlloyJacket.png` | A nickel-alloy jacket on the copper liner: the Vulcain-like example's shell along its jacket in three alloys, what five engines' shells weigh in each, and the checks beside finite elements of the shipped engine in two metals (`buildSecondAlloy.py`, [validation/pitchSection](../validation/pitchSection/README.md)) |
 | `hotWallLife.png` | The firings the shipped engine's hot wall lasts at each station of its jacket, to failure and within NASA-STD-5012C's factors, under the wall's two face temperatures. The method is a bound, 0.04 to 1.4 times the cycles measured on NASA's copper cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)) |
 | `nearWallState.png` | Near-wall static temperature, static pressure and Mach number along the axis |
 | `fieldMach.png` | Mach number from the injector face to the exit plane: the one-dimensional chamber, then the characteristics mesh |

@@ -56,11 +56,11 @@ from .gasDynamics import (areaMachRelation, conicalLength, divergenceLossFactor,
 
 from .materials import (ablativeResponseData, ablativeResponseProvenance,
                         availableAblativeMaterials, availableMaterialClasses,
-                        availableMaterials, availableWallMaterials, materialProfile,
+                        availableMaterials, availableShellMaterials, availableWallMaterials, bondStrength, materialProfile,
                         materialProperties, materialProperty, materialPropertyProvenance,
                         maxUseTemperature, propertyIsMeasured, propertyProvenance,
                         resolveWallMaterialName, roughnessTable, sampleWallMaterial,
-                        surfaceEmissivity, wallMaterialCurves)
+                        surfaceEmissivity, thermalStrain, wallMaterialCurves)
 
 # -- Ablative material response -- #
 
@@ -139,9 +139,9 @@ __all__ = [
     'machFromPrandtlMeyerAngle', 'machFromPressureRatio', 'prandtlMeyerAngle', 'radiusMachRelation',
     'stagnationRatio', 'staticPressureRatio', 'staticTemperatureRatio',
     # Materials
-    'availableWallMaterials', 'materialProperties', 'propertyIsMeasured',
+    'availableShellMaterials', 'availableWallMaterials', 'bondStrength', 'materialProperties', 'propertyIsMeasured',
     'propertyProvenance', 'resolveWallMaterialName', 'roughnessTable', 'sampleWallMaterial',
-    'wallMaterialCurves',
+    'thermalStrain', 'wallMaterialCurves',
     # Non-metallic and refractory materials
     'availableMaterialClasses', 'availableMaterials', 'materialProfile', 'materialProperty',
     'materialPropertyProvenance', 'maxUseTemperature', 'surfaceEmissivity',
