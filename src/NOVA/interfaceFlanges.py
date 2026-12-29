@@ -129,6 +129,8 @@ class InterfaceFlange:
         Of a bolt hole's full bore below the finished face [m]; the cone it ends in runs on past it.
     margins : list
         Of structuralMargins.Margin.
+    root : float | None
+        Axial position a neck leaves the jacket at [m]; None for a collar.
 
     '''
 
@@ -142,6 +144,7 @@ class InterfaceFlange:
     outline:     list
     holeDepth:   float
     margins:     list = field(default_factory = list)
+    root:        float | None = None
 
     @property
     def outward(self) -> float:
@@ -947,12 +950,16 @@ def _build(nozzle, end: str) -> InterfaceFlange:
         warnings.warn(f'The {end} flange\'s ring is {1e3*joint.ring.thickness:.0f} mm deep and shuts in a hollow with the volute behind it, '
                       'which would keep its powder. A smaller bolt, or a volute that stands farther off, clears it.', stacklevel = 4)
 
+    # Where the neck leaves the jacket, whatever the ring's back covers of it
+    leaves = None if flush else _crossing(walk, np.column_stack(gas.between(face, float(walk[0][0][0]) - outward * 1e-6, wall)))
+
     closing = [(axial[::-1], radial[::-1]) for axial, radial in _covered(joined, path, outward)[::-1]]
     inMeters = [(-1e-3 * np.asarray(axial, dtype = float), 1e-3 * np.asarray(radial, dtype = float)) for axial, radial in path]
     flange = InterfaceFlange(
         end = end, shape = 'collar' if flush else 'neck', joint = joint, face = -1e-3 * face, stock = 1e-3 * stock,
         temperature = temperature, path = inMeters, holeDepth = 1e-3 * depth(joint),
-        outline = [*inMeters, *((-1e-3 * axial, 1e-3 * radial) for axial, radial in closing)])
+        outline = [*inMeters, *((-1e-3 * axial, 1e-3 * radial) for axial, radial in closing)],
+        root = None if leaves is None else -1e-3 * float(leaves[1][0]))
     flange.margins = joint.margins(f'{end} flange', *strengths(shellMaterialOf(nozzle), temperature), factors)
 
     # A line that leans past the face has to miss the flange that bolts to it

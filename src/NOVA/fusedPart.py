@@ -1025,14 +1025,28 @@ def turnedOnto(direction) -> np.ndarray:
     y /= np.linalg.norm(y)
     return np.column_stack([x, y, np.cross(x, y)])
 
-def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance) -> tuple:
+def drawnOutline(pieces: list, chord: float = chordTolerance) -> np.ndarray:
 
-    '''A solid of revolution as a closed mesh, its outline sampled to the chord tolerance, facing out.'''
+    '''
+
+    An outline as both kernels draw it, a closed loop's (axial, radial) points with the first not repeated.
+
+    A piece of more than two points is a spline through them, which leaves the straight lines between them by as much as a
+    millimeter where the jacket's stations are far apart and its wall turns fast, as at the throat.
+
+    Parameters:
+    -----------
+    pieces : list
+        The outline's (axial, radial) pieces in loop order.
+    chord : float
+        How far the points' own straight lines may lie off it [mm].
+
+    '''
 
     from scipy.interpolate import splev
 
     points = []
-    for axial, radial in body.pieces:
+    for axial, radial in pieces:
         if len(axial) == 2:
             points.append(np.array([[axial[0], radial[0]]]))
             continue
@@ -1041,7 +1055,13 @@ def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance
         a, r = splev(fine, tck)
         u = _adaptiveParameters(np.column_stack([a, r, np.zeros_like(a)])[None], fine, 16, chord)
         points.append(np.column_stack(splev(u, tck))[:-1])
-    loop = np.vstack(points)
+    return np.vstack(points)
+
+def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance) -> tuple:
+
+    '''A solid of revolution as a closed mesh, its outline sampled to the chord tolerance, facing out.'''
+
+    loop = drawnOutline(body.pieces, chord)
 
     angle = np.linspace(0.0, 2.0 * np.pi, aroundCount + 1)[:-1]
     grid = np.stack([np.outer(loop[:, 0], np.ones(aroundCount)), np.outer(loop[:, 1], np.cos(angle)),

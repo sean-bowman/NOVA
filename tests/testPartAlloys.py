@@ -4,9 +4,10 @@
 
 The part of a liner and a jacket of another alloy, divided along the bond (`partAlloys`).
 
-Both kernels are held to a part whose two volumes are known without either: an annulus with straight channels, divided along
-a cylinder, with a port up from each channel out through the bond, whose share of each side is an integral. The faults the checks
-are for are built on purpose. One small engine then goes through the whole export.
+Both kernels are held to parts whose two volumes are known without either. One is an annulus with straight channels, divided along
+a cylinder, with a port up from each channel out through the bond, whose share of each side is an integral. The other is the annulus
+and its channels with a bond that turns in to the gas side short of one end. The faults the checks are for are built on purpose.
+One small engine with a flange on a neck then goes through the whole export.
 
 The kernels are optional, and the tests that use them skip without them.
 
@@ -25,9 +26,10 @@ from scipy.integrate import dblquad
 
 # Local imports
 from NOVA import figures, fusedPart, partAlloys
-from NOVA.bimetalJacket import interfaceCurve
+from NOVA.bimetalJacket import bondTurns, interfaceCurve
 from NOVA.errors import FusedPartError
 from NOVA.fusedPart import Revolved
+from NOVA.voluteMouths import _outsideLiner
 from testFusedPart import (ENGINE, innerRadius, length, needsKernels, outerRadius, sharedByCrossedTubes, throughChannels, tube)
 
 bondRadius, channelRadius, portRadius, onRadius, copies = 54.5, 3.0, 2.0, 50.0, 6     # [mm], [mm], [mm], [mm], [-]
@@ -112,6 +114,30 @@ class TestAgainstClosedForms:
         assert len(printing['networks']) == copies and all(network['mouths'] == 3 for network in printing['networks'])
 
 @needsKernels
+class TestABondThatTurnsIn:
+
+    def testEachAlloyIsWhatTheClosedFormSays(self, tmp_path):
+
+        # The liner stops 20 mm short of the end, and all of the ring there is the jacket's
+        ends, channels = 0.75 * length, copies * np.pi * channelRadius**2
+        corners = [(-5.0, bondRadius), (ends, bondRadius), (ends, 20.0), (-5.0, 20.0)]
+        bond = Revolved('bond', [(np.array([a[0], b[0]]), np.array([a[1], b[1]])) for a, b in zip(corners, corners[1:] + corners[:1])])
+        bodies = replace(throughChannels(channelRadius, copies), name = 'turned', bond = bond, alloys = alloys)
+        liner, jacket = fusedPart.buildPart(bodies, os.path.join(str(tmp_path), 'turned'))['alloys']['solids']
+        inner = (np.pi * (bondRadius**2 - innerRadius**2) - channels) * ends
+        assert liner['volume_mm3'] == pytest.approx(inner, rel = 1e-6)
+        assert jacket['volume_mm3'] == pytest.approx((np.pi * (outerRadius**2 - innerRadius**2) - channels) * length - inner, rel = 1e-6)
+        assert liner['eulerCharacteristics'] == jacket['eulerCharacteristics'] == [-2 * copies]
+
+    def testGrownItMovesOutAtItsEndsToo(self):
+
+        bond = bondAt([bondRadius, bondRadius])
+        grown = partAlloys._grown(bond, 0.2)
+        assert partAlloys._reach(grown) == pytest.approx((-5.2, length + 5.2))
+        assert max(float(np.max(radial)) for _, radial in grown.pieces) == pytest.approx(bondRadius + 0.2)
+        assert min(float(np.min(radial)) for _, radial in grown.pieces) == 20.0
+
+@needsKernels
 class TestItsFaults:
 
     def testAJacketInTwoPiecesIsRefused(self, tmp_path):
@@ -147,7 +173,7 @@ def engine(tmp_path_factory):
     from testDefectGuards import runConfiguration
 
     return runConfiguration(tmp_path_factory.mktemp('alloyEngine'), export = True, fusedPart = True, **ENGINE,
-                            shellMaterial = 'Inconel 718 deposited', closeoutThickness = 0.001)
+                            shellMaterial = 'Inconel 718 deposited', closeoutThickness = 0.001, injectorFlange = True)
 
 class TestAnEngine:
 
@@ -160,6 +186,32 @@ class TestAnEngine:
         assert liner['volume_mm3'] + jacket['volume_mm3'] == pytest.approx(report['volume_mm3'], rel = 1e-5)
         assert abs(liner['volumeDifference']) < 1e-3 and abs(jacket['volumeDifference']) < 1e-3
         assert report['print']['body'] == 'liner' and all(network['drains'] for network in report['print']['networks'])
+
+    def testTheBondTurnsInBehindTheNeck(self, engine):
+
+        flange = engine.interfaceFlanges['injector']
+        (outward, place), = bondTurns(engine)
+        assert outward == 1.0 and 0.0 < -flange.root - place <= flange.joint.ring.hubSmall + 1e-9
+        assert partAlloys._reach(fusedPart.partBodies(engine, 'guardPart').bond)[1] == pytest.approx(1e3 * place, abs = 1e-6)
+        places, bonded = 1e3 * np.column_stack(interfaceCurve(engine, beyond = 0.1)).T * [[-1.0], [1.0]]
+        rising = np.argsort(places)
+        line, turns = (places[rising], bonded[rising]), bondTurns(engine)
+        # Everything of the flange but the gas side it runs along stands outside the liner
+        for axial, radial in flange.path[1:]:
+            assert np.diag(_outsideLiner(-1e3 * np.asarray(axial), 1e3 * np.asarray(radial), *line, turns)).min() > 0.0
+        # So does the neck, though its metal is under the bond's own line
+        across = 1e3 * place + np.array([-2.0, -0.1, 0.1, 2.0])
+        under = np.array([np.interp(across, *line).min() - 5.0])
+        assert (_outsideLiner(across, under, *line, [])[:, 0] <= -5.0).all()
+        assert _outsideLiner(across, under, *line, turns)[1:, 0] == pytest.approx([-0.1, 0.1, 2.0])
+
+    def testNoCollarTurnsIt(self, engine, monkeypatch):
+
+        monkeypatch.setitem(engine.interfaceFlanges, 'injector', replace(engine.interfaceFlanges['injector'], root = None))
+        assert bondTurns(engine) == []
+        monkeypatch.undo()
+        monkeypatch.setattr(engine, 'shellMaterial', None)
+        assert bondTurns(engine) == []
 
     def testItsMarginsReadBothAlloys(self, engine):
 
@@ -188,11 +240,13 @@ class TestAnEngine:
     def testWhatChordsLeaveInTheChannelsFallsWithTheChord(self, engine):
 
         # Polygons in the channels leave the mesh's liner metal the exact one lacks, which a second mesh takes out
-        bodies, shares = fusedPart.partBodies(engine, 'guardPart'), []
+        report = engine.fusedPartReport
+        exact = report['alloys']['solids'][0]['volume_mm3'] / report['volume_mm3']
+        bodies, over = fusedPart.partBodies(engine, 'guardPart'), []
         for chord in (0.04, 0.02, 0.01):
             mesh = fusedPart.checkedMesh(bodies, chord = chord)
             liner, _ = mesh.part.split(partAlloys._meshBond(mesh, bodies.bond))
-            shares.append(float(liner.volume()) / mesh.volume)
-        assert shares[0] - shares[1] == pytest.approx(2.0 * (shares[1] - shares[2]), rel = 0.05)
-        report = engine.fusedPartReport
-        assert 2.0 * shares[2] - shares[1] == pytest.approx(report['alloys']['solids'][0]['volume_mm3'] / report['volume_mm3'], rel = 1e-3)
+            over.append(float(liner.volume()) / mesh.volume - exact)
+        # A whole number of sides goes into each circle, which takes a little off the factor of two
+        assert over[2] > 0.0 and all(1.6 < wide / fine < 2.2 for wide, fine in zip(over, over[1:]))
+        assert abs(2.0 * over[2] - over[1]) < 0.4 * over[2] and over[2] < 2e-3 * exact

@@ -7,8 +7,9 @@ The fused part of an engine with a jacket of a second alloy (`bimetalJacket`), p
 The part is fused and checked as one solid first (`fusedPart.buildPart`), since what the bond divides changes none of its
 surfaces. It is then divided along the bond, a surface of revolution at the closeout's outer face. Everything nearer the axis is
 the liner's alloy and everything outside is the jacket's. Past both ends of the jacketed wall the bond runs on straight, as a
-turned face would, so a channel that climbs to its volute leaves the liner through that face and carries on in the jacket. The
-STEP file then holds two solids, each a product named for its alloy, which meet face to face along the bond.
+turned face would, so a channel that climbs to its volute leaves the liner through that face and carries on in the jacket. At an
+end with a flange on a neck it turns in to the gas side behind the neck (`bimetalJacket.bondTurns`), so the neck and its ring
+are the jacket's. The STEP file then holds two solids, each a product named for its alloy, which meet face to face along the bond.
 
 **The checks.** The mesh kernel divides its part along the same surface, and the exact kernel's two solids are held to it:
 
@@ -44,7 +45,7 @@ from dataclasses import replace
 import numpy as np
 
 # Local imports
-from .bimetalJacket import interfaceCurve
+from .bimetalJacket import bondTurns, interfaceCurve
 from .errors import FusedPartError
 from .fusedPart import (ExactPart, PartBodies, Revolved, Swept, _isValid, _segments, _shapesOf, checkedMesh, exactSurfaces,
                         meshSurfaces, readStep, refinedUntil, revolvedMesh, shortened, sizesOf)
@@ -52,6 +53,7 @@ from .fusedPart import (ExactPart, PartBodies, Revolved, Swept, _isValid, _segme
 __all__ = ['bondBody', 'linerPart', 'partByAlloy']
 
 bondReach = 5.0         # [mm] the bond runs past the metal at either end
+bondStep = 1e-3         # [mm] no two points of its line stand closer than this along the axis
 seamsTried = 4          # [-] places round the axis the bond's seam is tried at
 fillsTolerance = 1e-5   # [-] of the part's volume, between it and the two solids together
 shareTolerance = 1e-3   # [-] of each solid's volume, between its share of the part in the two kernels, less what chords account for
@@ -65,7 +67,8 @@ def bondBody(nozzle, metal: list) -> Revolved:
 
     '''
 
-    Everything nearer the axis than the bond, as a solid of revolution that reaches past the part's metal at both ends.
+    Everything nearer the axis than the bond, as a solid of revolution that reaches past the part's metal at both ends, or as far as
+    the bond turns in to the gas.
 
     Parameters:
     -----------
@@ -88,6 +91,9 @@ def bondBody(nozzle, metal: list) -> Revolved:
     places = np.concatenate([*(np.ravel(piece[0]) for body in revolved for piece in body.pieces),
                              *(body.grid[..., 0].ravel() for body in metal if isinstance(body, Swept))])
     low, high = float(places.min()) - bondReach, float(places.max()) + bondReach
+    for outward, place in bondTurns(nozzle):
+        low, high = (low, 1e3 * place) if outward > 0.0 else (1e3 * place, high)
+    line = line[(line[:, 0] > low + bondStep) & (line[:, 0] < high - bondStep)]
     ends = []
     for end, inside, reach in ((line[0], line[1], low), (line[-1], line[-2], high)):
         slope = (end[1] - inside[1]) / (end[0] - inside[0])
@@ -104,11 +110,17 @@ def bondBody(nozzle, metal: list) -> Revolved:
 
 def _grown(bond: Revolved, by: float) -> Revolved:
 
-    '''The solid with its outer face moved off the axis.'''
+    '''The solid with its outer face moved off the axis and its two ends moved out.'''
 
-    bottom = min(float(np.min(radial)) for _, radial in bond.pieces)
-    return replace(bond, pieces = [(axial, np.where(np.asarray(radial) > bottom, np.asarray(radial) + by, radial))
-                                   for axial, radial in bond.pieces])
+    bottom, (low, high) = min(float(np.min(radial)) for _, radial in bond.pieces), _reach(bond)
+    return replace(bond, pieces = [(axial + by * ((np.asarray(axial) == high) * 1.0 - (np.asarray(axial) == low)),
+                                    np.where(np.asarray(radial) > bottom, np.asarray(radial) + by, radial)) for axial, radial in bond.pieces])
+
+def _reach(bond: Revolved) -> tuple:
+
+    '''The stretch of the axis it stands on, (low, high) [mm].'''
+
+    return min(float(np.min(axial)) for axial, _ in bond.pieces), max(float(np.max(axial)) for axial, _ in bond.pieces)
 
 #----------------------------------------------------------------------#
 # -- Dividing -- #
@@ -146,9 +158,11 @@ def _over(solid, bond: Revolved) -> float:
     from OCP.TopoDS import TopoDS
 
     points = [BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)) for vertex in _shapesOf(solid, TopAbs_VERTEX)]
-    # The outline's first three pieces are the bond itself
+    # The outline's first three pieces are the bond itself, and past an end it turns in at everything is the jacket's
     axial, radial = (np.concatenate([piece[k] for piece in bond.pieces[:3]]) for k in (0, 1))
-    return float(np.mean([math.hypot(point.Y(), point.Z()) - np.interp(point.X(), axial, radial) for point in points]))
+    low, high = _reach(bond)
+    return float(np.mean([max(math.hypot(point.Y(), point.Z()) - np.interp(point.X(), axial, radial), point.X() - high, low - point.X())
+                          for point in points]))
 
 def _write(solids: list, names: list, path: str) -> None:
 

@@ -63,6 +63,7 @@ since the coolant can be at pressure with no gas in the chamber.
 **The strengths.** The hot wall at its metal's temperature over the cooled length, and everything else at the warmest of the
 coolant and room temperature, where the part is proof tested. With a jacket of a second alloy (`bimetalJacket`) the metal under the
 bond has the liner's strength, the metal over it the jacket's, and the bond itself what joints of the two have been measured to hold.
+Past an end where the bond turns in behind a flange's neck all of it is the jacket's.
 
 **What is left out:** heat, which is self-equilibrated and does not move a limit; the ribs splitting along the channels, which is
 the ribs' check (`jacketRibs`); and the stress a sharp corner gathers, which matters to fatigue.
@@ -96,7 +97,7 @@ import numpy as np
 from scipy.optimize import linprog
 
 # Local imports
-from .bimetalJacket import interfaceCurve
+from .bimetalJacket import bondTurns, interfaceCurve
 from .materials import bondStrength
 from .structuralMargins import Margin, pressureFactor, ringLoads, strengths, worst
 
@@ -977,6 +978,28 @@ def mouthSections(nozzle, side: str, count: int = clockings) -> list:
 # -- The margins -- #
 #----------------------------------------------------------------------#
 
+def _outsideLiner(axial: np.ndarray, radial: np.ndarray, places: np.ndarray, bonded: np.ndarray, turns: list) -> np.ndarray:
+
+    '''
+
+    How far each cell of a section stands outside the liner [mm], negative in it. The liner ends where the bond turns in.
+
+    Parameters:
+    -----------
+    axial, radial : numpy.ndarray
+        The columns' and rows' places [mm], the first along the export frame's X.
+    places, bonded : numpy.ndarray
+        The bond's line [mm], its places rising.
+    turns : list
+        Of `bimetalJacket.bondTurns`.
+
+    '''
+
+    over = radial[None, :] - np.interp(axial, places, bonded)[:, None]
+    for outward, stop in turns:
+        over = np.maximum(over, outward * (axial - 1e3 * stop)[:, None])
+    return over
+
 def mouthMargins(nozzle, side: str, sections: list | None = None, strength: float | None = None) -> tuple | None:
 
     '''
@@ -1024,8 +1047,8 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
         outer = strengths(loads['shellMaterial'], loads['shellTemperature'])
         held = bondStrength(loads['material'], loads['shellMaterial'], loads['shellTemperature'])
         places, bonded = 1e3 * np.column_stack(interfaceCurve(nozzle, beyond = 0.1)).T * [[-1.0], [1.0]]
-        turn = np.argsort(places)
-        places, bonded = places[turn], bonded[turn]
+        rising = np.argsort(places)
+        places, bonded, turns = places[rising], bonded[rising], bondTurns(nozzle)
 
     def least(k: int) -> tuple:
 
@@ -1039,7 +1062,7 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
             wall = np.interp(section.axial, stations, [entry[k] for entry in warm])
             field = 1e-6 * np.where(heated[:, None] & (section.radial[None, :] < inner[:, None]), wall[:, None], cold[k])
             if bonded is not None:
-                over = section.radial[None, :] - np.interp(section.axial, places, bonded)[:, None]
+                over = _outsideLiner(section.axial, section.radial, places, bonded, turns)
                 field = np.where(over > 0.0, 1e-6 * outer[k], field)
                 if held is not None:
                     # The bond is the cell it runs through
