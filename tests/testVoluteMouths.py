@@ -19,13 +19,15 @@ import dataclasses
 import json
 import math
 import os
+import tracemalloc
 
 import numpy as np
 import pytest
 from scipy.optimize import minimize
 
-from NOVA import voluteMouths
+from NOVA import fusedPart, voluteMouths
 from NOVA.errors import InvalidInputError
+from NOVA.exports import exportFrame, voluteArrays
 from NOVA.geometryTools import parallelOffset
 from NOVA.voluteMouths import MouthSection, _Arch, _fromEither, _mirrored, _Surfaces, leastOpening, leastSplit, openedRound
 from testDefectGuards import runConfiguration
@@ -543,6 +545,24 @@ class TestTheWidthsRoundTheAxis:
 
         assert not openedRound([], 30, self.axial, self.radial).any()
 
+    def testAPassageIsTheSameTakenAFewCellsAtATime(self, monkeypatch):
+
+        whole = openedRound([tube(50.0, 2.0, 0.05)], 30, self.axial, self.radial)
+        monkeypatch.setattr(voluteMouths, 'atOnce', 40)
+        assert np.array_equal(openedRound([tube(50.0, 2.0, 0.05)], 30, self.axial, self.radial), whole)
+
+    def testAWideFinelyDrawnPassageTakesNoMoreMemory(self):
+
+        # 30 mm across with 360 points round it, on cells of 0.1 mm: its pieces reach ten million cells between them
+        axial, radial = np.arange(-4.95, 5.0, 0.1), np.arange(284.05, 316.0, 0.1)
+        tracemalloc.start()
+        try:
+            opened = openedRound([tube(300.0, 15.0)], 60, axial, radial)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert opened[:, np.abs(radial - 300.0) < 14.0].all() and peak < 4e8
+
 #----------------------------------------------------------------------#
 # -- On an engine -- #
 #----------------------------------------------------------------------#
@@ -658,8 +678,7 @@ class TestOnAnEngine:
         thicker.checkVoluteMouths()
         before, after = mouths(engine), mouths(thicker)
         assert after['outlet volute', 'yield'].value > before['outlet volute', 'yield'].value + 0.1
-        # The aft climb's wall stands on the gas wall at the tear already, which leaves it little room to thicken
-        assert after['inlet volute', 'yield'].value == pytest.approx(before['inlet volute', 'yield'].value, abs = 0.05)
+        assert after['inlet volute', 'yield'].value > before['inlet volute', 'yield'].value + 0.1
 
     @pytest.mark.parametrize('side', ['inlet', 'outlet'])
     def testNeitherTheOutlinesPointsNorTheCellsSetTheMargin(self, engine, side, monkeypatch):
@@ -672,6 +691,55 @@ class TestOnAnEngine:
         monkeypatch.setattr(voluteMouths, 'cellsThroughWall', 8)
         for margin, again in zip(margins, voluteMouths.mouthMargins(engine, side, voluteMouths.mouthSections(engine, side, 2))[0]):
             assert again.value == pytest.approx(margin.value, abs = 0.02)
+
+    @pytest.mark.parametrize('side', ['inlet', 'outlet'])
+    def testTheSectionHoldsAllTheMetalUnderTheScroll(self, engine, side):
+
+        # The hot wall goes on inward past the scroll, and a raster that started higher would cut it off
+        jacket = -1e3 * np.asarray(engine.xRegenNozzleTrimmed)
+        for section in voluteMouths.mouthSections(engine, side, 2):
+            # The scroll's larger sections reach past the jacket's end, where a smaller one leaves its columns empty
+            along = (section.axial > jacket.min()) & (section.axial < jacket.max())
+            assert section.metal[along].any(axis = 1).all()
+            assert not section.metal[:, 0].any() and not section.metal[:, -1].any()
+
+    def testTheLowestOfAnOutlineIsFoundBetweenItsCorners(self):
+
+        square = np.array([(0.0, 10.0), (100.0, 60.0), (100.0, 90.0), (0.0, 90.0)])
+        assert voluteMouths._lowest(square, 20.0, 40.0) == pytest.approx(20.0)
+        assert voluteMouths._lowest(square, -10.0, 40.0) == pytest.approx(10.0)
+        assert voluteMouths._lowest(square, 200.0, 300.0) == math.inf
+
+    @pytest.mark.parametrize('side', ['inlet', 'outlet'])
+    def testTheJacketIsReadOnTheCurveThroughItsStations(self, engine, side, monkeypatch):
+
+        '''The scroll on a jacket whose outside is a sine, its stations 10 mm apart: the metal beside the scroll is as thick as the
+        sine, which stands up to 0.8 mm off the straight lines between them.'''
+
+        jacket = -1e3 * np.asarray(engine.xRegenNozzleTrimmed)
+        low, high, inside = jacket.min(), jacket.max(), 0.9e3 * float(np.min(engine.rRegenNozzleTrimmed))
+        shell = np.stack(exportFrame(*voluteArrays(engine, f'{side.capitalize()}VoluteShell')))
+        middle = float(np.hypot(shell[1], shell[2]).max()) - 12.0
+
+        def outside(axial: np.ndarray) -> np.ndarray:
+
+            return middle + 6.0 * np.sin(2.0 * math.pi * axial / 60.0)
+
+        stations = np.linspace(low, high, int(round((high - low) / 10.0)) + 1)
+        gasSide = (np.array([high, low]), np.array([inside, inside]))
+        pieces = [gasSide, (np.array([low, low]), np.array([inside, outside(low)])), (stations, outside(stations)),
+                  (np.array([high, high]), np.array([outside(high), inside]))]
+        monkeypatch.setattr(fusedPart, 'jacketSection', lambda nozzle: (pieces, pieces, {}))
+        monkeypatch.setattr(fusedPart, 'pitchPassages', lambda nozzle: [])
+        section = voluteMouths.mouthSections(engine, side, 1)[0]
+        cell = section.axial[1] - section.axial[0]
+        beside = (section.axial < section.shell[:, 0].min() - cell) | (section.axial > section.shell[:, 0].max() + cell)
+        beside &= (section.axial > low + cell) & (section.axial < high - cell)
+        thick = (section.metal / (2.0 * math.pi / engine.nChannel * section.radial)).sum(axis = 1)[beside] * cell
+        axial = section.axial[beside]
+        chords = np.interp(axial, stations, outside(stations))
+        assert beside.sum() > 20 and np.abs(chords - outside(axial)).max() > 0.4
+        assert np.abs(thick - (outside(axial) - inside)).max() < 0.1
 
     def testAMouthUnderItsLoadIsWarnedOf(self, engine):
 
@@ -704,10 +772,10 @@ class TestAgainstTheSlices:
 
         ratios = {tuple(entry[key] for key in ('engine', 'side', 'heldBy', 'inputs', 'clocking_deg')): entry['checked'] / entry['solved']
                   for entry in compared['slices']}
-        assert len(ratios) == 28 and 0.765 < min(ratios.values()) and max(ratios.values()) < 1.005
+        assert len(ratios) == 28 and 0.745 < min(ratios.values()) and max(ratios.values()) < 1.0
         # What resists the shipped outlet with no flange is nearly half its scroll's fold, with the pressure's tension in it
         bare = [ratio for key, ratio in ratios.items() if key[:3] == ('NOVANozzle', 'outlet', 'neck')]
-        assert len(bare) == 3 and min(bare) > 0.98
+        assert len(bare) == 3 and min(bare) > 0.965
 
     def testTheWeakestPlaceOfEachScroll(self, compared):
 
@@ -719,7 +787,7 @@ class TestAgainstTheSlices:
         for found in stretches.values():
             solved, checked = (min(found, key = lambda entry: entry[key]) for key in ('solved', 'checked'))
             # A rib cannot draw in along the cut as it parts, so it resists more than the plain tension the check counts
-            least = 0.81 if checked['way'] == 'spreading' else 0.835
+            least = 0.80 if checked['way'] == 'spreading' else 0.82
             assert least < checked['checked'] / solved['solved'] < 1.0
 
     def testEveryEngineAsItShipsHoldsByTheSolverToo(self, compared):
@@ -728,7 +796,7 @@ class TestAgainstTheSlices:
         shipped = [entry for entry in compared['slices'] if entry['inputs'] == 'example']
         assert {(entry['engine'], entry['side']) for entry in shipped} == {
             ('novaSinglePass', 'inlet'), ('novaSinglePass', 'outlet'), ('methaloxBooster', 'outlet'), ('NOVANozzle', 'outlet')}
-        assert min(entry['solved'] for entry in shipped) > 1.4 and min(entry['checked'] for entry in shipped) > 1.2
+        assert min(entry['solved'] for entry in shipped) > 1.4 and min(entry['checked'] for entry in shipped) > 1.18
         thin = [entry for entry in compared['slices'] if entry['inputs'] == 'thin' and entry['clocking_deg'] == 30]
         assert len(thin) == 4 and max(entry['solved'] for entry in thin) < 1.0
 

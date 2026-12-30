@@ -48,9 +48,10 @@ of each.
 
 **The section.** It is read off the bodies the run draws: the jacket's outline with its shroud and its flange, the scroll's shell
 and bore at each clocking, a port collar, and the passages of one pitch, whose width at each place is measured round the axis. So
-a leaning channel, two channels a pitch and a rib between circles all count as drawn. The fillets are left out, which errs to the
-safe side. The scroll is drawn with 40 points round it, so its outlines are read a raster cell at a time between them. Finer
-cells, clockings, tears and sections of the wall each move the examples' and the shipped engine's margins by 0.01 at the most.
+a leaning channel, two channels a pitch and a rib between circles all count as drawn. Each is read on the curve both kernels draw
+through its stations (`fusedPart.drawnPieces`, `fusedPart.drawnGrid`), which stands up to 0.5 mm off the straight lines between them
+at the shipped engine's inlet. The fillets are left out, which errs to the safe side. Finer curves, cells, clockings, tears and
+sections of the wall each move the examples' and the shipped engine's margins by 0.01 at the most.
 
 **What holds the part.** Where the injector's or the extension's flange is drawn, its metal is in the section. Where none is, the
 gas side is taken to run on as a neck, as whatever joins the part there would, and the scroll and the climb hang free of it. No
@@ -73,8 +74,8 @@ the ribs' check (`jacketRibs`); and the stress a sharp corner gathers, which mat
 ----------------------------------------------------------------------
 
 **Cross-checked, not validated.** Finite elements took 28 slices of the fused part to collapse, round four scrolls of three
-engines and with each way of holding them (`validation/partCut`). The check gives 0.77 to 1.00 of the load each collapses at, with
-one strength for all the metal, and 0.82 to 1.00 where each scroll is weakest. Meshes finer at the mouth take up to 4 percent off the
+engines and with each way of holding them (`validation/partCut`). The check gives 0.75 to 0.98 of the load each collapses at, with
+one strength for all the metal, and 0.80 to 0.98 where each scroll is weakest. Meshes finer at the mouth take up to 4 percent off the
 solution's load.
 
 What puts it under is mostly the ribs. As a rib parts it cannot draw in along the cut, so it resists up to 2 / sqrt(3) times the plain
@@ -99,6 +100,7 @@ from scipy.optimize import linprog
 # Local imports
 from .bimetalJacket import bondTurns, interfaceCurve
 from .materials import bondStrength
+from .stepWriter import gridCloses
 from .structuralMargins import Margin, pressureFactor, ringLoads, strengths, worst
 
 __all__ = ['MouthSection', 'Split', 'checkVoluteMouths', 'leastOpening', 'leastSplit', 'mouthMargins', 'mouthSections', 'openedRound']
@@ -113,7 +115,8 @@ coarseStep = 4              # [-] cells between the tears tried first
 hingesTried = 12            # [-] places across a row a hinge is tried at first
 sectionsTried = 41          # [-] sections of a scroll's wall that are held to its limit
 chordsTaken = 8             # [-] straight lines the limit under tension and bending is taken as
-passages = ('Channel', 'ChannelDown', 'ChannelSplitA', 'ChannelSplitB', 'ReturnBend', 'InletPort')
+drawnTo = 0.01              # [-] of a raster cell, how far the straight lines a body is read by may lie off its surface
+atOnce = 500000             # [-] cells a passage's pieces are held against at a time
 
 @dataclass(frozen = True)
 class Split:
@@ -821,20 +824,25 @@ def _spans(tube: np.ndarray, axial: np.ndarray, radial: np.ndarray) -> tuple:
     last = [np.clip(np.floor((corners[..., k].max(axis = 1) - line[0]) / cell).astype(int), -1, len(line) - 1)
             for k, line in ((0, axial), (1, radial))]
     wide, tall = np.maximum(last[0] - first[0] + 1, 0), np.maximum(last[1] - first[1] + 1, 0)
-    each = np.repeat(np.arange(len(corners)), wide * tall)
-    within = np.arange(len(each)) - np.repeat(np.cumsum(wide * tall) - wide * tall, wide * tall)
-    i, j = first[0][each] + within // np.maximum(tall[each], 1), first[1][each] + within % np.maximum(tall[each], 1)
-    share = slopes[each, :, 0] * (axial[i] - corners[each, 0, 0])[:, None] + slopes[each, :, 1] * (radial[j] - corners[each, 0, 1])[:, None]
-    share[:, 0] += 1.0
-    rise = slopes[each, :, 2]
-    with np.errstate(divide = 'ignore', invalid = 'ignore'):
-        bound = -share / rise
-    starts = np.where(rise > 1e-12, bound, -np.inf).max(axis = 1)
-    stops = np.where(rise < -1e-12, bound, np.inf).min(axis = 1)
-    inside = (stops >= starts) & np.all((np.abs(rise) > 1e-12) | (share >= -1e-9), axis = 1)
-    i, j, base = i[inside], j[inside], corners[each[inside], 0, 2]
-    np.minimum.at(low, (i, j), base + starts[inside])
-    np.maximum.at(high, (i, j), base + stops[inside])
+    cells = wide * tall
+    # Pieces that reach no cell are passed over, and the rest taken so many cells at a time
+    some = np.nonzero(cells)[0]
+    for block in np.split(some, np.nonzero(np.diff(np.cumsum(cells[some]) // atOnce))[0] + 1) if len(some) else ():
+        each = np.repeat(block, cells[block])
+        within = np.arange(len(each)) - np.repeat(np.cumsum(cells[block]) - cells[block], cells[block])
+        i, j = first[0][each] + within // tall[each], first[1][each] + within % tall[each]
+        share = (slopes[each, :, 0] * (axial[i] - corners[each, 0, 0])[:, None]
+                 + slopes[each, :, 1] * (radial[j] - corners[each, 0, 1])[:, None])
+        share[:, 0] += 1.0
+        rise = slopes[each, :, 2]
+        with np.errstate(divide = 'ignore', invalid = 'ignore'):
+            bound = -share / rise
+        starts = np.where(rise > 1e-12, bound, -np.inf).max(axis = 1)
+        stops = np.where(rise < -1e-12, bound, np.inf).min(axis = 1)
+        inside = (stops >= starts) & np.all((np.abs(rise) > 1e-12) | (share >= -1e-9), axis = 1)
+        i, j, base = i[inside], j[inside], corners[each[inside], 0, 2]
+        np.minimum.at(low, (i, j), base + starts[inside])
+        np.maximum.at(high, (i, j), base + stops[inside])
     empty = low > high
     low[empty], high[empty] = np.nan, np.nan
     return low, high, middle
@@ -883,6 +891,18 @@ def _share(polygon: np.ndarray, axial: np.ndarray, radial: np.ndarray) -> np.nda
     fine = _filled(polygon, np.array([axial[0], radial[0]]) - 0.5 * cell, (finerBy * len(axial), finerBy * len(radial)), cell / finerBy)
     return fine.reshape(len(axial), finerBy, len(radial), finerBy).mean(axis = (1, 3))
 
+def _lowest(polygon: np.ndarray, low: float, high: float) -> float:
+
+    '''The least radius of a closed polygon between two places along the axis, infinite where it has none there.'''
+
+    start, stop = polygon, np.roll(polygon, -1, axis = 0)
+    within = [start[(start[:, 0] >= low) & (start[:, 0] <= high), 1]]
+    for place in (low, high):
+        across = (start[:, 0] < place) != (stop[:, 0] < place)
+        a, b = start[across], stop[across]
+        within.append(a[:, 1] + (place - a[:, 0]) / (b[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]))
+    return float(np.concatenate(within).min(initial = np.inf))
+
 def mouthSections(nozzle, side: str, count: int = clockings) -> list:
 
     '''
@@ -907,36 +927,47 @@ def mouthSections(nozzle, side: str, count: int = clockings) -> list:
 
     '''
 
-    from .exports import exportFrame, voluteArrays
-    from .fusedPart import jacketSection
+    from .exports import exportFrame, voluteArrays, voluteSectionDegree
+    from .fusedPart import Swept, drawnGrid, drawnOutline, jacketSection, pitchPassages
     from .interfaceFlanges import ENDS, _GasLine, joinFlange
 
-    def grid(body: str) -> np.ndarray:
-
-        return np.stack(exportFrame(*voluteArrays(nozzle, body)), axis = -1)
-
-    bore, shell = grid(f'{side.capitalize()}Volute'), grid(f'{side.capitalize()}VoluteShell')
     hotWall = 1e3 * float(nozzle.hotWallThickness)
     cell = hotWall / cellsThroughWall
+
+    def scroll(body: str) -> np.ndarray:
+
+        '''A volute's bore or shell at the sections it was built by, (sections, points round each, 3), the first not repeated.'''
+
+        name = f'{side.capitalize()}{body}'
+        given = np.stack(exportFrame(*voluteArrays(nozzle, name)), axis = -1).transpose(1, 0, 2)
+        ring = gridCloses(given, axis = 1, tolerance = 1e-3)
+        drawn = drawnGrid(Swept(name, given, voluteSectionDegree(nozzle, side.capitalize()), ring = ring), None, drawnTo * cell, True)
+        return drawn.transpose(1, 0, 2)
+
+    bore, shell = scroll('Volute'), scroll('VoluteShell')
     jacket = -1e3 * np.asarray(nozzle.xRegenNozzleTrimmed, dtype = float)
     wall = 1e3 * np.asarray(nozzle.rRegenNozzleTrimmed, dtype = float)
     depth = 1e3 * float(np.max(nozzle.channelDepthTrimmed))
     _, joined, others = jacketSection(nozzle)
-    bodies = [np.vstack([np.column_stack(piece)[:-1] for piece in outline])
+    bodies = [drawnOutline(outline, drawnTo * cell)
               for outline in (joined, others.get(f'{side}CollarOutline')) if outline is not None]
     flanged = joined
     for end, flange in (getattr(nozzle, 'interfaceFlanges', None) or {}).items():
         flanged = joinFlange(flanged, [(-1e3 * a, 1e3 * b) for a, b in flange.path], ENDS[end])
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
     copies = int(circuit.up.channelCount if circuit is not None else nozzle.nChannel)
-    tubes = [grid(body) for body in passages if np.size(getattr(nozzle, f'x{body}', None)) > 1]
-    if np.size(getattr(nozzle, 'xReturnBend', None)) > 1:
-        # A bend runs out along one channel and back along the next, so it is read as its two halves
-        bend = tubes.pop([body for body in passages if np.size(getattr(nozzle, f'x{body}', None)) > 1].index('ReturnBend'))
-        half = bend.shape[1] // 2
-        tubes += [bend[:, :half + 1], bend[:, half:]]
+    tubes = []
+    for body in pitchPassages(nozzle):
+        tube = drawnGrid(body, None, drawnTo * cell)
+        if body.name == 'return bend':
+            # A bend runs out along one channel and back along the next, so it is read as its two halves
+            crest = body.grid[:-1, body.grid.shape[1] // 2].mean(axis = 0)
+            half = int(np.argmin(np.linalg.norm(tube.mean(axis = 0) - crest, axis = 1)))
+            tubes += [tube[:, :half + 1], tube[:, half:]]
+        else:
+            tubes.append(tube)
     found = []
-    places = np.unique(np.linspace(0, len(bore) - 1, count + 1).astype(int)[:-1])
+    places = np.unique(np.linspace(0, len(bore), count + 1).astype(int)[:-1])
 
     def within(axial: np.ndarray) -> tuple:
 
@@ -948,7 +979,7 @@ def mouthSections(nozzle, side: str, count: int = clockings) -> list:
 
     low, high = within(shell[..., 0])
     axial = np.arange(low, high, cell) + 0.5 * cell
-    floor = min(float(outline[:, 1][(outline[:, 0] > low) & (outline[:, 0] < high)].min(initial = wall.max())) for outline in bodies)
+    floor = min(_lowest(outline, low, high) for outline in bodies)
     top = float(np.hypot(shell[..., 1], shell[..., 2]).max())
     radial = np.arange(floor - 2.0 * cell, top + 2.0 * cell, cell) + 0.5 * cell
     opened = openedRound(tubes, copies, axial, radial)
@@ -960,7 +991,7 @@ def mouthSections(nozzle, side: str, count: int = clockings) -> list:
     starts = np.where(gasSide, 0, np.clip(np.searchsorted(radial, gas + neckThickness * hotWall), 0, len(radial) - 1))
     ring = np.zeros_like(solid)
     if flanged is not joined:
-        ring = _share(np.vstack([np.column_stack(piece)[:-1] for piece in flanged]), axial, radial)
+        ring = _share(drawnOutline(flanged, drawnTo * cell), axial, radial)
     pitch = 2.0 * math.pi / copies
     for k in places:
         rings = [np.column_stack([body[k, :, 0], np.hypot(body[k, :, 1], body[k, :, 2])]) for body in (bore, shell)]
@@ -1025,6 +1056,8 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
 
     '''
 
+    from .fusedPart import drawnPieces
+
     loads = ringLoads(nozzle)
     if loads is None or getattr(nozzle, f'{side}Volute', None) is None or np.ndim(getattr(nozzle, 'xChannel', None)) != 2:
         return None
@@ -1046,7 +1079,10 @@ def mouthMargins(nozzle, side: str, sections: list | None = None, strength: floa
     if loads['shellMaterial'] and strength is None:
         outer = strengths(loads['shellMaterial'], loads['shellTemperature'])
         held = bondStrength(loads['material'], loads['shellMaterial'], loads['shellTemperature'])
-        places, bonded = 1e3 * np.column_stack(interfaceCurve(nozzle, beyond = 0.1)).T * [[-1.0], [1.0]]
+        line = 1e3 * np.column_stack(interfaceCurve(nozzle, beyond = 0.1)).T * [[-1.0], [1.0]]
+        # Drawn as the kernels divide the part: a curve over the stations and straight past them
+        (place, over), = drawnPieces([tuple(line[:, 1:-1])])
+        places, bonded = np.column_stack([line[:, 0], [place, over], line[:, -1]])
         rising = np.argsort(places)
         places, bonded, turns = places[rising], bonded[rising], bondTurns(nozzle)
 

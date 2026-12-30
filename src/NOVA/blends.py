@@ -10,18 +10,23 @@ its own that both kernels fuse with the metal before the passages are cut, so ne
 
 **The shape** is what a ball leaves as it rolls along the corner. Volute sections lie in planes through the nozzle's
 axis, so the ball beside a volute is stood in the plane of each section, touching the section and the jacket's outline.
-Beside a line it is stood in half planes through the line's axis, touching the line and the bodies in space. A fillet's
-section is the ball's arc, closed through one point buried in the metal past the corner. The arc runs into each surface
-at 5 degrees rather than tangent to it, which gives the kernels a crossing they can find. Its two edges end one to three
-hundredths of a millimeter under the surface, and its two buried sides run no shallower. In a narrow corner between curved
-surfaces no straight side does from there, and the edges go in deeper. An edge that came out between two stations would leave
-a slit, and a side a sealed pocket behind the face, so beside a volute the stations are as many as it takes to keep both in metal.
+Beside a line it is stood in half planes through the line's axis, touching the line and the bodies in space. Where the
+line is wider than the scroll it leaves, the corner runs down the scroll's side and no such plane cuts it square. There the
+ball is followed along the corner from place to place, and each section stands square to its way.
+
+A fillet's section is the ball's arc, closed through one point buried in the metal past the corner. The arc runs into each
+surface at 5 degrees rather than tangent to it, which gives the kernels a crossing they can find. Its two edges end one to
+three hundredths of a millimeter under the surface, and its two buried sides run no shallower. In a narrow corner between
+curved surfaces no straight side does from there, and the edges go in deeper. An edge that came out between two stations
+would leave a slit, and a side a sealed pocket behind the face. So beside a volute, and wherever the ball is followed, the
+stations are as many as it takes to keep both in metal.
 
 **Where the corner jumps** the fillet stops, with a flat end a step short of the place, and another starts past it. A flat of
 a volute that sinks through one of the jacket's lies for a moment in the same plane, and the corner goes from one end of it
 to the other all at once. There is no corner in between to round. A surface drawn across it would have to turn from one
 corner to the next within half a degree, which no spline does without buckling, and the exact kernel cannot close the
-curves a buckled face cuts. It stops as well where it would be a film under 0.03 mm thick.
+curves a buckled face cuts. A scroll's fillet stops as well where it would be a film under 0.03 mm thick. One that follows a
+line's corner stops where the ball meets a third face, as where a scroll's side comes down on the jacket.
 
 **The size** leaves no more than a set share of stress concentration, `blendStressFactor`. The factor is the greatest
 stress on the fillet over the nominal stress of a wall that stands on a thick body, pulled or bent, whichever is more.
@@ -49,13 +54,13 @@ with NASA-STD-5012C's 1.15 on strain and 4 on cycles.
 - the 5 degree crossing costs under 1 percent of the factor at a fillet of 0.2 of the wall, pulled, and 6 at one as large
   as the wall.
 
-The geometry is held to closed forms by tests/testBlends.py: a disk on a shaft, a tube on a plate and a round ring on a
-shaft. No strain measured on a filleted joint of a printed engine was found. The table's wall is straight and its load is
-even along the corner, so where the pressure bends what the wall stands on a fillet can carry more than the factor times
-the wall's nominal stress. A finite-element solution of the shipped engine's outlet (`validation/partCut`) has the line's
-crotch at 0.6 of that and the volute's forward fillet, on a 3 mm neck past the scroll, at 1.5. Thermal strain and the
-surface a printer leaves are not counted. Between a stop and the next start the corner is as sharp as the union leaves it,
-over 3 to 11 mm on the example engines, and neither the factor nor the life is counted there.
+The geometry is held to closed forms by tests/testBlends.py: a disk on a shaft, a tube on a plate, a round ring on a shaft
+and a tube wider than such a ring. No strain measured on a filleted joint of a printed engine was found. The table's wall is
+straight and its load is even along the corner, so where the pressure bends what the wall stands on a fillet can carry more
+than the factor times the wall's nominal stress. A finite-element solution of the shipped engine's outlet
+(`validation/partCut`) has the line's crotch at 0.6 of that and the volute's forward fillet, on a 3 mm neck past the scroll,
+at 1.5. Thermal strain and the surface a printer leaves are not counted. Between a stop and the next start the corner is as
+sharp as the union leaves it, over 3 to 11 mm on the example engines, and neither the factor nor the life is counted there.
 
 ----------------------------------------------------------------------
 
@@ -87,6 +92,13 @@ entryAngle = math.radians(5.0)      # [rad] at which a fillet runs into each sur
 arcPoints = 13                      # [-] across a fillet's face
 runOn = 0.12                        # [-] of the radius, how far the face goes on past each crossing, straight
 loopStations = 97                   # [-] round a line, the last on the first
+loopStep = 2.0                      # [mm] between two of them at most, where the ball is followed along the corner
+mostTurned = math.radians(8.0)      # [rad] a contact turns from one place of a ball that is followed to the next, short of a third face
+shortest = 0.01                     # [-] of its reach, the least step it is followed by
+mostSteps = 3000                    # [-] of those before it is taken not to come back
+stopShort = 0.25                    # [-] of its radius, how far from a third face its fillet ends
+slowest = 0.3                       # [-] of the ball's step, the least a point of a fillet's back or edges goes on by at a bend
+evenedOver = 8                      # [-] stations to either side of a bend those points are spread over at most
 dropped = 4.0                       # [-] of the usual step round a tube, a step no fillet follows. Those drawn take up to 2.7
 settledTo = 1e-3                    # [mm] how near a contact is found
 standsClear = 0.98                  # [-] of its reach, how far off the ground a rolled ball stands at least, in a hollow curve drawn as short edges
@@ -563,6 +575,101 @@ def _ahead(places: list, hints: list | None) -> np.ndarray | None:
         return places[-1] if places else None
     return 2.0 * places[-1] - places[-2]
 
+def _followed(start: np.ndarray, first, second, size: float) -> tuple:
+
+    '''
+
+    A ball's way along the corner between two bodies in space, from one place it rests at until it comes back there.
+
+    It goes a step along the line both contacts leave free and settles, and the step is as long as keeps either contact from turning
+    more than `mostTurned`. Where a contact turns more than that however short the step, the ball has met a third face.
+
+    Parameters:
+    -----------
+    start : numpy.ndarray
+        Its center at a place it rests at, or near one [mm].
+    first, second : callable
+        For each body, a function of points that gives their distance to it and the way off it.
+    size : float
+        The ball's radius [mm].
+
+    Returns:
+    --------
+    tuple
+        Its centers [mm], how far each contact turned from the one before to each, whichever turned more [rad], and which of them are
+        the first past a third face. The last center is the first.
+
+    Raises:
+    -------
+    BlendError
+        Where it comes to a place it cannot go on from, or does not come back.
+
+    '''
+
+    reach = size * math.cos(entryAngle)
+
+    def at(center: np.ndarray | None, seen: np.ndarray | None = None) -> tuple | None:
+
+        '''A center with the ways off the two bodies there, or as they are seen from a place beside it.'''
+
+        if center is None:
+            return None
+        seen = center if seen is None else seen
+        return center, first(seen[None])[1][0], second(seen[None])[1][0]
+
+    def turnOf(one: tuple, other: tuple) -> float:
+
+        return max(math.acos(float(np.clip(a @ b, -1.0, 1.0))) for a, b in zip(one[1:], other[1:]))
+
+    here = at(_settled(start, first, second, reach))
+    if here is None:
+        raise BlendError(f'no ball of {size:.1f} mm rests there')
+    centers, turned, past, step = [here[0]], [0.0], [False], 0.25 * reach
+    for _ in range(mostSteps):
+        way = np.cross(here[1], here[2])
+        way /= max(float(np.linalg.norm(way)), 1e-30)
+        while True:
+            found = at(_settled(here[0] + step * way, first, second, reach))
+            gone = np.inf if found is None else float(np.linalg.norm(found[0] - here[0]))
+            turn = math.pi if found is None else turnOf(here, found)
+            if 0.5 * step < gone < 1.5 * step and turn < mostTurned or step <= shortest * reach:
+                break
+            step = max(0.5 * step, shortest * reach)
+        if gone <= 0.5 * step:
+            # Held where it stands by the face ahead, which it goes on along
+            found = at(found[0], here[0] + step * way)
+            turn = turnOf(here, found)
+        if gone >= 1.5 * step or gone <= 0.5 * step and turn < mostTurned:
+            raise BlendError(f'a ball of {size:.1f} mm comes to a place it cannot roll on from')
+        centers.append(found[0])
+        turned.append(turn)
+        past.append(turn >= mostTurned)
+        # Back at the first, the ring closes on it
+        if len(centers) > 8 and np.linalg.norm(found[0] - centers[0]) < 1.5 * step:
+            centers[-1] = centers[0]
+            return np.array(centers), np.array(turned), np.array(past)
+        here, step = found, min(1.5 * step, longestStep) if turn < 0.5 * mostTurned else step
+    raise BlendError(f'a ball of {size:.1f} mm does not come back to where it started')
+
+def _spaced(centers: np.ndarray, turned: np.ndarray, closed: bool) -> np.ndarray:
+
+    '''
+
+    How many stations of a fillet a stretch of the ball's way takes, counted along it: one to every `loopStep`, and more where a
+    contact turns. Their spacing changes by no more than a third of the way between them, so the surface through them does not ring.
+
+    '''
+
+    along = np.append(0.0, np.cumsum(np.linalg.norm(np.diff(centers, axis = 0), axis = 1)))
+    rate = turned[1:] / np.maximum(np.diff(along), 1e-12)
+    spacing = np.minimum(loopStep, mostTurned / np.maximum(rate, 1e-12))
+    middle = 0.5 * (along[1:] + along[:-1])
+    apart = np.abs(middle[:, None] - middle)
+    if closed:
+        apart = np.minimum(apart, along[-1] - apart)
+    spacing = (spacing[None] + apart / 3.0).min(axis = 1)
+    return np.append(0.0, np.cumsum(np.diff(along) / spacing))
+
 def _arc(center: np.ndarray, first: np.ndarray, second: np.ndarray, radius: float) -> tuple:
 
     '''
@@ -907,7 +1014,7 @@ def cornerBlend(name: str, first: np.ndarray, second: np.ndarray, near: np.ndarr
     return Blend(f'{name} blend', radius, openAngle, np.array([float(wall)]), factor, limit, pieces = pieces, frame = frame,
                  length = 2.0 * math.pi * float(center[1]))
 
-def _sized(settings: BlendSettings, wall: np.ndarray, draw, most: float | None = None) -> tuple:
+def _sized(settings: BlendSettings, wall: np.ndarray, draw, most: float | None = None, start: np.ndarray | None = None) -> tuple:
 
     '''
 
@@ -925,6 +1032,8 @@ def _sized(settings: BlendSettings, wall: np.ndarray, draw, most: float | None =
         corner is open [rad] and the places the ball stands at in each section's own plane.
     most : float | None
         The largest there is room for [mm].
+    start : numpy.ndarray | None
+        Radii near the right ones [mm], where they are known.
 
     Returns:
     --------
@@ -944,8 +1053,8 @@ def _sized(settings: BlendSettings, wall: np.ndarray, draw, most: float | None =
 
             return max(radiusOver(settings.factor, angle) for angle in np.unique(np.degrees(angles).round(1)))
 
-        limit, radius, hints = 'stress', np.maximum(leastRadius, 0.35 * wall), None
-        for _ in range(3):
+        limit, radius, hints = 'stress', np.maximum(leastRadius, 0.35 * wall) if start is None else start, None
+        for _ in range(3 if start is None else 0):
             drawn = draw(radius[::some], hints, some)
             before, radius, hints = radius, np.maximum(leastRadius, wall * asked(drawn[2])), drawn[3]
             if np.abs(radius / before - 1.0).max() < 0.1:
@@ -977,7 +1086,7 @@ def _buriedDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndar
 
     '''
 
-    How deep the two edges of a scroll's fillet and its two buried sides lie in the metal between its stations, as the kernels draw it.
+    `_sunkBetween` for a scroll's fillet.
 
     Parameters:
     -----------
@@ -987,6 +1096,30 @@ def _buriedDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndar
         A function of points in a meridional plane: their distance to what the scroll stands on and the way off it.
     scroll : Meridional
         The scroll, its sections close enough to follow it.
+    among : int
+        As there.
+
+    '''
+
+    def off(points: np.ndarray) -> np.ndarray:
+
+        flat = np.column_stack([points[:, 0], np.hypot(points[:, 1], points[:, 2])])
+        return np.minimum(onGround(flat)[0], _toPolygon(flat, scroll.at(np.arctan2(points[:, 2], points[:, 1])))[0])
+
+    return _sunkBetween(body, off, among)
+
+def _sunkBetween(body, off, among: int = 6) -> np.ndarray:
+
+    '''
+
+    How deep a fillet's two edges and its two buried sides lie in the metal between its stations, as the kernels draw it.
+
+    Parameters:
+    -----------
+    body : fusedPart.Swept
+        The fillet, or one run of it.
+    off : callable
+        A function of points in space: how far they stand off the metal of the two bodies it joins, negative in it [mm].
     among : int
         Places looked at from each station to the next.
 
@@ -1010,11 +1143,55 @@ def _buriedDepths(body, onGround, scroll: Meridional, among: int = 6) -> np.ndar
     least = np.full(len(places), np.inf)
     for edge in edges:
         for share in np.linspace(0.0, 1.0, sidePlaces):
-            points = deep + share * (edge - deep)
-            flat = np.column_stack([points[:, 0], np.hypot(points[:, 1], points[:, 2])])
-            off = np.minimum(onGround(flat)[0], _toPolygon(flat, scroll.at(np.arctan2(points[:, 2], points[:, 1])))[0])
-            least = np.minimum(least, -off)
+            least = np.minimum(least, -off(deep + share * (edge - deep)))
     return least.reshape(len(given) - 1, among).min(axis = 1)
+
+def _evened(grid: np.ndarray, ring: bool) -> np.ndarray:
+
+    '''
+
+    A fillet's sections with its back and its edges going forward all the way along it.
+
+    Where the ball turns about a ridge its sections stand like a fan's, and what lies past the contact stays where it is or goes back.
+    The surface would fold over itself there, which the exact kernel cannot join. Those points are spread evenly over the fewest stations
+    that leave them going on.
+
+    Parameters:
+    -----------
+    grid : numpy.ndarray
+        (points, stations, 3) sections [mm], the buried point first and last.
+    ring : bool
+        True where the last station is the first.
+
+    '''
+
+    centers = grid[2:-2].mean(axis = 0)
+    if ring:
+        # Taken apart where the stations stand widest
+        apart = int(np.argmax(np.linalg.norm(np.diff(centers, axis = 0), axis = 1))) + 1
+        turned = _evened(np.roll(grid[:, :-1], -apart, axis = 1), False)
+        turned = np.roll(turned, apart, axis = 1)
+        return np.concatenate([turned, turned[:, :1]], axis = 1)
+    way = np.gradient(centers, axis = 0)
+    way /= np.linalg.norm(way, axis = 1)[:, None]
+    way, step = 0.5 * (way[1:] + way[:-1]), np.linalg.norm(np.diff(centers, axis = 0), axis = 1)
+    last, evened = len(centers) - 1, grid.copy()
+    along = np.append(0.0, np.cumsum(step))
+    for row in (0, 1, -2):
+        slow = np.nonzero(np.einsum('ks,ks->k', np.diff(grid[row], axis = 0), way) < slowest * step)[0]
+        for bend in np.split(slow, np.nonzero(np.diff(slow) > 3)[0] + 1) if len(slow) else ():
+            best = (-np.inf,)
+            for spread in sorted(np.ndindex(evenedOver + 1, evenedOver + 1), key = sum):
+                low, high = max(bend[0] - spread[0], 0), min(bend[-1] + 1 + spread[1], last)
+                least = float((way[low:high] @ (grid[row, high] - grid[row, low])).min() / (along[high] - along[low]))
+                best = max(best, (least, low, high), key = lambda each: each[0])
+                if least >= slowest:
+                    break
+            _, low, high = best
+            share = ((along[low:high + 1] - along[low]) / (along[high] - along[low]))[:, None]
+            evened[row, low:high + 1] = (1.0 - share) * grid[row, low] + share * grid[row, high]
+    evened[-1] = evened[0]
+    return evened
 
 def _runs(count: int, jumps: tuple) -> list:
 
@@ -1260,12 +1437,12 @@ def loopBlend(name: str, origin: np.ndarray, axes: tuple, profile: np.ndarray, b
         return np.array(arcs).transpose(1, 0, 2), np.array(centers), np.array(openAngle), places
 
     walls = np.full(len(angles), float(wall))
-    (_, centers, _, places), radius, openAngle, factor, limit = _sized(settings, walls, draw)
-    # Past the edge of what the tube stands on the ball drops to what lies behind it, and no surface joins the two places
+    (_, centers, _, _), radius, openAngle, factor, limit = _sized(settings, walls, draw)
+    # Where the tube is wider than what it stands on, the corner runs down its side. No half plane through its axis cuts it square there,
+    # and the ball drops past it from one to the next
     moved = np.linalg.norm(centers - np.roll(centers, 1, axis = 0), axis = 1)
     if moved.max() > dropped * np.median(moved):
-        raise BlendError(f'what the {name} stands on ends {math.degrees(angles[int(np.argmax(moved))]):.0f} degrees round it, and a '
-                         f'ball of {radius.max():.1f} mm drops off the edge')
+        return _alongCorner(name, centers[int(np.argmin(moved))], offTube, lambda points: _nearest(points, bodies), wall, radius, settings)
     both, sections = (offTube, lambda points: _nearest(points, bodies)), []
     for angle, center, size in zip(angles, centers, radius):
         try:
@@ -1275,6 +1452,138 @@ def loopBlend(name: str, origin: np.ndarray, axes: tuple, profile: np.ndarray, b
     grid = np.array(sections).transpose(1, 0, 2)
     return Blend(f'{name} blend', radius, openAngle, walls, factor, limit, np.concatenate([grid, grid[:, :1]], axis = 1),
                  length = _length(np.vstack([centers, centers[:1]])))
+
+def _alongCorner(name: str, start: np.ndarray, first, second, wall: float, radius: np.ndarray, settings: BlendSettings) -> Blend:
+
+    '''
+
+    The fillet along a corner that closes on itself in space, its sections square to the ball's own way (`_followed`).
+
+    Where the ball meets a third face the corner turns from one pair of faces to another all at once. The fillet stops a step short of
+    that place and another starts a step past it.
+
+    Parameters:
+    -----------
+    name : str
+        The joint's.
+    start : numpy.ndarray
+        A place the ball rests at, or near one [mm].
+    first, second : callable
+        For each body, a function of points that gives their distance to it and the way off it.
+    wall : float
+        The thicker wall at the joint [mm].
+    radius : numpy.ndarray
+        About what the ball comes to [mm], the same at every place.
+    settings : BlendSettings
+        What it is sized to.
+
+    '''
+
+    from .fusedPart import Swept
+
+    both, followed = (first, second), {}
+
+    def runs(size: float) -> tuple:
+
+        '''The ball's way between one stop and the next, its centers and their count along each run, and whether it is one ring.'''
+
+        if size in followed:
+            return followed[size]
+        try:
+            centers, turned, past = _followed(start, *both, size)
+        except BlendError as error:
+            raise BlendError(f'{error}, round the {name}') from None
+        marks, found = np.nonzero(past)[0], []
+        if not len(marks):
+            found.append((centers, _spaced(centers, turned, True)))
+        for run in _runs(len(centers) - 1, marks - 1) if len(marks) else ():
+            along = np.append(0.0, np.cumsum(np.linalg.norm(np.diff(centers[run], axis = 0), axis = 1)))
+            kept = (along >= stopShort * size) & (along <= along[-1] - stopShort * size)
+            if np.count_nonzero(kept) >= leastStations and np.ptp(along[kept]) > size:
+                found.append((centers[run][kept], _spaced(centers[run][kept], turned[run][kept], False)))
+        if not found:
+            raise BlendError(f'the corner round the {name} turns too often for a ball of {size:.1f} mm')
+        followed[size] = found, not len(marks)
+        return followed[size]
+
+    def rested(near: np.ndarray, size: float) -> np.ndarray:
+
+        center = _settled(near, *both, size * math.cos(entryAngle))
+        if center is None:
+            raise BlendError(f'no ball of {size:.1f} mm rests all round the {name}')
+        return center
+
+    def ways(center: np.ndarray) -> list:
+
+        return [-off(center[None])[1][0] for off in both]
+
+    def draw(radius: np.ndarray, hints: list | None = None) -> tuple:
+
+        '''So many places over the runs, each run with its share of them, a ring's first not come back to.'''
+
+        size = float(radius[0])
+        found, ring = runs(size)
+        wanted = np.array([counted[-1] for _, counted in found])
+        each = np.maximum(np.floor(wanted / wanted.sum() * len(radius)).astype(int), leastStations)
+        each[int(np.argmax(each))] += len(radius) - int(each.sum())
+        placed = []
+        for (centers, counted), stations in zip(found, each):
+            at = np.linspace(0.0, counted[-1], stations + ring)[:stations]
+            placed.append(np.array([rested(near, size) for near in np.column_stack([np.interp(at, counted, axis) for axis in centers.T])]))
+        centers = np.concatenate(placed)
+        arcs, _, opened = zip(*(_arc(center, *ways(center), size) for center in centers))
+        return np.array(arcs).transpose(1, 0, 2), centers, np.array(opened), placed
+
+    size = float(np.max(radius))
+    count = int(sum(max(math.ceil(counted[-1]) + 1, leastStations) for _, counted in runs(size)[0]))
+    (_, _, _, placed), radius, _, factor, limit = _sized(settings, np.full(count, float(wall)), draw, start = np.full(count, size))
+    size = float(radius[0])
+    ring, grids, opened = runs(size)[1], [], []
+
+    def off(points: np.ndarray) -> np.ndarray:
+
+        return np.minimum(*(body(points)[0] for body in both))
+
+    # More places wherever an edge or a buried side comes near the surface between two, and where they are as close as they get the
+    # edges there go in deeper, as along a scroll (`ringBlends`). The deepest drawn is kept
+    for number, centers in enumerate(placed):
+        centers, sunk, stuck = list(centers), [1.5 * sunkTo] * len(centers), [False] * len(centers)
+        drawn, best = [_section(center, *ways(center), size, both, sunk[0]) for center in centers], (-np.inf,)
+        for _ in range(sinkings):
+            grid = np.array(drawn).transpose(1, 0, 2)
+            grid = _evened(np.concatenate([grid, grid[:, :1]], axis = 1) if ring else grid, ring)
+            under = _sunkBetween(Swept('', grid, ring = ring, corners = (1, len(grid) - 2)), off)
+            shallow = np.nonzero(under < sunkTo)[0]
+            best = max(best, (float(under.min()), grid[:, :len(centers)].transpose(1, 0, 2), list(centers)), key = lambda each: each[0])
+            if not len(shallow):
+                break
+            # From the last, so the places before it keep their numbers
+            for k in shallow[::-1]:
+                after = (k + 1) % len(centers)
+                near = None if stuck[k] or np.linalg.norm(centers[after] - centers[k]) <= 2.0 * closestStations else \
+                    _settled(0.5 * (centers[k] + centers[after]), *both, size * math.cos(entryAngle))
+                if near is None:
+                    stuck[k] = True
+                    for beside in (k, after):
+                        sunk[beside] = min(1.5 * sunk[beside], deeper[-1])
+                        drawn[beside] = _section(centers[beside], *ways(centers[beside]), size, both, sunk[beside])
+                    continue
+                least = 0.5 * (sunk[k] + sunk[after])
+                drawn.insert(k + 1, _section(near, *ways(near), size, both, least))
+                centers.insert(k + 1, near)
+                sunk.insert(k + 1, least)
+                stuck.insert(k + 1, False)
+        depth, drawn, centers = best
+        if depth < -sealedTo:
+            raise BlendError(f'the back of a ball of {size:.1f} mm rolled round the {name} stands {-depth:.2f} mm out of the metal')
+        placed[number] = np.array(centers)
+        grids.append(drawn)
+        opened += [math.degrees(_arc(center, *ways(center), size)[2]) for center in centers]
+    grid, ends = np.concatenate(grids).transpose(1, 0, 2), np.cumsum([len(centers) for centers in placed])
+    length = sum(_length(centers) for centers in placed) + (float(np.linalg.norm(placed[0][0] - placed[0][-1])) if ring else 0.0)
+    return Blend(f'{name} blend', np.full(ends[-1], size), np.array(opened), np.full(ends[-1], float(wall)), factor, limit,
+                 np.concatenate([grid, grid[:, :1]], axis = 1), length = length,
+                 stops = () if ring else tuple(int(end) - 1 for end in ends))
 
 #----------------------------------------------------------------------#
 # -- An engine's -- #

@@ -209,6 +209,57 @@ class TestARollingBall:
         assert blend.length == pytest.approx(2.0 * math.pi * (12.0 + reach[0]), rel = 2e-3)
         assert blend.factor == pytest.approx(2.0, abs = 0.02)
 
+    def testATubeWiderThanTheRingItLeaves(self):
+
+        '''
+
+        A tube of 8 mm out of a ring of 5 mm on a shaft. The corner runs over the ring, down both its flanks and across the shaft,
+        and the ball stands where the closed forms of a cylinder, a torus and a shaft put it.
+
+        '''
+
+        turn = np.linspace(0.0, 2.0 * math.pi, 181)[:-1]
+        ring = blends.Meridional(None, blends._closed(np.column_stack([5.0 * np.cos(turn), 60.0 + 5.0 * np.sin(turn)])))
+        shaft = blends.Meridional(None, blends._closed(box((-60.0, 0.0), (60.0, 57.0))))
+        axes = (np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]))
+        profile, given = np.array([[50.0, 8.0], [90.0, 8.0]]), replace(settings, radius = 1.0)
+        blend = blends.loopBlend('line', np.zeros(3), axes, profile, [ring, shaft], 2.0, given)
+        reach = math.cos(blends.entryAngle)
+        # The face's middle lies on the ball, on the line from its center to the corner
+        runs = [body.grid for body in blend.bodies]
+        assert len(runs) == 4 and len(blend.stops) == 4
+        onRing, onShaft = [], []
+        for grid in runs:
+            face = grid[2:2 + blends.arcPoints]
+            middle = len(face) // 2
+            # Three points of each arc give its center
+            a, b, c = face[0], face[middle], face[-1]
+            u, v = b - a, c - a
+            normal = np.cross(u, v)
+            size = (normal**2).sum(axis = 1, keepdims = True)
+            center = a + (np.cross(normal, u) * (v**2).sum(axis = 1, keepdims = True)
+                          + np.cross(v, normal) * (u**2).sum(axis = 1, keepdims = True)) / (2.0 * size)
+            assert np.linalg.norm(center - a, axis = 1) == pytest.approx(np.ones(len(a)), abs = 1e-6)
+            assert np.hypot(center[:, 0], center[:, 1]) == pytest.approx(np.full(len(a), 8.0 + reach), abs = 1e-6)
+            radius = np.hypot(center[:, 1], center[:, 2])
+            offRing, offShaft = np.hypot(radius - 60.0, center[:, 0]) - 5.0, radius - 57.0
+            assert np.minimum(offRing, offShaft) == pytest.approx(np.full(len(a), reach), abs = 2e-3)
+            (onRing if np.abs(offRing - reach).max() < 2e-3 else onShaft).append(center)
+        assert len(onRing) == len(onShaft) == 2
+        # Each run stops where the ball meets the third face, a quarter of its radius short
+        corner = math.sqrt((5.0 + reach)**2 - (3.0 - reach)**2)
+        for centers in onRing:
+            assert np.abs(centers[[0, -1], 0]) == pytest.approx([corner, corner], abs = 0.35)
+        # Nothing is left open behind it
+        tube = blends._onPolygons([blends._closed(np.vstack([[50.0, 0.0], [90.0, 0.0], profile[::-1]]))])
+
+        def off(points: np.ndarray) -> np.ndarray:
+
+            along = np.column_stack([points[:, 2], np.hypot(points[:, 0], points[:, 1])])
+            return np.minimum(tube(along)[0], blends._nearest(points, [ring, shaft])[0])
+
+        assert min(blends._sunkBetween(body, off).min() for body in blend.bodies) > 0.5 * blends.sunkTo
+
     def testARingOnAShaft(self):
 
         '''A scroll of one round section about a shaft: both sides alike, with the ball in the closed form's place.'''

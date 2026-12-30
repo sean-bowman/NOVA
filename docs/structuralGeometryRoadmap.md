@@ -134,7 +134,7 @@ What is left:
 
 A union leaves a sharp corner wherever two bodies meet: a volute against the shell, a line against its scroll, a fitting against its line, a ring against the extension. A sharp corner concentrates stress and prints poorly. `blends` rolls a fillet into each ([blends.py](../src/NOVA/blends.py)). It is off unless a configuration names it.
 
-Each fillet is what a ball leaves as it rolls along the corner, drawn as a body of its own that both kernels fuse with the metal before the passages are cut. Neither kernel has to find an edge and round it, so the two still build the same part and still check each other. A volute's sections lie in planes through the axis, so the ball beside one is stood in each section's own plane. Beside a line it is stood in half planes through the line's axis. The fillet's arc runs into each surface at 5 degrees instead of tangent to it, because the kernels lose a tangent crossing.
+Each fillet is what a ball leaves as it rolls along the corner, drawn as a body of its own that both kernels fuse with the metal before the passages are cut. Neither kernel has to find an edge and round it, so the two still build the same part and still check each other. A volute's sections lie in planes through the axis, so the ball beside one is stood in each section's own plane. Beside a line it is stood in half planes through the line's axis. A line wider than its scroll has a corner that runs down the scroll's side, which no such plane cuts square, so there the ball is followed along the corner in space, down onto the jacket and up the other side. The fillet's arc runs into each surface at 5 degrees instead of tangent to it, because the kernels lose a tangent crossing.
 
 Its edges are sunk a few hundredths of a millimeter, and two straight sides run from them to a point deep in the corner. All of that has to follow the metal closely between the places the ball is stood at. An edge or a side that comes out leaves a slit behind it, which each kernel closes or not by its own rounding. The ball beside a volute is therefore stood in sections of the surface the kernels build, drawn to 0.01 mm, and at more places wherever an edge or a side comes within 0.02 mm of the open. The jacket's outline is drawn as finely, on the curve the kernels pass through its stations: straight lines between them lie up to 0.9 mm off that curve at the shipped engine's throat. In a narrow corner, where straight sides from the usual depth run too close to the surface, the edges are sunk by up to 0.4 mm. Two surfaces meshed to 0.01 mm, as the part is once the kernels differ, cannot stray that far apart. A corner can also jump. The shipped engine's outlet volute sinks its 45 degree flat through the jacket's 45 degree shoulder, and within half a degree round the axis the corner goes 8 mm from the shoulder's foot to its top. There is no corner in between to round, so the fillet stops with a flat end a step short of the jump and starts again past it. It stops as well where it would stand less than 0.03 mm over its corner. A surface drawn across the jump buckles, and the exact kernel cannot close the curves a buckled face cuts. On the example engines a fillet stops twice round its volute at the most, and the corner is left sharp for 3 to 11 mm at each. All of them join at the first attempt. So do 40 scrolls sunk through a shoulder, 24 at other heights, rates and radii and 16 nudged by a rounding error.
 
@@ -194,7 +194,7 @@ The part carries each boss as printed, as it does a flange: machining stock on t
 
 They also give what each port should read, the solution's own pressure and temperature there. A wall tap reads high, by up to 7.4 times the wall shear beside it in the largest measurement found (McKeon and Smits, 2002). On the shipped engine that is 1 kPa in a volute, and in a channel 0.1 kPa in the bell and 42 kPa at the throat, of 12 MPa.
 
-On the shipped engine with both lines and both flanges, twelve ports on the volutes, the lines and the channels fuse into the part with every check passed and none asks for a support. They add 0.6 kg. With `blends` on, a boss takes a fillet round its foot (S3). Two of the twelve take none: they straddle the edge of a scroll narrower than the boss, where a rolling ball drops off.
+On the shipped engine with both lines and both flanges, twelve ports on the volutes, the lines and the channels fuse into the part with every check passed and none asks for a support. They add 0.6 kg. With `blends` on, a boss takes a fillet round its foot (S3). Where a boss straddles the edge of a scroll narrower than itself, the fillet follows the corner down the scroll's side. A boss whose side a line passes within a few millimeters of takes none, as no ball fits between the two.
 
 ![Three ports cut through their axes, and how far a tap reads high](../featureShowcase/instrumentPorts.png)
 
@@ -465,21 +465,21 @@ The check finds the least load that takes the part apart, in three ways. One sid
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.43 | +1.13 |
-| Shipped engine, inlet manifold | +1.78 | +3.12 |
-| Single-pass example, inlet | +0.11 | +0.66 |
-| Single-pass example, outlet | +0.06 | +0.59 |
-| Methalox example, outlet | +0.12 | +0.63 |
+| Shipped engine, outlet | +0.41 | +1.10 |
+| Shipped engine, inlet manifold | +1.87 | +3.26 |
+| Single-pass example, inlet | +0.10 | +0.65 |
+| Single-pass example, outlet | +0.04 | +0.56 |
+| Methalox example, outlet | +0.12 | +0.62 |
 
-On 28 slices of the fused part the check gives 0.77 to 1.00 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and both mouths of the single pass to 1.41, against a factor of safety of 1.10.
+On 28 slices of the fused part the check gives 0.75 to 0.98 of the load finite elements collapse at ([validation/partCut](../validation/partCut/README.md)). They take the outlet of the methalox example to 1.54 times its pressure and both mouths of the single pass to 1.41, against a factor of safety of 1.10.
 
-The check comes closest on the shipped engine's outlet with no flange beside it, to 0.99 to 1.00 of the solver, which takes that outlet to 1.59 times its pressure. It reads lowest where the ribs do most of the work: as one parts it cannot draw in along the cut, so it resists more than the plain tension the check counts.
+The check comes closest on the shipped engine's outlet with no flange beside it, to 0.97 to 0.98 of the solver, which takes that outlet to 1.59 times its pressure. It reads lowest where the ribs do most of the work: as one parts it cannot draw in along the cut, so it resists more than the plain tension the check counts.
 
-The check reads the section on a raster a fifth of the hot wall fine, and the scroll's outlines a cell at a time. Finer cells, more places round the scroll, more sections of its wall and more tears each move the margins by 0.01 at the most. Channels drawn finer take the shipped inlet manifold to +1.89.
+The check reads the section on a raster a fifth of the hot wall fine, from the curves both kernels draw through the jacket's stations. Straight lines between those lie up to 0.5 mm off the curve beside the shipped inlet manifold, and 0.2 mm in the climbs. Finer curves and cells, more places round the scroll, more sections of its wall and more tears each move the margins by 0.01 at the most.
 
 ![How a mouth comes apart, what the check gives beside the solver, and what raises the margin](../featureShowcase/voluteMouths.png)
 
-Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm and scrolls sized to a factor of 1.5 would leave the two examples at -0.43 to -0.48, giving way under their own pressure. What each ships with:
+Three things raise a margin. Thicker ribs (`infillThickness`, or `ribMargin` with sized ribs) narrow the channels, so the jacket spends more pressure. `climbWallThickness` thickens the hot wall over the first half of each climb, and `voluteFOS` the scroll's wall. Neither costs the coolant anything. Ribs and climbs of 1 mm and scrolls sized to a factor of 1.5 would leave the two examples at -0.44 to -0.48, giving way under their own pressure. What each ships with:
 
 | Example | Ribs | Under the climb | Scroll sized to | Jacket spends |
 | --- | --- | --- | --- | --- |
@@ -523,7 +523,7 @@ With the 2 mm floor the shipped engine has and 1 mm of closeout, its margins on 
 | Ribs | +0.005 / +0.09 | the same |
 | Hot wall, over a channel and under thermal strain | +0.66 / +0.65 | the same |
 | Outlet volute's roof | +0.36 / +1.03 | +0.36 / +0.23 |
-| Outlet volute's mouth | +0.43 / +1.13 | +0.34 / +0.45 |
+| Outlet volute's mouth | +0.41 / +1.10 | +0.32 / +0.43 |
 
 The bond holds what the ribs hold, since the same pull crosses both and the joint yields where the liner does. The volutes are sized to their factor on yield, and 718 breaks at 1.2 times its yield where GRCop-42 takes twice it, so their margins on ultimate drop.
 
