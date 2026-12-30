@@ -39,8 +39,8 @@
   "novaSinglePass": {
     "tilt 0": {
       "prints": false,
-      "buildHeight_mm": 441.7,
-      "externalSupportArea_cm2": 471.6,
+      "buildHeight_mm": 442.5,
+      "externalSupportArea_cm2": 474.2,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -57,14 +57,14 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.51,
-      "supportEnvelope_cm3": 8911.4,
-      "supportOnPlate_cm2": 334.0,
-      "tallestSupport_mm": 410.8
+      "supportEnvelope_cm3": 8955.0,
+      "supportOnPlate_cm2": 335.1,
+      "tallestSupport_mm": 411.1
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 441.7,
-      "externalSupportArea_cm2": 499.4,
+      "buildHeight_mm": 442.5,
+      "externalSupportArea_cm2": 501.9,
       "passage": {
         "outlet volute bore": {
           "regions": 1,
@@ -81,15 +81,15 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.51,
-      "supportEnvelope_cm3": 4509.8,
-      "supportOnPlate_cm2": 283.9,
+      "supportEnvelope_cm3": 4543.4,
+      "supportOnPlate_cm2": 285.1,
       "tallestSupport_mm": 380.1
     }
   },
   "novaSinglePass, squircle volutes": {
     "tilt 0": {
       "prints": false,
-      "buildHeight_mm": 453.2,
+      "buildHeight_mm": 453.7,
       "externalSupportArea_cm2": 201.0,
       "passage": {
         "outlet volute bore": {
@@ -107,14 +107,14 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.51,
-      "supportEnvelope_cm3": 1493.6,
+      "supportEnvelope_cm3": 1492.6,
       "supportOnPlate_cm2": 136.6,
       "tallestSupport_mm": 391.5
     },
     "tilt 180": {
       "prints": false,
-      "buildHeight_mm": 453.2,
-      "externalSupportArea_cm2": 499.2,
+      "buildHeight_mm": 453.7,
+      "externalSupportArea_cm2": 502.9,
       "passage": {
         "channel": {
           "regions": 60,
@@ -123,8 +123,8 @@
       },
       "drains": true,
       "smallestPassage_mm": 3.51,
-      "supportEnvelope_cm3": 3636.1,
-      "supportOnPlate_cm2": 231.4,
+      "supportEnvelope_cm3": 3674.1,
+      "supportOnPlate_cm2": 233.2,
       "tallestSupport_mm": 370.3
     }
   },
