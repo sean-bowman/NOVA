@@ -94,7 +94,7 @@ The part has three limits. A volute without a line (S2) is sealed at its throat,
 
 The trial found bodies NOVA did not build, without which the shipped engine's passages fell into 62 networks rather than one and its channel mouths lay flush with the jacket's aft face, leaving double faces in the B-rep part. The fused part then found the fourth. S1 builds them:
 - **Shroud.** The jacket carried along each flare's climb into its volute, revolved: it starts on the jacket's own end face, stands the hot wall and the shell off the channel's surface as the STEP export fits it, never thinner than the jacket's depth and never inside the gas wall, and closes the channel in to a hot wall past its end, inside the volute's bore, where the passage cuts it open (`nozzleVolutes.shroudOutline`). Each climb is swept on stations of its own, at least eight on the shipped engine's sixty, so the fitted channel follows the fillet and flare rather than bowing off them between two or three stations; the jacket takes the rest of the stations, evenly (`regenChannels.interfacedStationFractions`). With the shell at a uniform 2 mm OpenCASCADE puts the shipped engine's channel 0.995 mm from the shroud's gas side, 2.000 mm from its shell side and 1.000 mm from its end.
-- **Inlet manifold.** A one-and-a-half-pass jacket's inlet volute is a ring scroll of circular section on the shell over the down channels' forward ends, its sections growing square to the shell, its bore lifted off it by half its wall, its throat set by `inletManifoldVelocity` (31.2 mm at 30 m/s on the shipped engine). Each down channel reaches it through a port square to the wall, 0.95 of the channel's bore. The metal ahead of a down channel's forward end, where the up channels widen toward its line, closes it; the build refuses one thinner than the clamped-plate thickness over the port or the volute's minimum wall (12.0 mm on the shipped engine, against 1 mm). A two-pass jacket's manifold would sit beside the outlet volute's climb at the injector end and is not built.
+- **Inlet manifold.** A one-and-a-half-pass jacket's inlet volute is a ring scroll of circular section on the shell over the down channels' forward ends, its sections growing square to the shell, its bore lifted off it by half its wall, its throat set by `inletManifoldVelocity` (31.2 mm at 30 m/s on the shipped engine). Each down channel reaches it through a port square to the wall, 0.95 of the channel's bore. The metal ahead of a down channel's forward end, where the up channels widen toward its line, closes it; the build refuses one thinner than the clamped-plate thickness over the port or the volute's minimum wall (8.5 mm on the shipped engine, against 1 mm). A two-pass jacket's manifold would sit beside the outlet volute's climb at the injector end and is not built.
 - **Return bends.** Each down channel turns into the up channel beside it through a 180 degree bend of the channel's bore at the aft end, its centerline radius half the pitch, so the families are equal in number and no ring, port or end plate is needed (`turnaround.py`). Both channels end where the bend starts; the metal between its crown and the aft face is sized as a clamped plate over the bore, 2.2 mm on the shipped engine, and the bend loses 2.0 kPa there, by Idelchik's smooth-bend coefficient.
 - **Port collar.** Where the inlet manifold's scroll is small, its wall meets the shell in a strip no wider than a port, and the ports broke through beside it in 30 places on the shipped engine. A revolved ring of metal, a wall wider than the ports each side, closes them in between the shell and the scroll (`nozzleVolutes.manifoldCollarOutline`).
 
@@ -120,9 +120,9 @@ On the shipped engine with a Grayloc hub on each line:
 | Line | Hub | Bore | Wall | Wall at the joint | Length | Velocity | Loss | Pressure at the hub |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Inlet | 2 XS 2GR20 | 49.3 mm | 3.42 mm | 6.32 mm | 204 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
-| Outlet | 3 STD 3GR27 | 77.9 mm | 5.01 mm | 9.67 mm | 286 mm | 71.5 m/s | 40 kPa | 11.19 MPa |
+| Outlet | 3 STD 3GR27 | 77.9 mm | 4.87 mm | 9.43 mm | 285 mm | 73.6 m/s | 42 kPa | 10.90 MPa |
 
-The circuit itself loses 775 kPa. The part passes every check at 100.0 kg, 8.4 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 126 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
+The circuit itself loses 1056 kPa. The part passes every check at 99.2 kg, 8.3 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 125 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
 
 ![The shipped nozzle with its feed and drain lines, and the three fittings](../featureShowcase/feedLines.png)
 
@@ -162,7 +162,7 @@ The method repeats a published worked example within 0.4 percent. Finite element
 
 The flange is drawn as printed. Its back is a cone at the overhang limit, the face carries the machining stock, and each bolt hole is blind, at its tap drill, with a cone for an end so that it prints with the face on the plate. A volute's shell can reach over the cone and shut a hollow in behind the ring, so the cone's foot moves up the jacket's outline until a search of the section at 48 clockings finds none. Where two shells graze between those clockings a hollow a fraction of a millimeter across can still stand; the fused part fills any under 1 mm^3, in both kernels, and its report counts them. The gland, the raised land and the threads are cut after the build, and the results give their dimensions.
 
-On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 12.5 mm ring, for 9.5 kN. They add 23 kg to a part of 91.6 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
+On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 12.5 mm ring, for 9.5 kN. They add 23 kg to a part of 90.9 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
 
 What is left: the preload's change as the joint cools and heats, which NOVA does not count; an E-ring, whose catalog was not found; and a bolt in shear, for a joint that carries thrust across its face.
 
@@ -217,7 +217,7 @@ The report's `print` entry holds the results, `<name>PartOverhangs.stl` the face
 - **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens through is squared to the axis by a ring of revolution that shares it, and carried out by `printMachiningStock`. A bell's jacket ends on the normal from its last wall station, 9 degrees off radial on the shipped engine, so without the ring the face on the plate touched it along its inner edge only. No standard sets a machining allowance for powder bed fusion, so the stock is 0 unless set.
 - **Supports.** Under each outside region that needs one, a column drops from each facet down the build direction to the part below or to the plate, cast against the part's mesh. `<name>PartSupports.stl` is their envelope; the report gives its volume, its footprint on the plate and on the part, and the tallest column.
 
-**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 91.6 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 397 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.6 L; the skirts that replace them weigh 4.2 kg.
+**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 90.9 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 384 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.9 L; the skirts that replace them weigh 4.0 kg.
 
 **Datums.** `printDatums` gives the part the surfaces it is machined and inspected from ([datumFeatures.py](../src/NOVA/datumFeatures.py)), a primary, a secondary and a tertiary datum in ASME Y14.5's scheme, each holding what the ones before leave free.
 - **Datum A** is the jacket's end face on the plate, squared and stocked as above. It sets the axial place and the two tilts of the axis.
@@ -293,7 +293,7 @@ The shipped engine's hot wall holds +0.66 on yield under pressure, at the exit, 
 
 **The shipped engine's ribs are sized to their load** (S15). One millimeter thick from end to end they would be its least margin, -0.16 on yield at the exit, where the channels are 16 mm wide, and under zero over the last 235 mm of the bell. Finite elements put a section with such ribs at 1.12 to 1.20 times the pressure their check gives (S9).
 
-The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 253 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
+The shipped engine's hot wall lasts 8 firings by this method, thinning over the chamber's barrel 274 mm forward of the throat, and 2 within the standard's factors. The method is a bound: walls it says thin and tear lasted 4 to 26 times longer in NASA's cylinders ([validation/hotWallLife](../validation/hotWallLife/README.md)). Its reading of a round channel as a flat ligament is NOVA's own and has no test behind it. On this engine the wall is short-lived because it runs near 800 K there, one millimeter thick over channels 9 mm wide, with 5 MPa across it. A cooler wall, narrower channels or a thicker wall lengthens it.
 
 ![Firings the shipped engine's hot wall lasts at each station](../featureShowcase/hotWallLife.png)
 
@@ -369,16 +369,16 @@ The shell is set once the channels are sized, since a sized shell reads the solv
 
 The ring check runs at each station on the depth the shell closes over there (`channelDepthTrimmed`), the larger family's where two run side by side.
 
-The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.03 mm at 253 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 800 K under a 90 mm radius. Toward the injector face the hot wall cools to 573 K and the shell thins to 3.84 mm; through the contraction the pressure falls, and the shell is at its 2 mm floor from 23 mm forward of the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
+The shipped engine's shell is sized to a margin of 0.02, which leaves room for the hot wall's bending between the ribs (S8). It is thickest over the chamber's barrel, 4.03 mm at 274 mm forward of the throat, where 6.75 MPa of gas pushes on a 1 mm hot wall at 800 K under a 90 mm radius. Toward the injector face the hot wall cools to 573 K and the shell thins to 3.84 mm; through the contraction the pressure falls, and the shell is at its 2 mm floor from 20 mm forward of the throat to the exit. Every sized station holds +0.02 on yield. The part passes every check and prints at tilt 0 with nothing to support:
 
 | Shell | Least margin of the jacket's ring | Part |
 | --- | --- | --- |
-| Uniform, 2 mm | -0.41 on yield | 88.9 kg |
-| Sized with no slack, 2.00 to 3.94 mm | 0.00 on yield | 91.4 kg |
-| Sized as shipped, 2.00 to 4.03 mm | +0.02 on yield | 91.6 kg |
-| Uniform, 3.94 mm | 0.00 on yield | 112.7 kg |
+| Uniform, 2 mm | -0.41 on yield | 88.3 kg |
+| Sized with no slack, 2.00 to 3.94 mm | 0.00 on yield | 90.8 kg |
+| Sized as shipped, 2.00 to 4.03 mm | +0.02 on yield | 90.9 kg |
+| Uniform, 3.94 mm | 0.00 on yield | 112.0 kg |
 
-A sized shell closes the margin for 2.5 kg, where a uniform one takes 23.8 kg. The slack adds 0.14 kg.
+A sized shell closes the margin for 2.5 kg, where a uniform one takes 23.7 kg. The slack adds 0.14 kg.
 
 The examples carry sized shells as well:
 
@@ -386,7 +386,7 @@ The examples carry sized shells as well:
 | --- | --- | --- | --- | --- | --- |
 | Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.4 kg | 2.9 kg |
 | Methalox | 2.00 to 11.88 mm | +0.05 | -0.77 | 60.2 kg | 28.7 kg |
-| Vulcain-like | 2.15 to 16.15 mm | +0.07 | -0.82 | 116.1 kg | 75.0 kg |
+| Vulcain-like | 2.04 to 16.15 mm | +0.07 | -0.82 | 116.1 kg | 75.0 kg |
 | SSME-like | 7.50 to 32.91 mm | +0.02 | -0.91 | 206.8 kg | 156.2 kg |
 | F-1-like | 5.00 to 31.92 mm | +0.09 | -0.87 | 3344 kg | 1159 kg |
 
@@ -427,7 +427,7 @@ The heat a round channel's wall takes in over the channel's middle has a thin wa
 
 The solution reproduces three closed forms, and S9's 29 sections put the hot face within 5 K of the jacket solve's ([validation/boreConduction](../validation/boreConduction/README.md)). The section behind each stands square to the channel, because one that leans round the wall has less than its share of the circumference.
 
-On the shipped engine the up pass runs from 3.6 mm wide at the throat to 16.0 mm at the exit, spends 0.77 MPa over both passes and leaves the hydrogen at 254 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
+On the shipped engine the up pass runs from 3.4 mm wide at the throat to 16.0 mm at the exit, spends 1.06 MPa over both passes and leaves the hydrogen at 255 K. The chamber's wall sits at its 800 K limit from the barrel to the throat.
 
 **A poor conductor has a coolest channel.** In a copper alloy a smaller channel runs a cooler wall. In Inconel the metal between two channels is the hottest place, and a smaller channel leaves more of it. The sizing finds the size with the coolest wall and stops with an error where even that is over the limit. In Inconel the F-1-like example's 2 mm wall stops at 1462 K, so its channels are bored in GRCop-42.
 
@@ -444,9 +444,9 @@ A rib of thickness t beside a width w meets a margin m where t is at least k w, 
 
 | Engine | Ribs | Least rib margin | Pressure spent | Coolant leaves at |
 | --- | --- | --- | --- | --- |
-| Shipped | 1 mm | -0.16 | 0.774 MPa | 253.9 K |
-| Shipped | Sized | +0.005 | 0.775 MPa | 254.0 K |
-| F-1-like example | 0.5 mm | -0.73 | 1.82 MPa | 356.0 K |
+| Shipped | 1 mm | -0.16 | 1.056 MPa | 255.3 K |
+| Shipped | Sized | +0.005 | 1.056 MPa | 255.4 K |
+| F-1-like example | 0.5 mm | -0.72 | 1.82 MPa | 356.0 K |
 | F-1-like example | Sized | +0.001 | 2.21 MPa | 356.2 K |
 
 The shipped engine's ribs thicken over the last 250 mm of the bell only, to 1.2 mm at the exit. S9's sections put that stretch at 1.31 to 1.33 times its pressure on yield, against a factor of 1.10.
@@ -465,8 +465,8 @@ The check finds the least load that takes the part apart, in three ways. One sid
 
 | Mouth, with no flange beside it | Margin on yield | On ultimate |
 | --- | --- | --- |
-| Shipped engine, outlet | +0.41 | +1.10 |
-| Shipped engine, inlet manifold | +1.87 | +3.26 |
+| Shipped engine, outlet | +0.41 | +1.11 |
+| Shipped engine, inlet manifold | +1.83 | +3.20 |
 | Single-pass example, inlet | +0.10 | +0.65 |
 | Single-pass example, outlet | +0.04 | +0.56 |
 | Methalox example, outlet | +0.12 | +0.62 |

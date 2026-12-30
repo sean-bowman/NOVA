@@ -2070,8 +2070,8 @@ def ablativeNozzleLiner(material, axialPosition, radius, machNumber, staticTempe
         'CO' or 'CO2' branch of the diffusion-limited closure.
     throatRadius : float
         Throat radius the contour was sized to [m], which sets Bartz's throat diameter and area.
-        Left unset it is the smallest station radius, which overstates the throat of a resampled
-        wall (`geometryTools.sizedThroatRadius`).
+        Left unset it is the smallest station radius, which overstates the throat of a wall
+        sampled without a station there (`geometryTools.sizedThroatRadius`).
 
     Returns:
     --------

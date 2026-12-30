@@ -64,7 +64,7 @@ from typing import Any
 import numpy as np
 from scipy.interpolate import interp1d
 
-from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius, throatStationIndex
+from .geometryTools import arcSpline, chunkInterpolate, sizedThroatRadius, throatPoint, throatStationIndex
 from .errors import ThermalConstraintError, createErrorContext, InvalidInputError
 from .filmCooling import filmCoolantState, filmCoolingArrays, entrainmentFilmArrays
 from .ceaInterface import CEA
@@ -327,12 +327,11 @@ def stationAreaRatios(rNozzle, nozzleScalingFactor = None) -> np.ndarray:
 
     Area ratio of every wall station against the throat the contour was sized to.
 
-    The wall is resampled to a fixed number of points along its arc length, so no station lands
-    exactly on the throat and the smallest station radius sits above it: 0.6 percent on the
-    shipped nozzle, which is 1.2 percent in area. Taking the area ratios against that station
-    shifts every gas property looked up from them and moves an area ratio truncation downstream.
-    A sampled wall can only overstate its throat, so the throat is the smaller of the sized radius
-    and the smallest station; without a sized radius it is the smallest station.
+    A wall that has no station at the throat, such as the extension's, has a smallest radius wider
+    than it. Taking the area ratios against that station would shift every gas property looked up
+    from them and move an area ratio truncation downstream. A sampled wall can only overstate its
+    throat, so the throat is the smaller of the sized radius and the smallest station; without a
+    sized radius it is the smallest station.
 
     Parameters:
     -----------
@@ -445,9 +444,8 @@ def solveRegenStations(state):
     xNozzle = state.xNozzleWall.copy()
     rNozzle = state.rNozzleWall.copy()
 
-    # Stations before the throat plane take the converging gas and the rest the diverging gas, and
-    # a truncation is searched for from the plane on. The wall's smallest station can sit a few
-    # millimeters upstream of the plane, where the flow is still subsonic.
+    # Stations before the throat plane take the converging gas and the rest, the throat's own among
+    # them, the diverging gas. A truncation is searched for from the plane on.
     throatIndex = throatStationIndex(xNozzle, rNozzle)
     areaRatios = stationAreaRatios(rNozzle, state.nozzleScalingFactor)
 
@@ -528,10 +526,11 @@ def solveRegenStations(state):
     densityRegen  = pressureNearWallRegen / (gasConstantRegen * temperatureNearWallRegen)
     reynoldsRegen = densityRegen * velocityNearWallRegen * 2 * rNozzle[:truncationIndex] / viscosityRegen
 
-    # arcSpline and interpolate
+    # Resample onto the jacket's stations, one of them at the throat, and interpolate
 
     xRegenRough = xRegenNozzle.copy()
-    xRegenNozzle, rRegenNozzle = arcSpline(xRegenNozzle,rRegenNozzle,newNumPoints=state.numCrossSections)
+    xRegenNozzle, rRegenNozzle = arcSpline(xRegenNozzle, rRegenNozzle, newNumPoints = state.numCrossSections,
+                                           through = throatPoint(xRegenNozzle, rRegenNozzle))
 
     temperatureNearWallRegen         = chunkInterpolate(xRegenRough, temperatureNearWallRegen, xRegenNozzle)
     pressureNearWallRegen            = chunkInterpolate(xRegenRough, pressureNearWallRegen, xRegenNozzle)

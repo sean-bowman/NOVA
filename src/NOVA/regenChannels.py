@@ -66,7 +66,7 @@ from typing import Any
 
 import numpy as np
 
-from .geometryTools import arcSpline, chunkInterpolate, intersection, parallelOffset
+from .geometryTools import arcSpline, chunkInterpolate, intersection, parallelOffset, throatPoint
 from .channelProfile import CHANNELSIZINGMODES, PROFILEKEYS
 from .channelSections import (SECTIONFAMILIES, depthLimitedHalfExtent, helicalSpacing,
                               loxodromeWrap, maxHalfExtent, rectangularWidth)
@@ -626,16 +626,19 @@ def upstreamVoluteInterfaceCurve(xWall: np.ndarray, rWall: np.ndarray, axialOffs
 
     return -np.flip(xMirror), np.flip(rMirror), np.flip(keepMirror)
 
-def _geometryInputs(state) -> 'ChannelGeometryInputs':
+def _geometryInputs(state, stations: int | None = None) -> 'ChannelGeometryInputs':
 
     '''
 
     The channel definition the cross-section builder reads, taken from the build state.
 
+    `stations` is the number of cross sections to build, `numCrossSections` where it is not given:
+    the jacket's own, which a channel that climbs into a volute runs past.
+
     '''
 
     return ChannelGeometryInputs(
-        numCrossSections     = state.numCrossSections,
+        numCrossSections     = state.numCrossSections if stations is None else stations,
         numCSPointsChannel   = state.numCSPointsChannel,
         nChannel             = state.nChannel,
         channelType          = state.channelType,
@@ -719,44 +722,45 @@ def setInterfaceCountsByEnd(state, forwardCount: int, aftCount: int) -> None:
     state.numInletInterfaceCS, state.numOutletInterfaceCS = counts['inlet'], counts['outlet']
 
 # Fewest stations a volute interface's climb is swept on. A climb turns through a fillet of a few
-# jacket depths and runs up the flare, a few centimeters, which the jacket's even spacing would
-# give a station or two; a cubic fitted along the sweep through that few bows off the fillet by
-# more than the hot wall.
+# jacket depths and runs up the flare, a few centimeters, which the jacket's spacing would give a
+# station or two; a cubic fitted along the sweep through that few bows off the fillet by more than
+# the hot wall.
 interfaceStations = 8
 
-def interfacedStationFractions(count: int, wallStart: float, wallEnd: float) -> np.ndarray:
+def interfacedStationFractions(jacket) -> tuple:
 
     '''
 
     Where the stations of the interfaced line sit, as fractions of its arc length.
 
     The line runs through the interface to the volute at each end and the jacketed wall between.
-    Each interface is spaced evenly on its own, with at least `interfaceStations` stations, or a
-    quarter of the count on a short line; the jacket takes the rest, spaced evenly from its first
-    point to its last, so both are stations.
+    The jacket keeps the stations it is solved on, the throat among them. The gas side and the
+    shell are drawn through the same ones, and a curve through stations bows off the wall between
+    them: through one set the channels bow with the wall and leave the hot wall its thickness,
+    through two they part. Each interface is spaced evenly on its own at the jacket's mean spacing,
+    on at least `interfaceStations` stations.
 
     Parameters:
     -----------
-    count : int
-        Stations on the line.
-    wallStart, wallEnd : float
-        Arc length fractions where the jacketed wall starts and ends; 0 and 1 where an end has no
+    jacket : array
+        Arc length fraction of each station of the jacketed wall, 0 or 1 at an end that has no
         interface.
 
     Returns:
     --------
-    numpy.ndarray
-        `count` increasing fractions from 0 to 1.
+    tuple
+        (increasing fractions from 0 to 1, stations on the forward interface, stations on the aft
+        interface).
 
     '''
 
-    spacing = 1.0 / (count - 1)
-    least = min(interfaceStations, count // 4)
-    forward = max(int(round(wallStart / spacing)), least) if wallStart > 0.0 else 0
-    aft = max(int(round((1.0 - wallEnd) / spacing)), least) if wallEnd < 1.0 else 0
-    return np.concatenate([np.linspace(0.0, wallStart, forward, endpoint = False),
-                           np.linspace(wallStart, wallEnd, count - forward - aft),
-                           np.linspace(wallEnd, 1.0, aft + 1)[1:]])
+    jacket = np.asarray(jacket, dtype = float)
+    wallStart, wallEnd = float(jacket[0]), float(jacket[-1])
+    spacing = (wallEnd - wallStart) / (len(jacket) - 1)
+    forward = max(int(round(wallStart / spacing)), interfaceStations) if wallStart > 0.0 else 0
+    aft = max(int(round((1.0 - wallEnd) / spacing)), interfaceStations) if wallEnd < 1.0 else 0
+    return np.concatenate([np.linspace(0.0, wallStart, forward, endpoint = False), jacket,
+                           np.linspace(wallEnd, 1.0, aft + 1)[1:]]), forward, aft
 
 def _sizingState(state) -> 'ChannelSizingState':
 
@@ -936,7 +940,7 @@ def solveRegenChannels(state, thermal):
                               channelRadius, crossSectionStyle, i: int = None, channelWidth = None,
                               ribThickness = None):
 
-        return buildCrossSections(_geometryInputs(state),
+        return buildCrossSections(_geometryInputs(state, stations = len(xChannelCenterline3D)),
                                   xChannelCenterline3D, yChannelCenterline3D, zChannelCenterline3D,
                                   channelRadius, crossSectionStyle, i = i, channelWidth = channelWidth,
                                   ribThickness = ribThickness)
@@ -1123,7 +1127,8 @@ def solveRegenChannels(state, thermal):
             xOld = state.xRegenNozzleTrimmed.copy()
 
             state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed = \
-                arcSpline(state.xRegenNozzleTrimmed,state.rRegenNozzleTrimmed,newNumPoints=state.numCrossSections)
+                arcSpline(state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed, newNumPoints = state.numCrossSections,
+                          through = throatPoint(state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed))
 
             state.gammaRegenSectionTrimmed = \
                 chunkInterpolate(xOld, state.gammaRegenSectionTrimmed,               state.xRegenNozzleTrimmed)
@@ -1267,7 +1272,7 @@ def solveRegenChannels(state, thermal):
             rArc = 2 * rCenterline2D * np.arccos((2*rCenterline2D**2 - ((rCenterline2DStep/np.tan(np.pi/2-projectionAngle))/2)**2)/ (2 * rCenterline2D**2))
 
             # Initialize an array to store the helix path angles.
-            helixPath = np.zeros(len(xCenterline2D)) # state.numCrossSections
+            helixPath = np.zeros(len(xCenterline2D))
 
             # Calculate the position of each pathline point projected on the nozzle wall in degrees.
             # Project the point from the previous axial slice to the next slice and then add
@@ -1339,36 +1344,33 @@ def solveRegenChannels(state, thermal):
         ribRatio = np.concatenate([np.full(forwardCount, ribRatio[0]), ribRatio, np.full(aftCount, ribRatio[-1])])
         state.channelRadius = np.minimum(state.channelRadius, halfExtentLimits(ribRatio))
 
-        # The interfaced line is resampled by arc length, each interface on stations of its own
-        # and the jacket evenly between (`interfacedStationFractions`). The radius and the two
-        # interface boundaries are carried across by arc length fraction rather than by x, which is
-        # not monotonic through a flare.
+        # The interfaced line keeps the jacket's stations, and each interface is resampled by arc
+        # length onto stations of its own (`interfacedStationFractions`). The radius is carried
+        # across by arc length fraction rather than by x, which is not monotonic through a flare.
         xOld, rOld = state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced
-        segmentOld  = np.hypot(np.diff(xOld), np.diff(rOld))
-        fractionOld = np.insert(np.cumsum(segmentOld), 0, 0.0) / segmentOld.sum()
-        forwardCount, aftCount = interfaceCountsByEnd(state)
-        wallStart = fractionOld[forwardCount] if forwardCount > 0 else 0.0
-        wallEnd = fractionOld[len(xOld) - aftCount - 1] if aftCount > 0 else 1.0
-        fractionNew = interfacedStationFractions(state.numCrossSections, wallStart, wallEnd)
+        fractionOld = np.insert(np.cumsum(np.hypot(np.diff(xOld), np.diff(rOld))), 0, 0.0)
+        # Over its own last value, which makes the end exactly 1 and tells an end without an
+        # interface from one with a very short one
+        fractionOld /= fractionOld[-1]
+        onJacket = slice(forwardCount, len(xOld) - aftCount)
+        fractionNew, forwardCount, aftCount = interfacedStationFractions(fractionOld[onJacket])
 
-        state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced = arcSpline(xOld, rOld, fractions = fractionNew)
+        # The line's own arc length runs on the curve and the fractions on its chords, so the
+        # jacket's stations are put back where they are
+        xLine, rLine = arcSpline(xOld, rOld, fractions = fractionNew)
+        inLine = slice(forwardCount, len(xLine) - aftCount)
+        xLine[inLine], rLine[inLine] = xOld[onJacket], rOld[onJacket]
+        state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced = xLine, rLine
         state.channelRadius = np.interp(fractionNew, fractionOld, state.channelRadius)
 
-        # Interpolated onto new stations, a size held at its limit on either side can pass the
-        # limit at the station between, so every family is held to its limit again there
+        # The limit is set by the wall's radius, which an interface climbs, so every station is
+        # held to its own
         ribRatio = np.interp(fractionNew, fractionOld, ribRatio)
         state.channelRadius = np.minimum(state.channelRadius, halfExtentLimits(ribRatio))
-
-        forwardCount, aftCount = interfaceCountsByEnd(state)
-        if forwardCount > 0:
-            wallStart = fractionOld[forwardCount]
-            forwardCount = int(np.sum(fractionNew < wallStart))
-        if aftCount > 0:
-            wallEnd = fractionOld[len(xOld) - aftCount - 1]
-            aftCount = int(np.sum(fractionNew > wallEnd))
         setInterfaceCountsByEnd(state, forwardCount, aftCount)
 
-        offset = np.ones(state.numCrossSections)*state.hotWallThickness + state.channelRadius
+        lineCount = len(xLine)
+        offset = state.hotWallThickness + state.channelRadius
         state.xChannelCenterline2D,state.rChannelCenterline2D = parallelOffset(state.xRegenNozzleInterfaced, state.rRegenNozzleInterfaced, offset)
 
         # The width, depth and rib along the whole line. A circle's width and depth are its
@@ -1388,13 +1390,12 @@ def solveRegenChannels(state, thermal):
         # A rectangle fills its pitch, so it runs straight. A helix follows its loxodrome over the
         # jacketed wall and runs straight through the volute interfaces.
         if state.channelType == 'rectangular':
-            state.wrapAngles = np.zeros(state.numCrossSections)
+            state.wrapAngles = np.zeros(lineCount)
         elif state.channelType == 'helical':
             meridional = np.insert(np.cumsum(np.hypot(np.diff(xColdWall), np.diff(rColdWall))), 0, 0.0)
-            onWall = np.ones(state.numCrossSections, dtype = bool)
-            forwardCount, aftCount = interfaceCountsByEnd(state)
+            onWall = np.ones(lineCount, dtype = bool)
             onWall[:forwardCount] = False
-            onWall[state.numCrossSections - aftCount:] = False
+            onWall[lineCount - aftCount:] = False
             state.wrapAngles = loxodromeWrap(meridional, rColdWall, state.channelHelixAngle, active = onWall)
         else:
             state.channelSplitBlend = splitBlendOnInterfacedWall()
@@ -1402,7 +1403,7 @@ def solveRegenChannels(state, thermal):
             # The two families of a multi-pass jacket run straight along the meridian side by
             # side; each is held inside its slot of the shared pitch, which a lean would leave
             if state.coolantCircuitSolution is not None:
-                state.wrapAngles = np.zeros(state.numCrossSections)
+                state.wrapAngles = np.zeros(lineCount)
 
         # -- Wrap -- #
         state.xChannelCenterline3D = state.xChannelCenterline2D.copy()
@@ -1422,12 +1423,12 @@ def solveRegenChannels(state, thermal):
         # Cold wall mesh
         xNozzleColdWall, rNozzleColdWall    = parallelOffset(state.xRegenNozzleInterfaced,state.rRegenNozzleInterfaced,state.hotWallThickness)
         zNozzleColdWallMesh, yNozzleColdWallMesh, xNozzleColdWallMesh   \
-            = [np.zeros((state.numCrossSections, state.numCrossSections)) for _ in range(3)]
+            = [np.zeros((len(xNozzleColdWall), state.numCrossSections)) for _ in range(3)]
         contourAngles = np.linspace(0, 2*np.pi, state.numCrossSections)
-        for i in range(state.numCrossSections):
+        for i in range(len(xNozzleColdWall)):
             zNozzleColdWallMesh[i,:] = rNozzleColdWall[i] * np.cos(contourAngles)
             yNozzleColdWallMesh[i,:] = rNozzleColdWall[i] * np.sin(contourAngles)
-            xNozzleColdWallMesh[:,i] = xNozzleColdWall
+            xNozzleColdWallMesh[i,:] = xNozzleColdWall[i]
         state.xNozzleColdWallMesh = xNozzleColdWallMesh
         state.yNozzleColdWallMesh = yNozzleColdWallMesh
         state.zNozzleColdWallMesh = zNozzleColdWallMesh
@@ -1471,10 +1472,7 @@ def solveRegenChannels(state, thermal):
                 xCenter, rCenter = parallelOffset(xWall, rWall, state.hotWallThickness + radius)
                 cut = wallCut(xWall, rWall, bend.reach)
                 xCut, rCut, radiusCut = (truncateAt(values, cut) for values in (xCenter, rCenter, radius))
-                familyGeometry = _geometryInputs(state)
-                familyGeometry.numCrossSections = len(xCut)
-                x, y, z, _ = buildCrossSections(familyGeometry, xCut, rCut*np.cos(angle), rCut*np.sin(angle),
-                                                radiusCut, 'circle')
+                x, y, z, _ = generateCrossSections(xCut, rCut*np.cos(angle), rCut*np.sin(angle), radiusCut, 'circle')
                 return x, y, z
 
             downState = circuit.down.state

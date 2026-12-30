@@ -275,9 +275,41 @@ def fillet(xCurve1: np.ndarray | list, yCurve1: np.ndarray | list, xCurve2: np.n
 
     return xFillet, yFillet
 
+def evenThrough(start: float, stop: float, count: int, through: float | None = None) -> np.ndarray:
+
+    '''
+
+    Evenly spaced values from `start` to `stop`, with one of them at `through`.
+
+    The steps are divided between the two sides in proportion to their lengths, at least one to
+    each, and each side is spaced evenly, so the two spacings are close but not equal.
+
+    Parameters:
+    -----------
+    start, stop : float
+        First and last value.
+    count : int
+        Number of values, both ends included.
+    through : float | None
+        The value to include. None, or one that is not between the ends, gives `count` evenly
+        spaced values, as does a count of two, which leaves no room for it.
+
+    Returns:
+    --------
+    numpy.ndarray
+        `count` increasing values.
+
+    '''
+
+    if through is None or not start < through < stop or count < 3:
+        return np.linspace(start, stop, count)
+    before = int(np.clip(round((count - 1) * (through - start) / (stop - start)), 1, count - 2))
+    return np.concatenate([np.linspace(start, through, before + 1),
+                           np.linspace(through, stop, count - before)[1:]])
+
 def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None = None,
               newNumPoints: int = 100, method: str = 'shapePreserving',
-              fractions: ArrayLike | None = None) -> tuple:
+              fractions: ArrayLike | None = None, through: int | None = None) -> tuple:
 
     '''
 
@@ -303,6 +335,11 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
     fractions : ArrayLike | None
         Where to put the points, as fractions of the curve's arc length from 0 to 1, in place of
         `newNumPoints` evenly spaced ones.
+    through : int | None
+        Index of an input point the result keeps exactly, such as the throat of a wall. The points
+        are then spaced evenly on each side of it (`evenThrough`). With `fractions`, the fraction
+        nearest to it moves onto it. An end of the curve is always kept, so naming one changes
+        nothing.
 
     Returns:
     --------
@@ -314,6 +351,15 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
     ValueError
         If fewer than two distinct points remain after duplicates are dropped, or if `method` is
         not one of the two above.
+
+    ----------------------------------------------------------------------
+                    Why a point is kept
+    ----------------------------------------------------------------------
+
+    Evenly spaced points step over whatever lies between them, and on a nozzle wall that is the
+    throat. The smallest radius left is larger than the one the contour was sized to. On the shipped
+    engine, 60 even stations along a contour of 100 even points would draw the throat 4.2 percent
+    too large in area and miss 5.7 percent of the peak heat flux.
 
     ----------------------------------------------------------------------
                     Why the fit is shape preserving
@@ -373,6 +419,8 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
 
     keep = np.insert(segment > scale * 1e-12, 0, True)
     points = points[keep]
+    if through is not None:
+        through = int(np.cumsum(keep)[through]) - 1
 
     if len(points) < 2:
         raise ValueError('arcSpline: fewer than two distinct points, so there is no curve.')
@@ -396,11 +444,19 @@ def arcSpline(xPoints: ArrayLike, yPoints: ArrayLike, zPoints: ArrayLike | None 
 
     # Invert s(t) at evenly spaced arc lengths. np.interp needs an increasing first argument,
     # which arclength is by construction: speed is a norm, so it cannot be negative.
-    if fractions is None:
-        targets = np.linspace(0.0, arclength[-1], newNumPoints)
-    else:
+    kept = through is not None and 0 < through < len(points) - 1
+    keptLength = float(np.interp(parameter[through], dense, arclength)) if kept else 0.0
+    if fractions is not None:
         targets = np.asarray(fractions, dtype = float) * arclength[-1]
+    elif kept:
+        targets = evenThrough(0.0, arclength[-1], newNumPoints, keptLength)
+    else:
+        targets = np.linspace(0.0, arclength[-1], newNumPoints)
     atParameter = np.interp(targets, arclength, dense)
+
+    # The fit passes through the point itself at its own parameter, which the inverse only nears
+    if kept and len(targets) > 2:
+        atParameter[1 + int(np.argmin(np.abs(targets[1:-1] - keptLength)))] = parameter[through]
 
     resampled = np.column_stack([curve(atParameter) for curve in curves])
 
@@ -757,9 +813,10 @@ def sizedThroatRadius(rNozzle, nozzleScalingFactor = None) -> float:
 
     The throat radius of a sampled wall: the smaller of the sized radius and the smallest station.
 
-    A wall resampled along its arc length carries no station exactly at the throat, so its
-    smallest radius overstates the throat the contour was sized to. Everything that scales on the
-    throat, an area ratio or Bartz's coefficient, reads this rather than the smallest station.
+    The contour and the jacket each have a station at the throat (`arcSpline`). A stretch of wall
+    past the throat has none, and neither has a wall sampled some other way, so the smallest radius
+    of either overstates the throat the contour was sized to. Everything that scales on the throat,
+    an area ratio or Bartz's coefficient, reads this rather than the smallest station.
 
     Parameters:
     -----------
@@ -807,11 +864,11 @@ def throatAxialPosition(xNozzle, rNozzle) -> float | None:
     across it.
 
     The contour puts its smallest area on the throat plane: the converging section ends there, and
-    the diverging contour and its characteristic mesh start there. A wall resampled along its arc
-    length seldom carries a station on that plane, and its smallest station can sit several
-    millimeters to either side, so it locates the throat only to within the station spacing. A
-    wall that does not run downstream across the plane, or whose smallest station sits more than
-    a station away from it, keeps its smallest station as the throat.
+    the diverging contour and its characteristic mesh start there. A wall sampled without a station
+    on that plane has its smallest station up to several millimeters to either side, which locates
+    the throat only to within the station spacing. A wall that does not run downstream across the
+    plane, or whose smallest station sits more than a station away from it, keeps its smallest
+    station as the throat.
 
     Parameters:
     -----------
@@ -873,6 +930,33 @@ def throatWall(xNozzle, rNozzle, nozzleScalingFactor = None):
     x, r = x[keep], r[keep]
     throat = int(np.searchsorted(x, 0.0))
     return np.insert(x, throat, 0.0), np.insert(r, throat, throatRadius), throat
+
+def throatPoint(xNozzle, rNozzle) -> int | None:
+
+    '''
+
+    Index of the station that sits on the throat of a sampled wall, for `arcSpline` to keep.
+
+    Parameters:
+    -----------
+    xNozzle : array
+        Axial position of each station [m].
+    rNozzle : array
+        Wall radius at each station [m].
+
+    Returns:
+    --------
+    int or None
+        Station index, or None where the wall does not run across the throat plane
+        (`throatAxialPosition`) or has no station on it.
+
+    '''
+
+    x, r = np.asarray(xNozzle, dtype = float), np.asarray(rNozzle, dtype = float)
+    if not _throatOnPlane(x, r):
+        return None
+    nearest = int(np.argmin(np.abs(x)))
+    return nearest if abs(x[nearest]) <= 1e-9 * (x[-1] - x[0]) else None
 
 def throatStationIndex(xNozzle, rNozzle) -> int:
 

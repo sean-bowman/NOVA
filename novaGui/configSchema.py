@@ -898,7 +898,8 @@ groups = [
               help = 'Conductivity of the coating. Yttria-stabilized zirconia is about 1.5 W/m-K.'),
         Field('numCrossSections', 'Channel cross sections', 'int',
               default = 100, showWhen = _coolingOn, advanced = True,
-              help = 'Number of cross sections swept along each channel.'),
+              help = 'Stations along the jacket, one of them at the throat. The jacket is solved and drawn '
+                     'on them, and a channel that climbs into a volute has more past them.'),
         Field('numCSPointsChannel', 'Points per channel cross section', 'int',
               default = 50, showWhen = _coolingOn, advanced = True,
               help = 'Number of points defining each channel cross section.'),

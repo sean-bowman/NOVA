@@ -153,7 +153,7 @@ class TestASolvedSplit:
         angleB = np.arctan2(splitJacket.zChannelSplitB, splitJacket.yChannelSplitB).mean(axis = 0)
         apart = np.angle(np.exp(1j * (angleA - angleB)))
         assert abs(apart[-1]) == pytest.approx(np.pi / splitJacket.nChannel, rel = 0.02)
-        assert splitJacket.xChannel.shape[1] + splitJacket.xChannelSplitA.shape[1] == splitJacket.numCrossSections + 1
+        assert splitJacket.xChannel.shape[1] + splitJacket.xChannelSplitA.shape[1] == len(splitJacket.xRegenNozzleInterfaced) + 1
 
     def testTheAftVoluteGathersTheDaughters(self, splitJacket):
 

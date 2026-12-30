@@ -283,8 +283,7 @@ def contourFigure(nozzle):
         xRegen = rRegen = np.array([])
 
     # The throat line sits on the throat plane and its label carries the throat the contour was
-    # sized to: a resampled wall has no station exactly at the throat, and its smallest station
-    # sits several millimeters off the plane and reads about half a percent wide
+    # sized to, which hold for a wall sampled without a station there too
     return ContourFigure(
         x = x, r = r, xRegen = xRegen, rRegen = rRegen,
         throatX = throatAxialPosition(x, r),
@@ -1883,7 +1882,7 @@ def channelMeshFigure(nozzle):
     if channel is None or np.ndim(channel) < 2 or np.size(channel) == 0:
         return None
 
-    colors = _stationColors(nozzle.numCrossSections)
+    colors = _stationColors(np.shape(channel)[1])
     figure = go.Figure()
     figure.add_trace(_printBedTrace(nozzle))
     figure.add_trace(go.Surface(x = nozzle.zNozzleColdWallMesh, y = nozzle.xNozzleColdWallMesh,
