@@ -96,6 +96,74 @@ def build(bodies: PartBodies, folder) -> dict:
     return fusedPart.buildPart(bodies, os.path.join(str(folder), bodies.name))
 
 #----------------------------------------------------------------------#
+# -- The curves both kernels draw -- #
+#----------------------------------------------------------------------#
+
+def arc(first: float, stop: float, step: float = 15.0) -> tuple:
+
+    '''A piece of an outline on a circle of 60 mm about (0, 110), its stations `step` [deg] apart.'''
+
+    angle = np.radians(np.arange(first, stop + 0.5 * step, step))
+    return 60.0 * np.cos(angle), 110.0 + 60.0 * np.sin(angle)
+
+def offTheArc(piece) -> np.ndarray:
+
+    return np.abs(np.hypot(piece[0], np.asarray(piece[1]) - 110.0) - 60.0)
+
+class TestTheCurvesTheKernelsDraw:
+
+    def testAPieceIsReadOnItsCurve(self):
+
+        # Straight lines between stations 15 degrees apart lie half a millimeter inside the circle
+        given = arc(200.0, 320.0)
+        drawn, line = fusedPart.drawnPieces([given, (np.array([0.0, 9.0]), np.array([5.0, 5.0]))], 0.01)
+        middles = [0.5 * (values[1:] + values[:-1]) for values in given]
+        assert offTheArc(middles).max() == pytest.approx(60.0 * (1.0 - np.cos(np.radians(7.5))), rel = 1e-6)
+        assert offTheArc(drawn).max() < 0.01
+        assert offTheArc([0.5 * (values[1:] + values[:-1]) for values in drawn]).max() < 0.02
+        assert [values[0] for values in drawn] == pytest.approx([values[0] for values in given])
+        assert [values[-1] for values in drawn] == pytest.approx([values[-1] for values in given])
+        assert [len(values) for values in line] == [2, 2]
+
+    @pytest.mark.parametrize('degrees', [203.0, 215.1, 247.0, 262.0, 318.0])
+    def testAPieceCutInTwoIsStillTheCurve(self, degrees):
+
+        given, cut = arc(200.0, 320.0), np.radians(degrees)
+        near = np.array([59.7 * np.cos(cut), 110.0 + 59.7 * np.sin(cut)])
+        before, after, point = fusedPart.cutPiece(given, near)
+        assert point == pytest.approx([60.0 * np.cos(cut), 110.0 + 60.0 * np.sin(cut)], abs = 0.01)
+        assert [values[-1] for values in before] == pytest.approx(point) == [values[0] for values in after]
+        # How far the whole's own curve stands off the circle, at the same bearing
+        whole = np.stack(fusedPart.drawnPieces([given], 1e-4)[0])
+        bearing, radius = np.unwrap(np.arctan2(whole[1] - 110.0, whole[0])), np.hypot(whole[0], whole[1] - 110.0)
+        for half in fusedPart.drawnPieces([before, after], 1e-3):
+            place = np.arctan2(half[1] - 110.0, half[0])
+            place += 2.0 * np.pi * np.round((bearing.mean() - place) / (2.0 * np.pi))
+            assert np.abs(np.hypot(half[0], half[1] - 110.0) - np.interp(place, bearing, radius)).max() < 0.005
+
+    def testACutAtAnEndLeavesOneHalf(self):
+
+        given = arc(200.0, 320.0)
+        before, after, _ = fusedPart.cutPiece(given, np.array([given[0][0], given[1][0]]))
+        assert before is None and np.array(after)[:, [0, -1]] == pytest.approx(np.array(given)[:, [0, -1]])
+        before, after, point = fusedPart.cutPiece((np.array([0.0, 10.0]), np.array([5.0, 5.0])), np.array([4.0, 5.5]))
+        assert point == pytest.approx([4.0, 5.0]) and np.array(before)[0] == pytest.approx([0.0, 4.0], abs = 1e-9)
+        assert np.array(after)[0] == pytest.approx([4.0, 10.0])
+
+    def testASweptBodysPointsLieOnIt(self):
+
+        body = torus(50.0, 5.0, 10.0)
+        body = replace(body, grid = body.grid[:, ::4])
+        drawn, own = fusedPart.drawnGrid(body, None, 0.01), fusedPart.drawnGrid(body, None, 0.01, True)
+        for points in (drawn, own):
+            assert np.hypot(np.hypot(points[..., 1], points[..., 2]) - 50.0, points[..., 0] - 10.0) == pytest.approx(
+                np.full(points.shape[:2], 5.0), abs = 0.01)
+        # The twenty sections it was given by, the first not again, and as many more as straight lines take to stay near it
+        assert own.shape[1] == 20 < drawn.shape[1]
+        turned = np.arctan2(own[0, :, 2], own[0, :, 1])
+        assert np.unwrap(turned) - turned[0] == pytest.approx(np.arange(20) * np.radians(18.0), abs = 1e-9)
+
+#----------------------------------------------------------------------#
 # -- The kernels against closed forms -- #
 #----------------------------------------------------------------------#
 

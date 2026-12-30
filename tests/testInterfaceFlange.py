@@ -20,6 +20,7 @@ import json
 import math
 import os
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -303,13 +304,48 @@ def flangedAnnulus() -> tuple:
     path = interfaceFlanges._drawn(walk, 1.0, gas, innerRadius, joint.ring, length, 0.75, 1.0, 0.0)
     return joined, path, joint
 
+class TestOnACurve:
+
+    @pytest.mark.parametrize('outward', [1.0, -1.0])
+    def testTheFootAndTheRestOfTheOutlineStayOnIt(self, outward):
+
+        '''A jacket whose outside is an arc of a circle, its stations 15 degrees and half a millimeter of sagitta apart.'''
+
+        angle = np.radians(np.arange(140.0, 39.0, -15.0))
+        shell = (60.0 * np.cos(angle), 60.0 + 60.0 * np.sin(angle))
+        low, high = shell[0][0], shell[0][-1]
+        joined = [(np.array([high, low]), np.array([80.0, 80.0])), (np.array([low, low]), np.array([80.0, shell[1][0]])), shell,
+                  (np.array([high, high]), np.array([shell[1][-1], 80.0]))]
+        # A plate on one end whose back comes straight down on the arc, 11 degrees short of its top
+        end, foot = (high if outward > 0.0 else low), 60.0 * math.sin(math.radians(11.0)) * outward
+        on = 60.0 + 60.0 * math.cos(math.radians(11.0))
+        path = [(np.array([end, end]), np.array([80.0, 140.0])), (np.array([end, foot]), np.array([140.0, 140.0])),
+                (np.array([foot, foot]), np.array([140.0, on]))]
+        landed, covered, rest = interfaceFlanges._landed(joined, path, outward)
+        assert [landed[-1][0][-1], landed[-1][1][-1]] == pytest.approx([foot, on], abs = 0.005)
+        off = lambda piece: np.abs(np.hypot(piece[0], np.asarray(piece[1]) - 60.0) - 60.0).max()
+        assert off([0.5 * (values[1:] + values[:-1]) for values in shell]) > 0.5
+        curved = [piece for piece in fusedPart.drawnPieces(interfaceFlanges.joinFlange(joined, path, outward), 0.005) if len(piece[0]) > 2]
+        assert len(curved) == 1 and off(curved[0]) < 0.015
+        # What the flange covers and what it leaves are the whole arc
+        ends = [np.array(piece)[0, [0, -1]] for piece in (covered[-1], rest[0])]
+        assert ends[0][1] == pytest.approx(ends[1][0]) == landed[-1][0][-1]
+        assert sorted((ends[0][0], ends[1][1])) == pytest.approx([low, high])
+
+    def testAFlangeThatEndsOffItIsRefused(self):
+
+        joined, path, _ = flangedAnnulus()
+        short = [*path[:-1], (np.asarray(path[-1][0]), np.r_[path[-1][1][:-1], path[-1][1][-1] + 2.0])]
+        with pytest.raises(ValueError, match = 'does not end on'):
+            interfaceFlanges.joinFlange(joined, short, 1.0)
+
 @needsKernels
 class TestOnAnAnnulus:
 
     def testBothKernelsCutTheFlangeTheyAreGiven(self, tmp_path):
 
         joined, path, joint = flangedAnnulus()
-        closing = [(axial[::-1], radial[::-1]) for axial, radial in interfaceFlanges._covered(joined, path, 1.0)[::-1]]
+        closing = [(axial[::-1], radial[::-1]) for axial, radial in interfaceFlanges._landed(joined, path, 1.0)[1][::-1]]
         meters = [(-1e-3 * axial, 1e-3 * radial) for axial, radial in path + closing]
         flange = interfaceFlanges.InterfaceFlange('injector', 'collar', joint, -1e-3 * length, 0.75e-3, 300.0, meters[:len(path)], meters, 10e-3)
         trims = [Swept(f'{name} {k}', np.stack(exportFrame(*hole), axis = -1))
@@ -475,11 +511,25 @@ class TestAnEngine:
         with pytest.warns(UserWarning, match = 'left out.*volute has to gather them'):
             assert interfaceFlanges.buildInterfaceFlange(engine, 'extension') is None
 
-    def testARingTooDeepToClearTheVoluteSaysSo(self, engine, monkeypatch):
+    def testARingThatTakesTheVoluteInWholeShutsNothingIn(self, engine, monkeypatch):
 
+        # Its back comes down past the throat, so there is metal all round the scroll and nothing between them
         monkeypatch.setattr(engine, 'flangeBoltSize', 'M24')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            flange = interfaceFlanges.buildInterfaceFlange(engine, 'extension')
+        shell = np.stack(exportFrame(*voluteArrays(engine, 'InletVoluteShell')))
+        back = 1e3 * np.column_stack(flange.path[-1]) * [-1.0, 1.0]
+        # The back runs in at 45 degrees, from its edge to its foot
+        assert (shell[0] + np.hypot(shell[1], shell[2])).max() < back.sum(axis = 1).min()
+
+    def testARingThatShutsAHollowInWhereverItsBackEndsSaysSo(self, engine, monkeypatch):
+
+        # A scroll like a hood, closed at the injector's end and open over the bell, where the ring's back shuts it
+        hood = np.array([(-90.0, 122.0), (330.0, 122.0), (330.0, 60.0), (335.0, 60.0), (335.0, 127.0), (-90.0, 127.0)])
+        monkeypatch.setattr(interfaceFlanges, '_shellCuts', lambda nozzle: [[hood]])
         with pytest.warns(UserWarning, match = 'shuts in a hollow with the volute'):
-            assert interfaceFlanges.buildInterfaceFlange(engine, 'extension').joint.bolts.size == 'M24'
+            assert interfaceFlanges.buildInterfaceFlange(engine, 'extension') is not None
 
     def testBoltsThatReachAPassageAreRefused(self, engine, monkeypatch):
 

@@ -342,9 +342,9 @@ class TestItsFillet:
         assert out.min() == pytest.approx(port.radius, abs = 0.01) and out.max() > port.radius + 0.9 * fillet.radius.min()
         assert (points @ port.along).max() < port.face
 
-    def testABossOverAnEdgeTakesNone(self):
+    def testABossOverAnEdgeIsFollowedDownIt(self):
 
-        '''A tube across the edge of a step has no fillet all the way round, since the ball drops to the lower level.'''
+        '''A tube across the edge of a step: the corner turns over the edge and down to the lower level, where the ball meets it.'''
 
         upper = blends.Meridional(None, blends._closed(box((0.0, 0.0), (20.0, 100.0))))
         lower = blends.Meridional(None, blends._closed(box((0.0, 0.0), (8.0, 200.0))))
@@ -352,9 +352,22 @@ class TestItsFillet:
         profile = np.array([[2.0, 6.0], [40.0, 6.0]])
         settings = blends.BlendSettings(radius = 1.0, up = np.array([1.0, 0.0, 0.0]))
         on = blends.loopBlend('boss', np.array([0.0, 60.0, 0.0]), axes, profile, [upper, lower], 2.0, settings)
-        assert on.face()[..., 0].min() == pytest.approx(20.0, abs = 0.01)
-        with pytest.raises(blends.BlendError, match = 'drops off the edge'):
-            blends.loopBlend('boss', np.array([0.0, 100.0, 0.0]), axes, profile, [upper, lower], 2.0, settings)
+        assert on.face()[..., 0].min() == pytest.approx(20.0, abs = 0.01) and not on.stops
+        over = blends.loopBlend('boss', np.array([0.0, 100.0, 0.0]), axes, profile, [upper, lower], 2.0, settings)
+        above, below = sorted((body.grid[2:2 + blends.arcPoints] for body in over.bodies), key = lambda face: -face[..., 0].max())
+        assert len(over.stops) == 2 and below[..., 0].min() == pytest.approx(8.0, abs = 0.01) and below[..., 0].max() < 9.1
+        # One run stands on the upper level and goes down the step on both sides to within a radius of the lower one
+        assert above[..., 0].max() == pytest.approx(21.0, abs = 0.1)
+        for side in (-1.0, 1.0):
+            assert 8.0 < above[..., 0][side * above[..., 2] > 5.0].min() < 10.0
+
+    def testABossPastTheEndOfWhatItStandsOnTakesNone(self):
+
+        disk = blends.Meridional(None, blends._closed(box((0.0, 0.0), (20.0, 100.0))))
+        axes = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0]))
+        with pytest.raises(blends.BlendError):
+            blends.loopBlend('boss', np.array([0.0, 100.0, 0.0]), axes, np.array([[2.0, 6.0], [40.0, 6.0]]), [disk], 2.0,
+                             blends.BlendSettings(radius = 1.0, up = np.array([1.0, 0.0, 0.0])))
 
 def box(low: tuple, high: tuple) -> np.ndarray:
 

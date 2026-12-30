@@ -136,6 +136,7 @@ from .printPreparation import PrintSettings
 __all__ = ['PartBodies', 'Revolved', 'Swept', 'exportFusedPart', 'fusePart', 'kernelsInstalled', 'partBodies']
 
 chordTolerance = 0.02           # [mm] how far a chord of the mesh may stray from its surface
+cutParts = 8                    # [-] parts the two stations' spacing beside a cut in an outline is drawn in
 finestChord = 0.005             # [mm] the closest the mesh is refined to while the two kernels differ
 volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kernels
 areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
@@ -402,6 +403,29 @@ def jacketSection(nozzle) -> tuple:
               if getattr(nozzle, key, None) is not None}
     return outline, spliceOutlines(outline, [pieces for key, pieces in others.items() if 'Shroud' in key]), others
 
+def pitchPassages(nozzle) -> list:
+
+    '''
+
+    One pitch of a nozzle's coolant passages as the `Swept` tubes both kernels cut, in the export frame [mm].
+
+    '''
+
+    from .exports import _sectionDegree, exportFrame
+
+    outline, channelDegree = jacketSection(nozzle)[0], _sectionDegree(nozzle.channelType)
+    pitch = []
+    for label, body, degree in (('channel', 'Channel', channelDegree), ('down channel', 'ChannelDown', 3),
+                                ('split channel A', 'ChannelSplitA', 3), ('split channel B', 'ChannelSplitB', 3),
+                                ('return bend', 'ReturnBend', 3), ('inlet port', 'InletPort', 3)):
+        arrays = [getattr(nozzle, f'{c}{body}', None) for c in 'xyz']
+        if any(values is None or np.size(values) == 0 for values in arrays):
+            continue
+        points = np.stack(exportFrame(*arrays), axis = -1)
+        openEnds = tuple(end for end in (0, 1) if 'channel' in label and _opensAt(points, -end, (outline[1], outline[3])))
+        pitch.append(Swept(label, points, degree, openEnds = openEnds))
+    return pitch
+
 def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodies:
 
     '''
@@ -429,7 +453,7 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
 
     '''
 
-    from .exports import _sectionDegree, exportFrame, voluteArrays, voluteSectionDegree
+    from .exports import exportFrame, voluteArrays, voluteSectionDegree
     from .interfaceFlanges import ENDS, joinFlange
     from .printPreparation import endFace, endFaceRing
     from .materials import wallMaterialCurves
@@ -448,23 +472,10 @@ def partBodies(nozzle, name: str = 'nozzle', finished: bool = True) -> PartBodie
         points = np.stack(exportFrame(*arrays), axis = -1)
         return np.transpose(points, (1, 0, 2)) if sectionOnAxis == 1 else points
 
-    # -- Metal of revolution -- #
+    # -- Metal of revolution, and one pitch of passages -- #
     outline, joined, others = jacketSection(nozzle)
-    endFaces = (outline[1], outline[3])
-
-    # -- One pitch of passages -- #
     circuit = getattr(nozzle, 'coolantCircuitSolution', None)
-    copies = int(circuit.up.channelCount if circuit is not None else nozzle.nChannel)
-    channelDegree = _sectionDegree(nozzle.channelType)
-    pitch = []
-    for label, body, degree in (('channel', 'Channel', channelDegree), ('down channel', 'ChannelDown', 3),
-                                ('split channel A', 'ChannelSplitA', 3), ('split channel B', 'ChannelSplitB', 3),
-                                ('return bend', 'ReturnBend', 3), ('inlet port', 'InletPort', 3)):
-        points = grid(body)
-        if points is None:
-            continue
-        openEnds = tuple(end for end in (0, 1) if 'channel' in label and _opensAt(points, -end, endFaces))
-        pitch.append(Swept(label, points, degree, openEnds = openEnds))
+    copies, pitch = int(circuit.up.channelCount if circuit is not None else nozzle.nChannel), pitchPassages(nozzle)
 
     # The print check's orientation and limits, lengths onto millimeters. A nozzle pickled before
     # they existed takes the defaults
@@ -890,25 +901,28 @@ def _extended(fit: dict, grid: np.ndarray, end: int) -> dict:
     return {**fit, 'net': np.moveaxis(net, 0, 1), 'alongKnotVector': vector, 'alongKnots': distinct,
             'alongMultiplicities': multiplicities, 'alongParameters': abscissae}
 
-def sweptMesh(body: Swept, aroundCount: int | None = None, chord: float = chordTolerance) -> tuple:
+def drawnGrid(body: Swept, aroundCount: int | None = None, chord: float = chordTolerance, stations: bool = False) -> np.ndarray:
 
     '''
 
-    A swept body's fitted surface as a closed mesh, within the chord tolerance of it.
+    Points on a swept body's fitted surface, close enough that straight lines between them keep within the chord tolerance.
 
     Parameters:
     -----------
     body : Swept
         The body.
     aroundCount : int | None
-        Segments round a smooth section; None takes the body's own radius. Bodies that meet on a
-        shared section take one count, so their meshes share its vertices.
+        Segments round a smooth section; None takes the body's own radius.
     chord : float
         The tolerance [mm].
+    stations : bool
+        True for the sections the body was given by and none between them.
 
     Returns:
     --------
-    tuple : (vertices, triangles), facing out
+    numpy.ndarray
+        (m, n, 3) points [mm], round the section on axis 0 with the first not repeated, and along the sweep on axis 1, where a
+        ring's first is not repeated either.
 
     '''
 
@@ -935,16 +949,37 @@ def sweptMesh(body: Swept, aroundCount: int | None = None, chord: float = chordT
         u = np.concatenate(sides)
     else:
         u = np.linspace(0.0, 1.0, (aroundCount or _segments(sectionRadius(body), chord)) + 1)[:-1]
-    if fit['alongDegree'] == 1:
+    if stations or fit['alongDegree'] == 1:
         v = np.asarray(fit['alongParameters'])
     else:
         fine = np.linspace(fit['alongKnots'][0], fit['alongKnots'][-1], 4001)
         v = _adaptiveParameters(evaluate(np.linspace(0.0, 1.0, 9)[:-1], fine), fine, 2 * body.grid.shape[1], chord)
-    if body.ring:
-        v = v[:-1]
+    return evaluate(u, v[:-1] if body.ring else v)
 
-    points = evaluate(u, v)
-    around, along = len(u), len(v)
+def sweptMesh(body: Swept, aroundCount: int | None = None, chord: float = chordTolerance) -> tuple:
+
+    '''
+
+    A swept body's fitted surface as a closed mesh, within the chord tolerance of it.
+
+    Parameters:
+    -----------
+    body : Swept
+        The body.
+    aroundCount : int | None
+        Segments round a smooth section; None takes the body's own radius. Bodies that meet on a
+        shared section take one count, so their meshes share its vertices.
+    chord : float
+        The tolerance [mm].
+
+    Returns:
+    --------
+    tuple : (vertices, triangles), facing out
+
+    '''
+
+    points = drawnGrid(body, aroundCount, chord)
+    around, along = points.shape[:2]
     vertices, triangles = points.reshape(-1, 3), _gridTriangles(around, along, body.ring)
     if not body.ring:
         # Each end is a fan about its section's center, wound against the side it closes
@@ -1025,11 +1060,11 @@ def turnedOnto(direction) -> np.ndarray:
     y /= np.linalg.norm(y)
     return np.column_stack([x, y, np.cross(x, y)])
 
-def drawnOutline(pieces: list, chord: float = chordTolerance) -> np.ndarray:
+def drawnPieces(pieces: list, chord: float = chordTolerance) -> list:
 
     '''
 
-    An outline as both kernels draw it, a closed loop's (axial, radial) points with the first not repeated.
+    An outline's (axial, radial) pieces as both kernels draw them, each with both its ends.
 
     A piece of more than two points is a spline through them, which leaves the straight lines between them by as much as a
     millimeter where the jacket's stations are far apart and its wall turns fast, as at the throat.
@@ -1037,25 +1072,84 @@ def drawnOutline(pieces: list, chord: float = chordTolerance) -> np.ndarray:
     Parameters:
     -----------
     pieces : list
-        The outline's (axial, radial) pieces in loop order.
+        The outline's (axial, radial) pieces.
     chord : float
-        How far the points' own straight lines may lie off it [mm].
+        How far straight lines between the points given back may lie off it [mm].
 
     '''
 
     from scipy.interpolate import splev
 
-    points = []
+    drawn = []
     for axial, radial in pieces:
-        if len(axial) == 2:
-            points.append(np.array([[axial[0], radial[0]]]))
+        if len(axial) > 2:
+            tck = stepWriter.fitProfileSpline(axial, radial)['tck']
+            fine = np.linspace(0.0, 1.0, 20001)
+            a, r = splev(fine, tck)
+            axial, radial = splev(_adaptiveParameters(np.column_stack([a, r, np.zeros_like(a)])[None], fine, 16, chord), tck)
+        drawn.append((np.asarray(axial, dtype = float), np.asarray(radial, dtype = float)))
+    return drawn
+
+def drawnOutline(pieces: list, chord: float = chordTolerance) -> np.ndarray:
+
+    '''A closed outline as both kernels draw it (`drawnPieces`): its (axial, radial) points in loop order, the first not repeated.'''
+
+    return np.vstack([np.column_stack(piece)[:-1] for piece in drawnPieces(pieces, chord)])
+
+def cutPiece(piece: tuple, near: np.ndarray) -> tuple:
+
+    '''
+
+    An outline's piece cut in two where the curve both kernels draw through it passes nearest a point.
+
+    A spline through what is left of a piece's points is not the curve it was near the cut, by up to 0.16 mm toward a jacket's ends
+    and 0.96 mm at its throat, on the shipped engine and the examples. So each half takes points of that curve close together there
+    (`cutParts`), which keeps it to 0.001 and 0.011 mm.
+
+    Parameters:
+    -----------
+    piece : tuple
+        (axial, radial) [mm].
+    near : numpy.ndarray
+        (axial, radial) of the point [mm].
+
+    Returns:
+    --------
+    tuple
+        The half before the cut and the half after it, (axial, radial) each, None for one with no length, and the point they meet at.
+
+    '''
+
+    from scipy.interpolate import splev
+    from scipy.optimize import minimize_scalar
+
+    points = np.column_stack(piece).astype(float)
+    fit = stepWriter.fitProfileSpline(*points.T)
+    stations = np.asarray(fit['parameters'])
+
+    def at(u) -> np.ndarray:
+
+        return np.column_stack(splev(np.atleast_1d(u), fit['tck']))
+
+    fine = np.linspace(0.0, 1.0, 20001)
+    k = int(np.argmin(np.linalg.norm(at(fine) - near, axis = 1)))
+    cut = float(minimize_scalar(lambda u: float(np.sum((at(u)[0] - near)**2)), method = 'bounded', options = {'xatol': 1e-12},
+                                bounds = (fine[max(k - 1, 0)], fine[min(k + 1, len(fine) - 1)])).x)
+    point, halves = at(cut)[0], []
+    for way in (-1.0, 1.0):
+        beyond = stations[way * (stations - cut) > 0.0][::int(way)]
+        # An end of the piece within a micrometer of the cut leaves nothing on that side
+        if not len(beyond) or np.linalg.norm(at(beyond[-1])[0] - point) < 1e-3:
+            halves.append(None)
             continue
-        tck = stepWriter.fitProfileSpline(axial, radial)['tck']
-        fine = np.linspace(0.0, 1.0, 20001)
-        a, r = splev(fine, tck)
-        u = _adaptiveParameters(np.column_stack([a, r, np.zeros_like(a)])[None], fine, 16, chord)
-        points.append(np.column_stack(splev(u, tck))[:-1])
-    return np.vstack(points)
+        if len(points) == 2:
+            half = np.vstack([point, at(beyond[-1])])
+        else:
+            # The span the cut leaves may be a sliver, so the close points are laid over the one past it too
+            reach = beyond[min(1, len(beyond) - 1)]
+            half = np.vstack([point, at(cut + np.arange(1, cutParts) / cutParts * (reach - cut)), at(beyond[min(1, len(beyond) - 1):])])
+        halves.append(tuple(half[::int(way)].T))
+    return halves[0], halves[1], point
 
 def revolvedMesh(body: Revolved, aroundCount: int, chord: float = chordTolerance) -> tuple:
 

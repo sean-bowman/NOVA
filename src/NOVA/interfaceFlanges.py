@@ -273,12 +273,7 @@ def _walk(joined: list, outward: float) -> list:
 
 def _crossing(pieces: list, line: np.ndarray) -> tuple | None:
 
-    '''
-
-    Where a run of pieces first crosses a polyline: (index of the piece, the point, what is left of that
-    piece from the point on). None where it never does.
-
-    '''
+    '''Where a run of pieces first crosses a polyline: (index of the piece, the point). None where it never does.'''
 
     start, step = line[:-1], np.diff(line, axis = 0)
     for index, piece in enumerate(pieces):
@@ -292,11 +287,41 @@ def _crossing(pieces: list, line: np.ndarray) -> tuple | None:
                 t = (away[:, 0] * along[1] - away[:, 1] * along[0]) / across
             hits = np.isfinite(s) & (s > 1e-9) & (s <= 1.0) & (t >= -1e-9) & (t <= 1.0 + 1e-9)
             if hits.any():
-                share = float(np.min(s[hits]))
-                point = points[k] + share * along
-                rest = np.vstack([point, points[k + 1:]] if share < 1.0 - 1e-9 else [points[k + 1:]])
-                return index, point, (rest[:, 0], rest[:, 1])
+                return index, points[k] + float(np.min(s[hits])) * along
     return None
+
+def _landed(joined: list, path: list, outward: float) -> tuple:
+
+    '''
+
+    A flange's path brought down on the jacket's outline as the kernels draw it.
+
+    Returns:
+    --------
+    tuple
+        The path with its end on the curve, the stretch of the outline it stands in place of, from the gas-side corner, and the
+        stretch that is left. The three meet at the path's end.
+
+    Raises:
+    -------
+    ValueError
+        If the path does not end on the outline.
+
+    '''
+
+    from .fusedPart import cutPiece, drawnPieces, finestChord
+
+    walk = _walk(joined, outward)
+    # The last piece runs onto the outline, so it is carried on a little to be sure to cross it
+    before, end = np.column_stack(path[-1])[-2:]
+    length = float(np.linalg.norm(end - before))
+    found = _crossing(drawnPieces(walk, finestChord), np.vstack([before, end + (end - before) * (2.0 * finestChord / length)]))
+    if found is None or np.linalg.norm(found[1] - end) > 1e-3 * max(10.0, length):
+        raise ValueError('the flange does not end on the jacket\'s outline')
+    index, near = found
+    under, rest, point = cutPiece(walk[index], near)
+    path = [*path[:-1], (np.r_[path[-1][0][:-1], point[0]], np.r_[path[-1][1][:-1], point[1]])]
+    return path, walk[:index] + ([] if under is None else [under]), ([] if rest is None else [rest]) + walk[index + 1:]
 
 def joinFlange(joined: list, path: list, outward: float) -> list:
 
@@ -318,32 +343,11 @@ def joinFlange(joined: list, path: list, outward: float) -> list:
 
     '''
 
-    walk = _walk(joined, outward)
-    end = np.array([path[-1][0][-1], path[-1][1][-1]])
-    # The last piece runs onto the outline, so its own end is where the outline takes over
-    last = np.column_stack(path[-1])[-2:]
-    reach = last[1] + (last[1] - last[0]) * 1e-6
-    found = _crossing(walk, np.vstack([last[0], reach]))
-    if found is None or np.linalg.norm(found[1] - end) > 1e-3 * max(1.0, np.linalg.norm(last[1] - last[0])):
-        raise ValueError('the flange does not end on the jacket\'s outline')
-    index, point, rest = found
-    kept = ([(np.asarray(rest[0]), np.asarray(rest[1]))] if len(rest[0]) > 1 else []) + walk[index + 1:]
-    path = [*path[:-1], (np.r_[path[-1][0][:-1], point[0]], np.r_[path[-1][1][:-1], point[1]])]
-    whole = [*path, *kept]
+    path, _, rest = _landed(joined, path, outward)
+    whole = [*path, *rest]
     if outward > 0.0:
         whole = [(axial[::-1], radial[::-1]) for axial, radial in whole[::-1]]
     return [joined[0], *whole]
-
-def _covered(joined: list, path: list, outward: float) -> list:
-
-    '''The stretch of the jacket's outline a flange's path stands in place of, from the gas-side corner.'''
-
-    walk = _walk(joined, outward)
-    last = np.column_stack(path[-1])[-2:]
-    index, point, _ = _crossing(walk, np.vstack([last[0], last[1] + (last[1] - last[0]) * 1e-6]))
-    points = np.column_stack(walk[index])
-    before = points[:_segment(points, point) + 1]
-    return [*walk[:index], (np.r_[before[:, 0], point[0]], np.r_[before[:, 1], point[1]])]
 
 def _segment(points: np.ndarray, point: np.ndarray) -> int:
 
@@ -364,9 +368,14 @@ class _GasLine:
     @classmethod
     def of(cls, nozzle) -> '_GasLine':
 
-        '''A nozzle's own.'''
+        '''A nozzle's own: the jacket's gas side as the kernels draw it (`fusedPart.drawnPieces`), and the contour past its ends.'''
 
-        axial, radial = -1e3 * np.asarray(nozzle.xNozzleWall, dtype = float), 1e3 * np.asarray(nozzle.rNozzleWall, dtype = float)
+        from .fusedPart import drawnPieces, finestChord, jacketSection
+
+        contour = 1e3 * np.column_stack([-np.asarray(nozzle.xNozzleWall, dtype = float), np.asarray(nozzle.rNozzleWall, dtype = float)])
+        jacket = np.column_stack(drawnPieces(jacketSection(nozzle)[0][:1], finestChord)[0])
+        beyond = (contour[:, 0] < jacket[:, 0].min() - 1e-3) | (contour[:, 0] > jacket[:, 0].max() + 1e-3)
+        axial, radial = np.vstack([contour[beyond], jacket]).T
         order = np.argsort(axial)
         axial, radial = axial[order], radial[order]
         keep = np.r_[True, np.diff(axial) > 1e-9]
@@ -411,7 +420,7 @@ def _drawn(walk: list, outward: float, gas: _GasLine, bore: float | None, ring, 
     Parameters:
     -----------
     walk : list
-        The jacket's outline from that corner (`_walk`).
+        The jacket's outline from that corner (`_walk`), as the kernels draw it.
     bore : float | None
         The radius the face starts at where it is not the gas side's own [mm].
     ring : boltedJoint.FlangeRing
@@ -518,7 +527,9 @@ class _Raster:
 
     def __init__(self, loop: list, gas: _GasLine, reach: tuple, top: float, cell: float = rasterCell):
 
-        jacket = np.vstack([np.column_stack(piece)[:-1] for piece in loop])
+        from .fusedPart import drawnOutline
+
+        jacket = drawnOutline(loop)
         axial = np.arange(reach[0], reach[1], cell) + 0.5 * cell
         floor = np.asarray(gas(axial), dtype = float)
         self.cell, self.low = cell, np.array([reach[0], floor.min()])
@@ -586,6 +597,8 @@ def _withoutHollow(joined: list, path: list, outward: float, gas: _GasLine, cuts
 
     '''
 
+    from .fusedPart import drawnPieces, finestChord
+
     order = list(range(len(cuts)))
 
     def shuts(tried: list) -> bool:
@@ -616,7 +629,7 @@ def _withoutHollow(joined: list, path: list, outward: float, gas: _GasLine, cuts
     edge = np.array([path[front][0][1], path[front][1][1]])
     if not any(cuts) or not shuts(path):
         return path, True
-    walk = _walk(joined, outward)
+    walk = drawnPieces(_walk(joined, outward), finestChord)
     end = np.array([path[-1][0][-1], path[-1][1][-1]])
     index = min(range(len(walk)), key = lambda k: _distance(np.column_stack(walk[k]), end))
     points = np.column_stack(walk[index]).astype(float)
@@ -746,8 +759,9 @@ def _reach(nozzle, joined: list, outward: float) -> float:
     '''How far the jacket, its volutes' shells and its shrouds reach at one end [mm], along the export frame's X times `outward`.'''
 
     from .exports import exportFrame, voluteArrays
+    from .fusedPart import drawnOutline
 
-    reach = [float(np.max(outward * np.asarray(axial))) for axial, _ in joined]
+    reach = [float(np.max(outward * drawnOutline(joined)[:, 0]))]
     for side in ('Inlet', 'Outlet'):
         if getattr(nozzle, f'{side.lower()}Volute', None) is not None:
             reach.append(float(np.max(outward * exportFrame(*voluteArrays(nozzle, f'{side}VoluteShell'))[0])))
@@ -829,13 +843,13 @@ def buildInterfaceFlange(nozzle, end: str) -> InterfaceFlange | None:
 
 def _build(nozzle, end: str) -> InterfaceFlange:
 
-    from .fusedPart import _opensAt, jacketSection
+    from .fusedPart import _opensAt, drawnPieces, finestChord, jacketSection
     from .exports import exportFrame
     from .printPreparation import endFace
 
     outward = ENDS[end]
     joined = jacketSection(nozzle)[1]
-    walk = _walk(joined, outward)
+    walk = drawnPieces(_walk(joined, outward), finestChord)
     gas = _GasLine.of(nozzle)
     around = _surroundings(nozzle, end)
     stock = 1e3 * float(nozzle.printMachiningStock or 0.0)
@@ -953,7 +967,8 @@ def _build(nozzle, end: str) -> InterfaceFlange:
     # Where the neck leaves the jacket, whatever the ring's back covers of it
     leaves = None if flush else _crossing(walk, np.column_stack(gas.between(face, float(walk[0][0][0]) - outward * 1e-6, wall)))
 
-    closing = [(axial[::-1], radial[::-1]) for axial, radial in _covered(joined, path, outward)[::-1]]
+    path, covered, _ = _landed(joined, path, outward)
+    closing = [(axial[::-1], radial[::-1]) for axial, radial in covered[::-1]]
     inMeters = [(-1e-3 * np.asarray(axial, dtype = float), 1e-3 * np.asarray(radial, dtype = float)) for axial, radial in path]
     flange = InterfaceFlange(
         end = end, shape = 'collar' if flush else 'neck', joint = joint, face = -1e-3 * face, stock = 1e-3 * stock,
