@@ -116,6 +116,7 @@ hingesTried = 12            # [-] places across a row a hinge is tried at first
 sectionsTried = 41          # [-] sections of a scroll's wall that are held to its limit
 chordsTaken = 8             # [-] straight lines the limit under tension and bending is taken as
 drawnTo = 0.01              # [-] of a raster cell, how far the straight lines a body is read by may lie off its surface
+atOnce = 500000             # [-] cells a passage's pieces are held against at a time
 
 @dataclass(frozen = True)
 class Split:
@@ -823,20 +824,25 @@ def _spans(tube: np.ndarray, axial: np.ndarray, radial: np.ndarray) -> tuple:
     last = [np.clip(np.floor((corners[..., k].max(axis = 1) - line[0]) / cell).astype(int), -1, len(line) - 1)
             for k, line in ((0, axial), (1, radial))]
     wide, tall = np.maximum(last[0] - first[0] + 1, 0), np.maximum(last[1] - first[1] + 1, 0)
-    each = np.repeat(np.arange(len(corners)), wide * tall)
-    within = np.arange(len(each)) - np.repeat(np.cumsum(wide * tall) - wide * tall, wide * tall)
-    i, j = first[0][each] + within // np.maximum(tall[each], 1), first[1][each] + within % np.maximum(tall[each], 1)
-    share = slopes[each, :, 0] * (axial[i] - corners[each, 0, 0])[:, None] + slopes[each, :, 1] * (radial[j] - corners[each, 0, 1])[:, None]
-    share[:, 0] += 1.0
-    rise = slopes[each, :, 2]
-    with np.errstate(divide = 'ignore', invalid = 'ignore'):
-        bound = -share / rise
-    starts = np.where(rise > 1e-12, bound, -np.inf).max(axis = 1)
-    stops = np.where(rise < -1e-12, bound, np.inf).min(axis = 1)
-    inside = (stops >= starts) & np.all((np.abs(rise) > 1e-12) | (share >= -1e-9), axis = 1)
-    i, j, base = i[inside], j[inside], corners[each[inside], 0, 2]
-    np.minimum.at(low, (i, j), base + starts[inside])
-    np.maximum.at(high, (i, j), base + stops[inside])
+    cells = wide * tall
+    # Pieces that reach no cell are passed over, and the rest taken so many cells at a time
+    some = np.nonzero(cells)[0]
+    for block in np.split(some, np.nonzero(np.diff(np.cumsum(cells[some]) // atOnce))[0] + 1) if len(some) else ():
+        each = np.repeat(block, cells[block])
+        within = np.arange(len(each)) - np.repeat(np.cumsum(cells[block]) - cells[block], cells[block])
+        i, j = first[0][each] + within // tall[each], first[1][each] + within % tall[each]
+        share = (slopes[each, :, 0] * (axial[i] - corners[each, 0, 0])[:, None]
+                 + slopes[each, :, 1] * (radial[j] - corners[each, 0, 1])[:, None])
+        share[:, 0] += 1.0
+        rise = slopes[each, :, 2]
+        with np.errstate(divide = 'ignore', invalid = 'ignore'):
+            bound = -share / rise
+        starts = np.where(rise > 1e-12, bound, -np.inf).max(axis = 1)
+        stops = np.where(rise < -1e-12, bound, np.inf).min(axis = 1)
+        inside = (stops >= starts) & np.all((np.abs(rise) > 1e-12) | (share >= -1e-9), axis = 1)
+        i, j, base = i[inside], j[inside], corners[each[inside], 0, 2]
+        np.minimum.at(low, (i, j), base + starts[inside])
+        np.maximum.at(high, (i, j), base + stops[inside])
     empty = low > high
     low[empty], high[empty] = np.nan, np.nan
     return low, high, middle

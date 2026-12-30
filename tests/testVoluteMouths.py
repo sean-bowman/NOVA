@@ -19,6 +19,7 @@ import dataclasses
 import json
 import math
 import os
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -543,6 +544,24 @@ class TestTheWidthsRoundTheAxis:
     def testNoneIsNothing(self):
 
         assert not openedRound([], 30, self.axial, self.radial).any()
+
+    def testAPassageIsTheSameTakenAFewCellsAtATime(self, monkeypatch):
+
+        whole = openedRound([tube(50.0, 2.0, 0.05)], 30, self.axial, self.radial)
+        monkeypatch.setattr(voluteMouths, 'atOnce', 40)
+        assert np.array_equal(openedRound([tube(50.0, 2.0, 0.05)], 30, self.axial, self.radial), whole)
+
+    def testAWideFinelyDrawnPassageTakesNoMoreMemory(self):
+
+        # 30 mm across with 360 points round it, on cells of 0.1 mm: its pieces reach ten million cells between them
+        axial, radial = np.arange(-4.95, 5.0, 0.1), np.arange(284.05, 316.0, 0.1)
+        tracemalloc.start()
+        try:
+            opened = openedRound([tube(300.0, 15.0)], 60, axial, radial)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert opened[:, np.abs(radial - 300.0) < 14.0].all() and peak < 4e8
 
 #----------------------------------------------------------------------#
 # -- On an engine -- #
