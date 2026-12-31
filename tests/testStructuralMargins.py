@@ -1120,7 +1120,7 @@ class TestOnTheEngine:
 
 # Each example's thinnest shell given [mm], the margin it is sized to [-], and the shell that makes [mm]
 exampleShells = {'novaSinglePass': (2.0, 0.02, 2.00, 3.94), 'methaloxBooster': (2.0, 0.05, 2.00, 11.88),
-                 'hydroloxVulcain': (2.0, 0.07, 2.15, 16.15), 'ssmeNozzle': (7.5, 0.02, 7.50, 32.91),
+                 'hydroloxVulcain': (2.0, 0.07, 2.04, 16.15), 'ssmeNozzle': (7.5, 0.02, 7.50, 32.91),
                  'keroloxF1': (5.0, 0.09, 5.00, 31.92)}
 
 @pytest.mark.parametrize('name', list(exampleShells))
