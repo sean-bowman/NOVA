@@ -76,17 +76,17 @@ Five checks hold the part, and one that fails any of them is not written:
 - The coolant's passages form one network where a volute gathers the channels and one per pitch where none does.
 - The passages reach the outside at the channel mouths the design leaves open and nowhere else, counted from Euler characteristics, so a leak shows however small it is.
 - The two kernels' parts are each one solid with the same closed surfaces and the same Euler characteristic on each. With the mesh kernel's passages in one network this says the exact part's are too. Where they differ the mesh is refined first, to 0.005 mm at most, since chords open slivers between surfaces that graze.
-- Their volumes and areas agree once the mesh part has back what its chords lose: to 3.8e-5 and 1.4e-4 at worst on the six shipped and example engines.
+- Their volumes and areas agree once the mesh part has back what its chords lose: to 3.5e-5 and 1.6e-4 at worst on the six shipped and example engines.
 - The STEP file, read back, is the part the checks ran on, and the STL shares every edge between exactly two facets.
 
 | Engine | Mass [kg] | Closed surfaces | Volume, mesh over exact | Time [s] | Peak memory [GB] |
 | --- | --- | --- | --- | --- | --- |
-| NOVANozzle | 91.57 | -120 and 0 | -3.8e-5 | 318 | 4.0 |
-| novaSinglePass | 17.42 | -120 and 0 | +3.4e-5 | 170 | 2.0 |
-| keroloxF1 | 3343.8 | -180 | -1.6e-6 | 174 | 3.7 |
-| hydroloxVulcain | 116.07 | -360 | -2.7e-5 | 154 | 1.8 |
-| methaloxBooster | 60.18 | -480 | -1.4e-5 | 495 | 5.7 |
-| ssmeNozzle | 206.83 | -780 | +2.1e-6 | 226 | 3.3 |
+| NOVANozzle | 90.92 | -120 and 0 | -3.4e-5 | 318 | 4.0 |
+| novaSinglePass | 17.40 | -120 and 0 | +3.5e-5 | 170 | 2.0 |
+| keroloxF1 | 3344.4 | -180 | -1.7e-6 | 174 | 3.7 |
+| hydroloxVulcain | 116.01 | -360 | -2.7e-5 | 154 | 1.8 |
+| methaloxBooster | 60.17 | -480 | -1.6e-5 | 495 | 5.7 |
+| ssmeNozzle | 206.93 | -780 | +2.3e-6 | 226 | 3.3 |
 
 The surfaces are given by their Euler characteristics: the outside first, then the coolant cavity where the volutes seal it. Times are on ten of sixteen logical processors. Five runs with squircle volutes pass as well, the shipped engine with a squircle outlet among them, in 97 to 350 s at up to 5.4 GB.
 
@@ -386,8 +386,8 @@ The examples carry sized shells as well:
 | --- | --- | --- | --- | --- | --- |
 | Single pass | 2.00 to 3.94 mm | +0.02 | -0.40 | 17.4 kg | 2.9 kg |
 | Methalox | 2.00 to 11.88 mm | +0.05 | -0.77 | 60.2 kg | 28.7 kg |
-| Vulcain-like | 2.04 to 16.15 mm | +0.07 | -0.82 | 116.1 kg | 75.0 kg |
-| SSME-like | 7.50 to 32.91 mm | +0.02 | -0.91 | 206.8 kg | 156.2 kg |
+| Vulcain-like | 2.04 to 16.15 mm | +0.07 | -0.82 | 116.0 kg | 75.0 kg |
+| SSME-like | 7.50 to 32.91 mm | +0.02 | -0.91 | 206.9 kg | 156.2 kg |
 | F-1-like | 5.00 to 31.92 mm | +0.09 | -0.87 | 3344 kg | 1159 kg |
 
 Counting the hot wall's bending as well leaves +0.006 to +0.012 on each. The slack differs because the bending costs each ring something else: 0.04 on the methalox booster just past the throat, where 20 MPa of coolant stands over 1 MPa of gas and the shell is near its thinnest, 0.06 on the Vulcain-like example at the joint and 0.08 on the F-1-like example 670 mm past the throat. The methalox booster's barrel is heavy because its load is: 10 MPa of gas inside a 170 mm radius takes 10 mm of cold GRCop-42 at a factor of 1.10, before the coolant's own pressure and the hot wall's lost strength. The last three carry 1.4 to 2.7 times its pressure times radius on the same kind of metal. S17 would put a stronger one there.
