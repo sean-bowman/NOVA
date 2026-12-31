@@ -533,7 +533,7 @@ The chamber keep-out envelope is kept in [experimental/keepOut.py](experimental/
 | ----------------- | ---- | ----------------------------------------------------------------------------------------------- |
 | `plotsEnabled`  | --   | Write the contour, Mach, pressure, temperature and near-wall views as PNGs when `export` is on |
 | `export`        | --   | Write contour text files, STL and STEP geometry and the pickled `Nozzle`                     |
-| `fusedPart`     | --   | With `export` and a cooling jacket, fuse the jacket, the volutes, their lines and the passages into one solid and write it as STEP and STL, default off. Needs the `cad` extra; adds two to eight minutes to a run and two to six gigabytes of memory while it works |
+| `fusedPart`     | --   | With `export` and a cooling jacket, fuse the jacket, the volutes, their lines and the passages into one solid and write it as STEP and STL, default off. Needs the `cad` extra; adds two to nine minutes to a run, about fifteen with the lines, flanges, fillets, ports and mark on, and two to six gigabytes of memory while it works |
 | `printTilt`     | deg  | Angle between the nozzle axis and the build direction the fused part is checked in: 0 stands the exit plane on the plate with the forward end up, 180 the forward end on the plate, 90 lays it on its side. Default 0 |
 | `printClocking` | deg  | The side that turns toward the plate as the part tilts, about the nozzle axis: 0 is the export frame's +Z side, turning right-handed about the forward axis (+X). Default 0 |
 | `printOverhangAngle` | deg | The shallowest angle to the build plate a down-facing surface prints at without support. Default 45, the general L-PBF rule |
