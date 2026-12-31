@@ -1404,8 +1404,8 @@ def entrainmentFilmArrays(axialPosition, radius, gasVelocity, gasDensity, totalT
             validRange = 'less than {:.4f} m at the slot'.format(float(radius[injectionIndex])))
 
     stations = axialPosition.size
-    # The multiplier decays to the throat plane. A resampled wall's smallest station can sit a few
-    # millimeters to either side of it.
+    # The multiplier decays to the throat plane. The smallest station of a wall sampled without a
+    # station there can sit a few millimeters to either side of it.
     throatIndex = throatStationIndex(axialPosition, radius)
     throatPosition = throatAxialPosition(axialPosition, radius)                 # [m]
     if throatRadius is None:

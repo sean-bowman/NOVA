@@ -33,7 +33,7 @@ from NOVA.channelGeometry import ChannelGeometryInputs, generateCrossSections
 from NOVA.characteristics import CharacteristicGas
 from NOVA.contour import quasiOneDimensionalField
 from NOVA.errors import InvalidInputError, VoluteGenerationError
-from NOVA.geometryTools import (atThroat, sizedThroatRadius, throatAxialPosition, throatStationIndex,
+from NOVA.geometryTools import (atThroat, sizedThroatRadius, throatAxialPosition, throatPoint, throatStationIndex,
                                 throatWall)
 from NOVA.materials import wallMaterialCurves
 from NOVA.nozzleVolutes import solveRegenVolutes, voluteYieldStrength
@@ -111,6 +111,14 @@ class TestTheThroatOfASampledWall:
         assert throatStationIndex(self.offPlaneX, self.offPlaneR) == 2
         assert throatStationIndex([-0.10, 0.0, 0.10], [0.080, 0.0503, 0.070]) == 1
         assert throatStationIndex([0.01, 0.02, 0.03], [0.06, 0.05, 0.07]) == 1
+
+    def testTheStationOnTheThroatIsFoundWhereThereIsOne(self):
+
+        assert throatPoint([-0.10, 0.0, 0.10], [0.080, 0.0503, 0.070]) == 1
+        # None on the plane, a wall that ends short of it, and one laid out on another origin
+        assert throatPoint(self.offPlaneX, self.offPlaneR) is None
+        assert throatPoint([-0.10, -0.02, 0.0], [0.08, 0.05, 0.04]) is None
+        assert throatPoint([-0.10, 0.0, 0.10, 0.20, 0.30], [0.09, 0.08, 0.06, 0.05, 0.07]) is None
 
     def testAQuantityAtTheThroatIsInterpolatedOntoThePlane(self):
 

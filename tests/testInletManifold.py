@@ -320,7 +320,7 @@ class TestTheShroud:
 
         for nozzle, side, _ in shrouds(manifold, singlePass):
             count = nozzle.numOutletInterfaceCS if side == 'outlet' else nozzle.numInletInterfaceCS
-            assert count >= min(interfaceStations, nozzle.numCrossSections // 4)
+            assert count >= interfaceStations
 
     def testItRevolvesIntoAClosedSurface(self, manifold):
 
@@ -389,21 +389,87 @@ class TestALineStoodOffATurn:
 
 class TestTheInterfacedStations:
 
-    def testEachInterfaceGetsItsOwnStationsAndTheJacketItsEnds(self):
+    def testTheJacketKeepsItsStationsAndEachInterfaceGetsItsOwn(self):
 
-        fractions = interfacedStationFractions(60, 0.02, 0.97)
-        assert len(fractions) == 60 and fractions[0] == 0.0 and fractions[-1] == 1.0
-        assert np.all(np.diff(fractions) > 0.0)
-        forward, aft = np.sum(fractions < 0.02), np.sum(fractions > 0.97)
+        # A jacket spaced a little tighter forward of its throat than aft of it
+        jacket = np.concatenate([np.linspace(0.02, 0.4, 25), np.linspace(0.4, 0.97, 36)[1:]])
+        fractions, forward, aft = interfacedStationFractions(jacket)
         assert forward == interfaceStations and aft == interfaceStations
-        assert 0.02 in fractions and 0.97 in fractions
+        assert np.array_equal(fractions[forward:len(fractions) - aft], jacket)
+        assert fractions[0] == 0.0 and fractions[-1] == 1.0 and np.all(np.diff(fractions) > 0.0)
 
-    def testALineWithoutInterfacesIsEven(self):
+    def testALineWithoutInterfacesIsTheJacket(self):
 
-        assert interfacedStationFractions(30, 0.0, 1.0) == pytest.approx(np.linspace(0.0, 1.0, 30), abs = 1e-15)
+        jacket = np.linspace(0.0, 1.0, 30)**1.2
+        fractions, forward, aft = interfacedStationFractions(jacket)
+        assert np.array_equal(fractions, jacket) and (forward, aft) == (0, 0)
 
-    def testALongInterfaceKeepsItsEvenShare(self):
+    def testALongInterfaceIsSpacedAsTheJacketIs(self):
 
-        # An interface already wider than the floor keeps its even share of the stations
-        fractions = interfacedStationFractions(60, 0.5, 1.0)
-        assert np.sum(fractions < 0.5) == round(0.5 * 59)
+        # As long as the jacket's 29 steps, so it takes as many
+        fractions, forward, aft = interfacedStationFractions(np.linspace(0.5, 1.0, 30))
+        assert (forward, aft) == (29, 0)
+        assert np.diff(fractions) == pytest.approx(np.full(58, 0.5 / 29), rel = 1e-12)
+
+class TestTheJacketAsDrawn:
+
+    '''
+
+    The gas side and the channel floors as both kernels draw them, splines through the stations, against the throat the contour was
+    sized to and the hot wall asked for.
+
+    '''
+
+    def testTheThroatIsAStationOfEveryLine(self, manifold, singlePass):
+
+        for nozzle in (manifold, singlePass):
+            for x, r in ((nozzle.xNozzleWall, nozzle.rNozzleWall), (nozzle.xRegenNozzle, nozzle.rRegenNozzle),
+                         (nozzle.xRegenNozzleTrimmed, nozzle.rRegenNozzleTrimmed),
+                         (nozzle.xRegenNozzleInterfaced, nozzle.rRegenNozzleInterfaced)):
+                throat = int(np.argmin(r))
+                assert x[throat] == 0.0 and r[throat] == pytest.approx(nozzle.nozzleScalingFactor, rel = 1e-14)
+
+    def testTheChannelsRunThroughTheJacketsStations(self, manifold, singlePass):
+
+        for nozzle in (manifold, singlePass):
+            forward, aft = nozzle.numOutletInterfaceCS, nozzle.numInletInterfaceCS if nozzle is singlePass else 0
+            onJacket = slice(forward, len(nozzle.xRegenNozzleInterfaced) - aft)
+            assert np.array_equal(nozzle.xRegenNozzleInterfaced[onJacket], nozzle.xRegenNozzleTrimmed)
+            assert np.array_equal(nozzle.rRegenNozzleInterfaced[onJacket], nozzle.rRegenNozzleTrimmed)
+            assert len(nozzle.channelRadius) == len(nozzle.xRegenNozzleInterfaced) == len(nozzle.wrapAngles)
+
+    def testTheThroatIsDrawnAtItsArea(self, singlePass):
+
+        from NOVA.fusedPart import drawnPieces, jacketSection
+
+        # The throat is a station, and a spline through stations wider apart than the 19 mm arc
+        # past it dips a little below one of them just forward of it
+        _, radius = drawnPieces(jacketSection(singlePass)[0], 1e-4)[0]
+        assert 0.99 < (float(np.min(radius)) / (1e3 * singlePass.nozzleScalingFactor))**2 <= 1.0
+
+    def testTheHotWallIsDrawnAtItsThickness(self, singlePass):
+
+        from scipy.spatial import cKDTree
+        from NOVA.fusedPart import drawnGrid, drawnPieces, jacketSection, pitchPassages
+
+        # The gas side, close enough together to measure to its points
+        axial, radius = drawnPieces(jacketSection(singlePass)[0], 1e-4)[0]
+        along = np.insert(np.cumsum(np.hypot(np.diff(axial), np.diff(radius))), 0, 0.0)
+        fine = np.arange(0.0, along[-1], 0.02)
+        gasSide = np.column_stack([np.interp(fine, along, axial), np.interp(fine, along, radius)])
+
+        channel = next(body for body in pitchPassages(singlePass) if body.name == 'channel')
+        points = drawnGrid(channel, chord = 1e-3)
+        x, r = points[..., 0], np.hypot(points[..., 1], points[..., 2])
+        # Each section's nearest point to the gas side
+        gap = cKDTree(gasSide).query(np.column_stack([x.ravel(), r.ravel()]))[0].reshape(x.shape).min(axis = 0)
+        at = x.mean(axis = 0)
+
+        # From a throat radius ahead of the throat to the throat. The flares climb back over the
+        # jacket, so the position alone does not tell its sections from theirs. This jacket ends two
+        # stations past the throat, where the climb bends the channel's curve off the wall's
+        throat = int(np.argmin(np.hypot(at, gap)))
+        beyond = np.flatnonzero(at > 1e3 * singlePass.nozzleScalingFactor)
+        approach = slice(beyond[beyond < throat].max() + 1, throat + 1)
+        assert np.count_nonzero(gap[approach]) > 10
+        assert gap[approach] == pytest.approx(np.full(gap[approach].shape, 1e3 * singlePass.hotWallThickness), rel = 0.02)

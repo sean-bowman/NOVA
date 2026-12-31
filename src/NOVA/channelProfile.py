@@ -117,8 +117,8 @@ def signedAreaRatio(radius, axialPosition = None, nozzleScalingFactor = None) ->
     (`geometryTools.throatStationIndex`); without them it is the first smallest radius, and a wall
     that holds its smallest radius over several stations reads +1 from the first of them on,
     which keeps the key non-decreasing. The ratio is taken against the radius the contour was
-    sized to (`geometryTools.sizedThroatRadius`), since a resampled wall's smallest station
-    overstates it.
+    sized to (`geometryTools.sizedThroatRadius`), which the smallest station overstates on a wall
+    sampled without a station at the throat.
 
     Parameters:
     -----------

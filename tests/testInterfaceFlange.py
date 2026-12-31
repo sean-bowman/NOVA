@@ -311,11 +311,9 @@ class TestOnACurve:
 
         '''A jacket whose outside is an arc of a circle, its stations 15 degrees and half a millimeter of sagitta apart.'''
 
-        angle = np.radians(np.arange(140.0, 39.0, -15.0))
-        shell = (60.0 * np.cos(angle), 60.0 + 60.0 * np.sin(angle))
+        joined = self.arc()
+        shell = joined[2]
         low, high = shell[0][0], shell[0][-1]
-        joined = [(np.array([high, low]), np.array([80.0, 80.0])), (np.array([low, low]), np.array([80.0, shell[1][0]])), shell,
-                  (np.array([high, high]), np.array([shell[1][-1], 80.0]))]
         # A plate on one end whose back comes straight down on the arc, 11 degrees short of its top
         end, foot = (high if outward > 0.0 else low), 60.0 * math.sin(math.radians(11.0)) * outward
         on = 60.0 + 60.0 * math.cos(math.radians(11.0))
@@ -331,6 +329,42 @@ class TestOnACurve:
         ends = [np.array(piece)[0, [0, -1]] for piece in (covered[-1], rest[0])]
         assert ends[0][1] == pytest.approx(ends[1][0]) == landed[-1][0][-1]
         assert sorted((ends[0][0], ends[1][1])) == pytest.approx([low, high])
+
+    def arc(self) -> tuple:
+
+        '''The arc's stations and a jacket's outline round them.'''
+
+        angle = np.radians(np.arange(140.0, 39.0, -15.0))
+        shell = (60.0 * np.cos(angle), 60.0 + 60.0 * np.sin(angle))
+        low, high = shell[0][0], shell[0][-1]
+        return [(np.array([high, low]), np.array([80.0, 80.0])), (np.array([low, low]), np.array([80.0, shell[1][0]])), shell,
+                (np.array([high, high]), np.array([shell[1][-1], 80.0]))]
+
+    @pytest.mark.parametrize('slant', [90.0, 45.0, 24.0, 10.0])
+    def testAFlangeOnTheCurveStaysWhereItIsAtAnySlant(self, slant):
+
+        joined = self.arc()
+        axial, radial = fusedPart.drawnPieces(joined[2:3], 1e-6)[0]
+        for degrees in np.arange(3.0, 13.0, 0.5):
+            # A place on the curve through the stations, and the way outward from it at the slant to the curve there
+            foot = np.array([60.0 * math.sin(math.radians(degrees)), 0.0])
+            foot[1] = float(np.interp(foot[0], axial, radial))
+            turn = math.radians(slant - degrees)
+            before = foot + 20.0 * np.array([math.cos(turn), math.sin(turn)])
+            path = [(np.array([joined[0][0][0], before[0]]), np.array([80.0, before[1]])), tuple(np.column_stack([before, foot]))]
+            landed, *_ = interfaceFlanges._landed(joined, path, 1.0)
+            assert [landed[-1][0][-1], landed[-1][1][-1]] == pytest.approx(foot, abs = 1e-3)
+
+    def testAFlangeThatCrossesItOnTheWayIsRefused(self):
+
+        joined = self.arc()
+        axial, radial = fusedPart.drawnPieces(joined[2:3], 1e-6)[0]
+        # Through the arc from its forward side to a place on its other side
+        foot = np.array([-20.0, float(np.interp(-20.0, axial, radial))])
+        before = np.array([50.0, foot[1]])
+        path = [(np.array([joined[0][0][0], before[0]]), np.array([80.0, before[1]])), tuple(np.column_stack([before, foot]))]
+        with pytest.raises(ValueError, match = 'does not end on'):
+            interfaceFlanges.joinFlange(joined, path, 1.0)
 
     def testAFlangeThatEndsOffItIsRefused(self):
 

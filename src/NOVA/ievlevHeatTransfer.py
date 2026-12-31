@@ -269,7 +269,7 @@ def ievlevHeatFlux(axialPosition, radius, velocity, pressure, wallTemperature, g
     # The throat diameter is a reference length only. The stagnation Reynolds number carries it,
     # the arc length is divided by it, and the diameter weight enters Eq. 1.2 as a ratio, so the
     # flux does not depend on it: a tenth off moves nothing past rounding. The smallest station
-    # serves, although it overstates the throat of a resampled wall.
+    # serves, although it overstates the throat of a wall sampled without a station there.
     throatDiameter = 2.0 * radius.min()
     stagnationReynolds = stagnationDensity * maximumVelocity * throatDiameter / gas['stagnationViscosity']
 

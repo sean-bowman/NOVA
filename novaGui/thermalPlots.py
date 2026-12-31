@@ -178,7 +178,7 @@ def throatPosition(nozzle):
     '''
 
     The throat's axial position [m], or None without a wall: the throat plane, x = 0, rather than
-    the resampled wall's smallest station, which can sit several millimeters off it
+    the wall's smallest station, which sits off it on a wall sampled without a station there
     (`geometryTools.throatAxialPosition`).
 
     '''

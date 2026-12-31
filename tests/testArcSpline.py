@@ -21,7 +21,7 @@ subsonic solution.
 import numpy as np
 import pytest
 
-from NOVA.geometryTools import arcSpline
+from NOVA.geometryTools import arcSpline, evenThrough, throatPoint
 
 # --------------------------------------------------------------------------------------------- #
 # -- The resampling itself -- #
@@ -267,3 +267,82 @@ def testAHelixComesBackEvenlySpaced():
     chord = np.sqrt(np.diff(x)**2 + np.diff(y)**2 + np.diff(z)**2)
 
     assert chord.std() / chord.mean() < 1e-3
+
+# --------------------------------------------------------------------------------------------- #
+# -- A point the result keeps -- #
+# --------------------------------------------------------------------------------------------- #
+
+def throatArcs():
+
+    '''A 50 mm throat on arcs of 1.5 and 0.382 throat radii with a cone past it, 0.5 m long, and its throat's index.'''
+
+    throat, turn = 0.05, np.deg2rad(30.0)
+    before, after = np.linspace(-np.pi / 4, 0.0, 40), np.linspace(0.0, turn, 20)[1:]
+    x = np.concatenate([1.5 * throat * np.sin(before), 0.382 * throat * np.sin(after)])
+    r = np.concatenate([throat + 1.5 * throat * (1 - np.cos(before)), throat + 0.382 * throat * (1 - np.cos(after))])
+    cone = np.linspace(0.0, 0.4, 30)[1:]
+    return np.append(x, x[-1] + cone), np.append(r, r[-1] + cone * np.tan(turn)), 39
+
+def testEvenThroughHasTheValueAndEvenSteps():
+
+    values = evenThrough(0.0, 1.0, 11, 0.33)
+    assert len(values) == 11 and values[0] == 0.0 and values[-1] == 1.0
+    # Three of the ten steps lie before it, by its share of the length
+    assert values[3] == 0.33
+    assert np.diff(values)[:3] == pytest.approx(np.full(3, 0.11), rel = 1e-12)
+    assert np.diff(values)[3:] == pytest.approx(np.full(7, 0.67 / 7), rel = 1e-12)
+
+@pytest.mark.parametrize('through', [None, 0.0, 1.0, 1.4])
+def testEvenThroughWithoutAValueBetweenTheEndsIsEven(through):
+
+    assert np.array_equal(evenThrough(0.0, 1.0, 7, through), np.linspace(0.0, 1.0, 7))
+
+def testEvenThroughLeavesAStepOnEachSide():
+
+    assert list(evenThrough(0.0, 1.0, 3, 0.01)) == [0.0, 0.01, 1.0]
+    assert list(evenThrough(0.0, 1.0, 4, 0.99)) == pytest.approx([0.0, 0.495, 0.99, 1.0])
+    assert list(evenThrough(0.0, 1.0, 2, 0.5)) == [0.0, 1.0]
+
+@pytest.mark.parametrize('count', [7, 20, 60])
+def testAKeptPointIsReturnedToTheBit(count):
+
+    x, r, throat = throatArcs()
+    evenX, evenR = arcSpline(x, r, newNumPoints = count)
+    keptX, keptR = arcSpline(x, r, newNumPoints = count, through = throat)
+    # Even spacing steps over the throat, and what is left is too wide
+    assert evenR.min() > 0.05 and x[throat] not in evenX
+    k = int(np.argmin(keptR))
+    assert len(keptX) == count and keptX[k] == x[throat] and keptR[k] == r[throat]
+    assert np.all(np.diff(keptX) > 0.0)
+    assert (keptX[0], keptR[0]) == (evenX[0], evenR[0]) and (keptX[-1], keptR[-1]) == (evenX[-1], evenR[-1])
+
+def testAKeptPointSurvivesTheResultBeingResampled():
+
+    # A wall is resampled for the contour, the jacket and the trimmed jacket in turn
+    x, r, throat = throatArcs()
+    for count in (100, 60, 60, 45):
+        x, r = arcSpline(x, r, newNumPoints = count, through = throat)
+        throat = throatPoint(x, r)
+        assert x[throat] == 0.0 and r[throat] == 0.05
+
+def testAKeptPointTakesTheNearestOfTheFractionsGiven():
+
+    x, r, throat = throatArcs()
+    fractions = np.linspace(0.0, 1.0, 40)**1.1
+    plainX, _ = arcSpline(x, r, fractions = fractions)
+    keptX, keptR = arcSpline(x, r, fractions = fractions, through = throat)
+    moved = np.flatnonzero(keptX != plainX)
+    assert len(moved) == 1 and keptX[moved[0]] == 0.0 and keptR[moved[0]] == 0.05
+
+def testAKeptPointAfterADoubledOneIsStillFound():
+
+    x, r, throat = throatArcs()
+    doubledX, doubledR = np.insert(x, 10, x[10]), np.insert(r, 10, r[10])
+    assert np.array_equal(arcSpline(doubledX, doubledR, newNumPoints = 30, through = throat + 1),
+                          arcSpline(x, r, newNumPoints = 30, through = throat))
+
+def testAnEndNamedAsTheKeptPointChangesNothing():
+
+    x, r, _ = throatArcs()
+    for end in (0, len(x) - 1):
+        assert np.array_equal(arcSpline(x, r, newNumPoints = 30, through = end), arcSpline(x, r, newNumPoints = 30))

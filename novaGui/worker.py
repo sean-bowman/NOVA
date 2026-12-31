@@ -139,7 +139,7 @@ def _throatX(nozzle) -> float | None:
     '''
 
     The throat's axial position [m], where the circuit view marks it while the run goes on, or None:
-    the throat plane rather than the resampled wall's smallest station
+    the throat plane rather than the wall's smallest station
     (`geometryTools.throatAxialPosition`).
 
     '''

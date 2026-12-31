@@ -713,19 +713,24 @@ class TestOnAnEngine:
     @pytest.mark.parametrize('side', ['inlet', 'outlet'])
     def testTheJacketIsReadOnTheCurveThroughItsStations(self, engine, side, monkeypatch):
 
-        '''The scroll on a jacket whose outside is a sine, its stations 10 mm apart: the metal beside the scroll is as thick as the
-        sine, which stands up to 0.8 mm off the straight lines between them.'''
+        '''The scroll on a jacket whose outside is a sine, with stations 10 mm apart over its crest: the metal beside the scroll is as
+        thick as the sine, which stands 0.8 mm off the straight line between those two.'''
 
         jacket = -1e3 * np.asarray(engine.xRegenNozzleTrimmed)
         low, high, inside = jacket.min(), jacket.max(), 0.9e3 * float(np.min(engine.rRegenNozzleTrimmed))
         shell = np.stack(exportFrame(*voluteArrays(engine, f'{side.capitalize()}VoluteShell')))
         middle = float(np.hypot(shell[1], shell[2]).max()) - 12.0
+        # The crest is in the longer stretch of the section the scroll leaves free
+        plain = voluteMouths.mouthSections(engine, side, 1)[0]
+        crest = float(np.mean(max((max(low, plain.axial[0]), plain.shell[:, 0].min()),
+                                  (plain.shell[:, 0].max(), min(high, plain.axial[-1])), key = np.diff)))
+        stations = np.r_[crest - np.arange(5.0, 600.0, 2.5)[::-1], crest + np.arange(5.0, 600.0, 2.5)]
+        stations = np.r_[low, stations[(stations > low + 1.0) & (stations < high - 1.0)], high]
 
         def outside(axial: np.ndarray) -> np.ndarray:
 
-            return middle + 6.0 * np.sin(2.0 * math.pi * axial / 60.0)
+            return middle + 6.0 * np.cos(2.0 * math.pi * (axial - crest) / 60.0)
 
-        stations = np.linspace(low, high, int(round((high - low) / 10.0)) + 1)
         gasSide = (np.array([high, low]), np.array([inside, inside]))
         pieces = [gasSide, (np.array([low, low]), np.array([inside, outside(low)])), (stations, outside(stations)),
                   (np.array([high, high]), np.array([outside(high), inside]))]
@@ -738,8 +743,9 @@ class TestOnAnEngine:
         thick = (section.metal / (2.0 * math.pi / engine.nChannel * section.radial)).sum(axis = 1)[beside] * cell
         axial = section.axial[beside]
         chords = np.interp(axial, stations, outside(stations))
-        assert beside.sum() > 20 and np.abs(chords - outside(axial)).max() > 0.4
-        assert np.abs(thick - (outside(axial) - inside)).max() < 0.1
+        assert beside.sum() > 20 and np.abs(chords - outside(axial)).max() > 0.7
+        # To the raster, whose cells the two faces fall between
+        assert np.abs(thick - (outside(axial) - inside)).max() < cell
 
     def testAMouthUnderItsLoadIsWarnedOf(self, engine):
 

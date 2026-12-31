@@ -2171,7 +2171,8 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
         Chamber stagnation pressure [Pa].
     throatRadius : float
         Throat radius in the same units as r: the radius the contour was sized to
-        (`geometryTools.sizedThroatRadius`). A resampled wall's smallest station overstates it.
+        (`geometryTools.sizedThroatRadius`). The smallest station of a wall sampled without a
+        station at the throat overstates it.
     numRadial : int
         Points across the radius at each station.
     branch : str
@@ -2188,8 +2189,8 @@ def quasiOneDimensionalField(x, r, gas, chamberPressure: float, throatRadius: fl
     '''
 
     x, r = np.asarray(x, dtype = float), np.asarray(r, dtype = float)
-    # The branch changes at the throat plane. A resampled wall's smallest station can sit a few
-    # millimeters upstream of it, where the flow is still subsonic.
+    # The branch changes at the throat plane. The smallest station of a wall sampled without a
+    # station there can sit a few millimeters upstream of it, where the flow is still subsonic.
     throatIndex = throatStationIndex(x, r)
 
     stationMach = np.zeros(len(x))

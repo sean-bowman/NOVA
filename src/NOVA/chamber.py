@@ -520,11 +520,13 @@ def solveConvergingSection(state, convergingSectionAngle: float = 'default', cha
     xConvergingSection, rConvergingSection = prependCombustionChamber(state,
         xConvergingSection, rConvergingSection)
 
-    # Concantentate and interpolate (equal arc spacing of nozzle contour)
+    # Join the two at the throat, the diverging section's first point, and resample the wall evenly
+    # along its arc length on each side of it
     xNozzleWallCoarse = np.concatenate([xConvergingSection[:-1], state.xNozzleWall])
     rNozzleWallCoarse = np.concatenate([rConvergingSection[:-1], state.rNozzleWall])
 
-    xNozzle, rNozzle  = arcSpline(xNozzleWallCoarse, rNozzleWallCoarse, newNumPoints = state.numContourPoints)
+    xNozzle, rNozzle  = arcSpline(xNozzleWallCoarse, rNozzleWallCoarse, newNumPoints = state.numContourPoints,
+                                  through = len(xConvergingSection) - 1)
 
     # Calculate flow properties only if not geometry-only mode. Every family reaches here now: a
     # cone carries no characteristic solve, so it supplies its diverging near-wall Mach number
