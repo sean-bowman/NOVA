@@ -234,16 +234,14 @@ def drawJacket():
     colors = (ink, warn, green, blue)
 
     for (label, (nozzle, plots)), color in zip(results.items(), colors):
-        # The station arrays the thermal model hands the figure carry no axis of their own; the
-        # interfaced wall is the one they were solved on
-        x = np.asarray(nozzle.xRegenNozzleInterfaced, dtype = float)*1000.0
-        wall = np.asarray(plots['wallTemperature'], dtype = float)
-        if wall.size != x.size:
-            x = np.linspace(x[0], x[-1], wall.size)
+        # The jacketed wall's own stations. `channelRadius` runs on into the volutes, so the size is
+        # read from the depth the jacket was solved to
+        x = np.asarray(plots['xHotWall3D'], dtype = float)*1000.0
+        radius = 0.5*np.asarray(nozzle.channelDepthTrimmed, dtype = float)*1000.0
         style = dict(color = color, lw = 1.5, label = label)
         axesGrid[0].plot(x, np.asarray(plots['wallTemperature'], dtype = float), **style)
         axesGrid[1].plot(x, np.asarray(plots['temperature'], dtype = float), **style)
-        axesGrid[2].plot(x, np.asarray(nozzle.channelRadius, dtype = float)*1000.0, **style)
+        axesGrid[2].plot(x, radius, **style)
 
     axesGrid[0].axhline(800.0, color = muted, lw = 1.0, ls = '--')
     axesGrid[0].text(axesGrid[0].get_xlim()[0], 805.0, 'wall limit', color = muted, fontsize = 7.5)
