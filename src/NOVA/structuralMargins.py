@@ -1182,7 +1182,8 @@ def ligamentRatio(widthOverWall: float, cornerOverWall: float = 0.0, count: int 
     corner = min(max(cornerOverWall, 0.0), half)
     place = np.linspace(0.0, half, count)
     into = np.clip(place - (half - corner), 0.0, corner)
-    height = 1.0 + corner - np.sqrt(corner**2 - into**2)
+    # A float's square and an array's can round apart, so a circle's edge can fall a hair under zero
+    height = 1.0 + corner - np.sqrt(np.maximum(corner**2 - into**2, 0.0))
     step = place[1] - place[0]
     compliance = 1.0 / height**3
     middle = 0.5 * np.trapezoid(place**2 * compliance, dx = step) / np.trapezoid(compliance, dx = step)

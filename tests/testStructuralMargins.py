@@ -734,6 +734,16 @@ class TestTheHotWall:
         assert bending == pytest.approx(0.5 * width**2, rel = 1e-5)
         assert shear == pytest.approx(0.5 * width, rel = 1e-12)
 
+    def testEveryCircleHasAnAnswer(self):
+
+        # At a circle's edge the arc's height is the root of a difference that is zero but for rounding. Over these widths
+        # the difference rounds under zero with a 64 bit Windows Python, and the rest look for others
+        widths = [10.465023509645366, 4.006891103610226, 7.244171662111661, *np.random.default_rng(2).uniform(2.0, 20.0, 3000)]
+        ratios = np.array([structuralMargins.ligamentRatio(float(width), 0.5 * float(width), 41) for width in widths])
+        assert np.all(np.isfinite(ratios))
+        order = np.argsort(widths)
+        assert np.all(np.diff(ratios[order], axis = 0) > 0.0)
+
     def testADeepCircleTendsToJefferysFace(self):
 
         # Jeffery (1921): 4 a^2 / (d^2 - a^2) on the free face over the hole, d = a + t

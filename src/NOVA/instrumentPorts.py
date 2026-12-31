@@ -758,7 +758,7 @@ def _place(port: dict, around: _Around) -> InstrumentPort:
             foot = tried
             break
     if foot is None:
-        raise _LeftOut(f'its boss, {2.0 * radius:.1f} mm across, overhangs what it stands on')
+        raise _LeftOut(f'its boss, {2.0 * radius:.1f} mm across, has no flat foot that lies inside the wall; a smaller port may fit')
 
     # -- How far out the face is -- #
     nearby = around.passagePoints(origin + 0.5 * leaves * along, leaves + 2.0 * radius + row['depth'])

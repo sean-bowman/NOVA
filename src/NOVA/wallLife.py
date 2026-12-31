@@ -286,7 +286,7 @@ def flatLigament(width: float, corner: float, wall: float) -> tuple:
     corner = min(max(corner, 0.0), 0.5 * width)
     flat = min(wall * math.sqrt(2.0 * ligamentRatio(width / wall, corner / wall)[0]), width)
     into = np.clip(0.5 * flat * places - (0.5 * width - corner), 0.0, corner)
-    return flat, 1.0 + (corner - np.sqrt(corner**2 - into**2)) / wall
+    return flat, 1.0 + (corner - np.sqrt(np.maximum(corner**2 - into**2, 0.0))) / wall
 
 #----------------------------------------------------------------------#
 # -- On an engine -- #
