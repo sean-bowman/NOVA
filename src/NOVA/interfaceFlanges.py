@@ -305,20 +305,25 @@ def _landed(joined: list, path: list, outward: float) -> tuple:
     Raises:
     -------
     ValueError
-        If the path does not end on the outline.
+        If the path does not end on the outline, or crosses it on the way there.
 
     '''
 
     from .fusedPart import cutPiece, drawnPieces, finestChord
 
     walk = _walk(joined, outward)
-    # The last piece runs onto the outline, so it is carried on a little to be sure to cross it
+    drawn = drawnPieces(walk, finestChord)
     before, end = np.column_stack(path[-1])[-2:]
     length = float(np.linalg.norm(end - before))
-    found = _crossing(drawnPieces(walk, finestChord), np.vstack([before, end + (end - before) * (2.0 * finestChord / length)]))
-    if found is None or np.linalg.norm(found[1] - end) > 1e-3 * max(10.0, length):
+    # The end lies on the curve, and the drawn chords lie within `finestChord` of it. How far along the
+    # flange's own line they are crossed depends on the slant, so the end is held to the nearest point
+    index = min(range(len(drawn)), key = lambda k: _distance(np.column_stack(drawn[k]), end))
+    near = _nearest(np.column_stack(drawn[index]), end)
+    # Short of the end by as much as the slant can take, the line may not have crossed the outline
+    short = 5e-3 * max(10.0, length)
+    early = _crossing(drawn, np.vstack([before, end + (before - end) * (short / length)])) if length > short else None
+    if np.linalg.norm(near - end) > 2.0 * finestChord or early is not None:
         raise ValueError('the flange does not end on the jacket\'s outline')
-    index, near = found
     under, rest, point = cutPiece(walk[index], near)
     path = [*path[:-1], (np.r_[path[-1][0][:-1], point[0]], np.r_[path[-1][1][:-1], point[1]])]
     return path, walk[:index] + ([] if under is None else [under]), ([] if rest is None else [rest]) + walk[index + 1:]
@@ -653,14 +658,19 @@ def _withoutHollow(joined: list, path: list, outward: float, gas: _GasLine, cuts
             continue
     return path, False
 
+def _nearest(points: np.ndarray, point: np.ndarray) -> np.ndarray:
+
+    '''The place on a polyline nearest a point.'''
+
+    k = _segment(points, point)
+    step = points[k + 1] - points[k]
+    return points[k] + float(np.clip((point - points[k]) @ step / max(step @ step, 1e-30), 0.0, 1.0)) * step
+
 def _distance(points: np.ndarray, point: np.ndarray) -> float:
 
     '''From a point to a polyline.'''
 
-    k = _segment(points, point)
-    step = points[k + 1] - points[k]
-    share = float(np.clip((point - points[k]) @ step / max(step @ step, 1e-30), 0.0, 1.0))
-    return float(np.linalg.norm(points[k] + share * step - point))
+    return float(np.linalg.norm(_nearest(points, point) - point))
 
 #----------------------------------------------------------------------#
 # -- Loads -- #
