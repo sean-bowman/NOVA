@@ -320,7 +320,7 @@ class TestTheShroud:
 
         for nozzle, side, _ in shrouds(manifold, singlePass):
             count = nozzle.numOutletInterfaceCS if side == 'outlet' else nozzle.numInletInterfaceCS
-            assert count >= min(interfaceStations, nozzle.numCrossSections // 4)
+            assert count >= interfaceStations
 
     def testItRevolvesIntoAClosedSurface(self, manifold):
 

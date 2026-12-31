@@ -407,11 +407,11 @@ The apex comes to about one radius thick, where no ring theory holds. A plane-st
 | Shipped engine | Uniform | Tapered |
 | --- | --- | --- |
 | Inlet manifold's wall round the arc | 8.0 mm | 3.0 mm |
-| Outlet volute's wall round the arc | 13.3 mm | 4.9 mm |
+| Outlet volute's wall round the arc | 13.1 mm | 4.8 mm |
 | Metal in a section, over the bore's radius squared | 4.19 | 2.19 |
 | Outlet crown's height over the bore's center, over the bore's radius | 2.12 | 2.55 |
-| Outlet flare that stands the volute 4.8 mm off the wall | 20 mm | 8 mm |
-| The fused part's mass | 100.7 kg | 91.6 kg |
+| Outlet flare that stands the volute 5 mm off the wall | 20 mm | 8 mm |
+| The fused part's mass | 99.8 kg | 90.9 kg |
 | Margin on yield, as `voluteFOS` sets | +0.36 | +0.36 |
 | Collapse over the coolant's pressure, plane strain | 4.1 | 2.2 |
 
