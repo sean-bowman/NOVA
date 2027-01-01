@@ -288,6 +288,62 @@ class TestAgainstClosedForms:
         assert np.linalg.norm(fine, axis = 1).min() > radius - 2.0 * sagitta
         assert sectionArea(sx[0], np.hypot(sy[0], sz[0])) > sectionArea(x[0], np.hypot(y[0], z[0]))
 
+    @pytest.mark.parametrize('height', [9.2, 9.8, 12.0, 25.0])
+    def testASkirtFillsTheCreviceBesideItsSection(self, height):
+
+        # A circle of radius R whose center stands `height` outside the line the foot runs on, built
+        # toward +axial. The skirt fills the quadrilateral between the point the 45 degree line
+        # touches, that line's foot, the foot of the perpendicular from the skirt's end, and the end
+        # itself. The circle's segment beyond the chord from the touch to the end takes its part of
+        # that, less the cap of it below the line where the circle dips into it
+        radius, line = 10.0, 50.0
+        x, y, z = ringSections(radius, 0.0, line + height, points = 1441)
+        middle = (np.linspace(-200.0, 200.0, 8), np.full(8, line))
+        sx, sy, sz = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)
+
+        touch, end = np.radians(135.0), np.radians(270.0 + printPreparation.creviceAngle)
+        corners = np.array([radius * np.cos([touch, end]), height + radius * np.sin([touch, end])]).T
+        outline = np.array([corners[0], [corners[0, 0] - corners[0, 1], 0.0], [corners[1, 0], 0.0], corners[1], corners[0]])
+        segment = 0.5 * radius**2 * (end - touch - np.sin(end - touch))
+        dips = min(height, radius)
+        cap = radius**2 * np.arccos(dips / radius) - dips * np.sqrt(radius**2 - dips**2)
+        expected = sectionArea(*outline.T) - segment + cap
+        added = [sectionArea(sx[k], np.hypot(sy[k], sz[k])) - sectionArea(x[k], np.hypot(y[k], z[k])) for k in range(len(x))]
+        assert added == pytest.approx([expected] * len(x), rel = 2e-3)
+
+    @pytest.mark.parametrize('slope', [0.0, 0.6, -0.6])
+    @pytest.mark.parametrize('height', [2.0, 11.7, 14.0, 20.0])
+    def testASkirtDoesNotDependOnTheStations(self, slope, height):
+
+        # The line the foot runs on is straight, so where its stations fall says nothing about it
+        x, y, z = ringSections(10.0, 0.0, 60.0 + height, points = 61)
+        skirts = []
+        for stations in (2, 11, 16, 131):
+            axial = np.linspace(-200.0, 90.0, stations)
+            skirts.append(np.stack(printPreparation.skirtedSweep(x, y, z, 1.0, limit, (axial, 60.0 - slope * axial))))
+        for other in skirts[1:]:
+            assert np.allclose(other, skirts[0], rtol = 0.0, atol = 1e-9)
+
+    @pytest.mark.parametrize('slope', [0.0, 0.6, -0.6])
+    def testASkirtDoesNotStepAsItsScrollMoves(self, slope):
+
+        # A scroll carried along the line past a dozen stations moves its skirt by as much as itself
+        def farthest(centers: np.ndarray) -> float:
+
+            angle = np.linspace(0.0, 2.0 * np.pi, 61)
+            x = centers[:, :1] + 10.0 * np.cos(angle)
+            r = centers[:, 1:] + 10.0 * np.sin(angle)
+            axial = np.linspace(-200.0, 200.0, 16)
+            sx, sy, _ = printPreparation.skirtedSweep(x, r, np.zeros_like(r), 1.0, limit, (axial, 60.0 - slope * axial))
+            return float(np.hypot(np.diff(sx, axis = 0), np.diff(sy, axis = 0)).max())
+
+        along = np.linspace(-20.0, 40.0, 241)
+        step = float(np.hypot(1.0, slope) * (along[1] - along[0]))
+        assert farthest(np.column_stack([along, 80.0 - slope * along])) == pytest.approx(step, rel = 1e-6)
+        # One lowered until it dips into the line moves it by less the finer the steps are
+        coarse, fine = (farthest(np.column_stack([np.zeros(count), np.linspace(76.0, 66.0, count)])) for count in (401, 6401))
+        assert fine < 0.2 and fine < 0.15 * coarse
+
     def testASectionInsideTheJacketTakesNoSkirt(self):
 
         x, y, z = ringSections(3.0, 0.0, 44.0, points = 73)

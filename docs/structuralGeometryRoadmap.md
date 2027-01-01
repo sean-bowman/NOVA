@@ -81,7 +81,7 @@ Five checks hold the part, and one that fails any of them is not written:
 
 | Engine | Mass [kg] | Closed surfaces | Volume, mesh over exact | Time [s] | Peak memory [GB] |
 | --- | --- | --- | --- | --- | --- |
-| NOVANozzle | 91.07 | -120 and 0 | -1.0e-5 | 529 | 5.2 |
+| NOVANozzle | 90.36 | -120 and 0 | -1.5e-5 | 529 | 5.2 |
 | novaSinglePass | 17.40 | -120 and 0 | +3.5e-5 | 170 | 2.0 |
 | keroloxF1 | 3344.4 | -180 | -1.7e-6 | 174 | 3.7 |
 | hydroloxVulcain | 116.01 | -360 | -2.7e-5 | 154 | 1.8 |
@@ -122,7 +122,7 @@ On the shipped engine with a Grayloc hub on each line:
 | Inlet | 2 XS 2GR20 | 49.3 mm | 3.42 mm | 6.32 mm | 204 mm | 24.0 m/s | 55 kPa | 12.07 MPa |
 | Outlet | 3 STD 3GR27 | 77.9 mm | 4.89 mm | 9.50 mm | 286 mm | 73.3 m/s | 41 kPa | 10.95 MPa |
 
-The circuit itself loses 1011 kPa. The part passes every check at 99.4 kg, 8.3 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 125 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
+The circuit itself loses 1011 kPa. The part passes every check at 98.7 kg, 8.3 kg more than without the lines, and prints at tilt 0 with nothing inside to support. Outside, 125 cm^2 needs supports: the shoulders the clamps bear on, which face the plate at 25 degrees, and the undersides of the two lines.
 
 ![The shipped nozzle with its feed and drain lines, and the three fittings](../featureShowcase/feedLines.png)
 
@@ -162,7 +162,7 @@ The method repeats a published worked example within 0.4 percent. Finite element
 
 The flange is drawn as printed. Its back is a cone at the overhang limit, the face carries the machining stock, and each bolt hole is blind, at its tap drill, with a cone for an end so that it prints with the face on the plate. A volute's shell can reach over the cone and shut a hollow in behind the ring, so the cone's foot moves up the jacket's outline until a search of the section at 48 clockings finds none. Where two shells graze between those clockings a hollow a fraction of a millimeter across can still stand; the fused part fills any under 1 mm^3, in both kernels, and its report counts them. The gland, the raised land and the threads are cut after the build, and the results give their dimensions.
 
-On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 12.5 mm ring, for 9.5 kN. They add 23 kg to a part of 91.1 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
+On the shipped engine with both switched on, the injector's joint is 12 M14 bolts on 213 mm through a 48.5 mm ring, for 201 kN, and the extension's 14 M6 on 701 mm through a 12.5 mm ring, for 9.5 kN. They add 23 kg to a part of 90.4 kg, most of it because the alloy yields at a third of what a flange steel does. The part fuses with every check passed and prints with no support.
 
 What is left: the preload's change as the joint cools and heats, which NOVA does not count; an E-ring, whose catalog was not found; and a bolt in shear, for a joint that carries thrust across its face.
 
@@ -213,11 +213,11 @@ The report's `print` entry holds the results, `<name>PartOverhangs.stl` the face
 
 **Shaping and supports.** Four more pieces make a part printable and say what printing it takes:
 - **Roofs.** A volute whose printability is `roof` has the crown of its bore and of its shell pointed at the build direction once the scroll is sized: the two lines tangent to the section at the overhang limit either side of it, meeting at an apex (`printPreparation.roofSection`). A circle becomes the squircle's teardrop, and any section takes one. The roof is drawn in each section's meridional plane, so it asks for a build along the axis, `printTilt` 0 or 180. The area law and the hoop wall are the section's own: the roof adds void the scroll's sizing does not count, and its flat faces carry the pressure in bending, which is S8's to check.
-- **Skirts.** With `inletVoluteSkirt` or `outletVoluteSkirt` on, each section of that volute's shell runs down to the jacket along its own tangent at the overhang limit, on the side away from the axis, and the space between that line, the section and the jacket is metal (`printPreparation.skirtedSweep`). The line is the shallowest that prints, so the skirt is the least metal that holds the section up. It takes the place of a support that would stand on the part and be cut away. It is part of the shell's own sections, because a second body would leave the shell along a tangent, where the exact kernel's boolean fails without saying so; its foot runs on down the middle of the jacket, so the two join across the jacket's outside alone, and it ends 30 degrees up the section past its innermost point, which fills the crevice there that a port collar could otherwise close into a pocket. Like a roof it asks for `printTilt` 0 or 180. A scroll whose skirt would miss the jacket hangs over the plate, where its supports can stand, so it gets none and the run says so.
+- **Skirts.** With `inletVoluteSkirt` or `outletVoluteSkirt` on, each section of that volute's shell runs down to the jacket along its own tangent at the overhang limit, on the side away from the axis, and the space between that line, the section and the jacket is metal (`printPreparation.skirtedSweep`). The line is the shallowest that prints, so the skirt is the least metal that holds the section up. It takes the place of a support that would stand on the part and be cut away. It is part of the shell's own sections, because a second body would leave the shell along a tangent, where the exact kernel's boolean fails without saying so; its foot runs on down the middle of the jacket, so the two join across the jacket's outside alone, and the skirt ends 30 degrees up the section past its innermost point, which fills the crevice there that a port collar could otherwise close into a pocket. The foot leaves the middle line for that end at the point nearest it, which lies between the jacket's stations, so the skirt's edges run smoothly round the jacket as the scroll shrinks. Like a roof it asks for `printTilt` 0 or 180. A scroll whose skirt would miss the jacket hangs over the plate, where its supports can stand, so it gets none and the run says so.
 - **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens through is squared to the axis by a ring of revolution that shares it, and carried out by `printMachiningStock`. A bell's jacket ends on the normal from its last wall station, 9 degrees off radial on the shipped engine, so without the ring the face on the plate touched it along its inner edge only. No standard sets a machining allowance for powder bed fusion, so the stock is 0 unless set.
 - **Supports.** Under each outside region that needs one, a column drops from each facet down the build direction to the part below or to the plate, cast against the part's mesh. `<name>PartSupports.stl` is their envelope; the report gives its volume, its footprint on the plate and on the part, and the tallest column.
 
-**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 91.1 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 384 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.9 L; the skirts that replace them weigh 4.2 kg.
+**The shipped engine prints standing on its exit plane.** Both its volutes carry a roof, and its outlet flare climbs to the volute at 45 degrees (`outletVoluteTilt`), so its channels reach the volute with no horizontal run. Both volutes stand on skirts. With the fused part on it prints with no support anywhere, inside or out, at 90.4 kg with its datums and 1 mm of stock on each. Without the skirts the two shells need 384 cm^2 of supports that stand on the part, up to 477 mm from the outlet volute to the bell, an envelope of 8.9 L; the skirts that replace them weigh 3.5 kg.
 
 **Datums.** `printDatums` gives the part the surfaces it is machined and inspected from ([datumFeatures.py](../src/NOVA/datumFeatures.py)), a primary, a secondary and a tertiary datum in ASME Y14.5's scheme, each holding what the ones before leave free.
 - **Datum A** is the jacket's end face on the plate, squared and stocked as above. It sets the axial place and the two tilts of the axis.
@@ -373,12 +373,12 @@ The shipped engine's shell is sized to a margin of 0.02, which leaves room for t
 
 | Shell | Least margin of the jacket's ring | Part |
 | --- | --- | --- |
-| Uniform, 2 mm | -0.42 on yield | 88.4 kg |
-| Sized with no slack, 2.00 to 3.96 mm | 0.00 on yield | 90.9 kg |
-| Sized as shipped, 2.00 to 4.06 mm | +0.02 on yield | 91.1 kg |
-| Uniform, 3.96 mm | 0.00 on yield | 112.5 kg |
+| Uniform, 2 mm | -0.42 on yield | 87.7 kg |
+| Sized with no slack, 2.00 to 3.96 mm | 0.00 on yield | 90.2 kg |
+| Sized as shipped, 2.00 to 4.06 mm | +0.02 on yield | 90.4 kg |
+| Uniform, 3.96 mm | 0.00 on yield | 111.8 kg |
 
-A sized shell closes the margin for 2.5 kg, where a uniform one takes 24.0 kg. The slack adds 0.14 kg.
+A sized shell closes the margin for 2.5 kg, where a uniform one takes 24.1 kg. The slack adds 0.14 kg.
 
 The examples carry sized shells as well:
 
@@ -411,7 +411,7 @@ The apex comes to about one radius thick, where no ring theory holds. A plane-st
 | Metal in a section, over the bore's radius squared | 4.19 | 2.19 |
 | Outlet crown's height over the bore's center, over the bore's radius | 2.12 | 2.55 |
 | Outlet flare that stands the volute 5 mm off the wall | 20 mm | 8 mm |
-| The fused part's mass | 99.8 kg | 91.1 kg |
+| The fused part's mass | 99.8 kg | 90.4 kg |
 | Margin on yield, as `voluteFOS` sets | +0.36 | +0.36 |
 | Collapse over the coolant's pressure, plane strain | 4.1 | 2.2 |
 
