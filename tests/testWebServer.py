@@ -338,6 +338,23 @@ def testAPreviewReadsOnlyTheRunsListedFiles(client, finishedRun):
     assert client.get('/api/export/file', params = {'name': 'testEngine.pkl'}).status_code == 400
     assert client.get('/api/export/mesh', params = {'name': 'machContours.png'}).status_code == 400
 
+def testMergedCornersMatchTheRowsSortedWhole():
+
+    '''
+
+    A preview merges corners by one integer a place, which gives the places and the order that
+    sorting the rows does, for places on both sides of zero and at the lattice's full width.
+
+    '''
+
+    points = np.random.default_rng(3).uniform(-1.0, 1.0, (4000, 3)) * (1.0, 0.3, 0.02)
+    points = np.vstack([points, points[::3], [[-1.0, -1.0, -1.0], [1.0, 1.0, 1.0]]])
+    for cell in (2.0e-6, 0.01, 0.15):
+        rows, index = np.unique(np.round(points / cell), axis = 0, return_inverse = True)
+        places, merged = outputs._merged(points, cell)
+        assert np.array_equal(merged, index.reshape(-1))
+        assert places == pytest.approx(rows * cell, abs = 1e-12)
+
 def testAThinnedMeshStaysUnderItsCap(tmp_path):
     '''A surface over the cap is thinned by clustering its corners, and says how far.'''
     grid = 60

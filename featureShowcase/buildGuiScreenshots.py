@@ -27,7 +27,7 @@ repository:
     pip install -e .[web,screenshots]
     python -m playwright install chromium
 
-Run it from the NOVA root. Each of the five runs takes a minute and a half or so, because the
+Run it from the NOVA root. Each of the five runs takes about two and a half minutes, because the
 shipped nozzle builds a full cooling jacket, its outlet volute and the marched plume:
 
     python featureShowcase/buildGuiScreenshots.py

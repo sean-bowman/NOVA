@@ -146,10 +146,10 @@ Chamber temperature, molecular weight and the ratio of specific heats all move w
 
 | Power level | Exit displacement thickness [mm] | Effective area ratio | Friction drag [N] |
 |---|---|---|---|
-| 100 % | 3.953 | 39.119 | 1952.3 |
-| 60 % | 4.378 | 39.024 | 1297.4 |
-| 40 % | 4.748 | 38.942 | 938.0 |
-| 20 % | 5.454 | 38.786 | 538.7 |
+| 100 % | 3.950 | 39.121 | 1954.7 |
+| 60 % | 4.375 | 39.027 | 1299.0 |
+| 40 % | 4.745 | 38.945 | 939.1 |
+| 20 % | 5.450 | 38.789 | 539.4 |
 
 The effective area ratio is the exit's displaced area over the throat's, on the throat plane, against a geometric area ratio of 40; the friction drag is the diverging section's. Displacement thickness grows 38 percent and the exit skin friction coefficient 38 percent. Two consequences. The effective area ratio falls 0.85 percent over the range, which shifts the exit pressure and so the power level at which separation is reported, by rather less than the 4.9 percent the frozen gas state already costs. And friction drag, which is 1.94 percent of the ideal thrust at rated power, is 2.67 percent of it at 20 percent power: **throttling makes the nozzle relatively draggier, by 38 percent.** The plume sweep does not include either effect.
 

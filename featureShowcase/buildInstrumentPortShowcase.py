@@ -50,7 +50,7 @@ asked = [{'on': 'inletVolute', 'clocking': 200, 'name': 'inlet volute'},
          {'on': 'outletLine', 'name': 'outlet line'},
          {'on': 'channel', 'clocking': 3, 'station': 0.6, 'name': 'bell, on the way down', 'standard': 'MS33649', 'size': 3},
          {'on': 'channel', 'clocking': 180, 'station': 0.45, 'name': 'bell'},
-         {'on': 'channel', 'clocking': 0, 'station': 0.0, 'name': 'throat'},
+         {'on': 'channel', 'clocking': 0, 'station': 0.0, 'name': 'throat', 'size': 2},
          {'on': 'channel', 'clocking': 180, 'station': -0.15, 'name': 'chamber'}]
 engine = {'inletLineFitting': 'grayloc', 'outletLineFitting': 'flange', 'blends': True, 'instrumentPorts': asked}
 # Wall shears a tap reads high by at its hole's Reynolds number: Shaw, Franklin and Wallace, McKeon and Smits
@@ -106,7 +106,7 @@ def drawError(axis, ports: list) -> None:
     axis.plot([port.state['holeReynolds'] for port in found], [instrumentPorts.mostTapError] * len(found), 'D', ms = 6,
               color = style.copper, label = 'the engine\'s taps')
     axis.set_xscale('log')
-    axis.set_xlim(400.0, 1.0e5)
+    axis.set_xlim(400.0, 2.0e5)
     axis.set_ylim(0.0, 10.0)
     axis.set_xlabel('Hole\'s Reynolds number, d+ [-]')
     axis.set_ylabel('Reads high by [wall shears]')

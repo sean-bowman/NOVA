@@ -1517,9 +1517,10 @@ groups = [
               help = 'Join the jacket, the shrouds, the volute shells and their lines into one solid with the coolant '
                      'passages cut through it, written as STEP for CAD and STL for print preparation. '
                      'OpenCASCADE builds it on the exact surfaces and manifold3d checks it: one network of '
-                     'passages, no leak through a wall, the same topology and size in both. It adds two to '
-                     'eight minutes to a run and takes two to six gigabytes while it works. A part that fails a '
-                     'check is not written, and the run\'s warnings say why.'),
+                     'passages, no leak through a wall, the same topology and size in both. It adds two to nine '
+                     'minutes to a run, about fifteen with the lines, flanges, fillets, ports and mark on, and '
+                     'takes two to six gigabytes while it works. A part that fails a check is not written, and '
+                     'the run\'s warnings say why.'),
         Field('printTilt', 'Print tilt', 'float', default = 0.0, unit = 'deg', showWhen = _fusedPartOn,
               fold = 'Print check',
               help = 'Angle between the nozzle axis and the build direction the fused part is checked in. 0 '

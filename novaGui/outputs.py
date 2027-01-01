@@ -117,6 +117,26 @@ def _readStl(path: str):
     usable = len(corners) - len(corners) % 3
     return np.asarray(corners[:usable], dtype = float).reshape(-1, 3, 3)
 
+def _merged(points, cell: float):
+
+    '''
+
+    The points snapped to a lattice of `cell`, each place once, and the place each point went to.
+
+    A place is one integer, x before y before z, as sorting integers is many times faster than
+    sorting rows. 21 bits an axis hold two million cells.
+
+    '''
+
+    import numpy as np
+
+    lattice = np.round(points / cell).astype(np.int64)
+    low = lattice.min(axis = 0)
+    lattice -= low
+    places, index = np.unique((lattice[:, 0] << 42) | (lattice[:, 1] << 21) | lattice[:, 2], return_inverse = True)
+    axes = np.stack([places >> 42, (places >> 21) & 0x1FFFFF, places & 0x1FFFFF], axis = 1)
+    return (axes + low) * cell, index.reshape(-1)
+
 def stlMesh(path: str, maxTriangles: int = previewTriangles) -> dict:
 
     '''
@@ -125,8 +145,8 @@ def stlMesh(path: str, maxTriangles: int = previewTriangles) -> dict:
     between them.
 
     Corners are merged where they coincide, as an STL repeats each one for every triangle that
-    meets it. A surface with more than `maxTriangles` is thinned by clustering: corners are
-    snapped to a lattice fine enough to keep the shape, and triangles whose corners collapse
+    meets it. A surface with more than `maxTriangles` is thinned by clustering: the merged corners
+    are snapped to a lattice fine enough to keep the shape, and triangles whose corners collapse
     together are dropped.
 
     Returns:
@@ -138,6 +158,12 @@ def stlMesh(path: str, maxTriangles: int = previewTriangles) -> dict:
 
     import numpy as np
 
+    def across(faces):
+
+        '''The triangles whose three corners are three places.'''
+
+        return faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+
     triangles = _readStl(path)
     total = len(triangles)
     corners = triangles.reshape(-1, 3)
@@ -147,17 +173,14 @@ def stlMesh(path: str, maxTriangles: int = previewTriangles) -> dict:
     # The first lattice only merges coincident corners (an STL stores single precision); coarser
     # ones thin a surface over the cap
     extent = float(np.max(np.ptp(corners, axis = 0))) or 1.0
-    cells = 1e6
-    while True:
-        snapped = np.round(corners / (extent / cells))
-        vertices, index = np.unique(snapped, axis = 0, return_inverse = True)
-        faces = index.reshape(-1, 3)
-        faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
-        if len(faces) <= maxTriangles or cells < 20.0:
-            break
-        cells = min(cells, 3000.0) * 0.7
+    points, index = _merged(corners, extent / 1e6)
+    faces = across(index.reshape(-1, 3))
+    full, fullFaces, cells = points, faces, 3000.0
+    while len(faces) > maxTriangles and cells >= 20.0:
+        cells *= 0.7
+        points, index = _merged(full, extent / cells)
+        faces = across(index[fullFaces])
 
-    points = vertices * (extent / cells)
     return {'x': points[:, 0].tolist(), 'y': points[:, 1].tolist(), 'z': points[:, 2].tolist(),
             'i': faces[:, 0].tolist(), 'j': faces[:, 1].tolist(), 'k': faces[:, 2].tolist(),
             'triangles': total, 'shown': int(len(faces))}

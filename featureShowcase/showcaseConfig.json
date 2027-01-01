@@ -29,7 +29,7 @@
   "divergingSectionDesignVariables": null,
   "gammaModel": "chamber",
   "makeCoolingChannels": true,
-  "numCrossSections": 60,
+  "numCrossSections": 120,
   "numCSPointsChannel": 40,
   "hotWallThickness": 0.001,
   "shellThickness": 0.002,

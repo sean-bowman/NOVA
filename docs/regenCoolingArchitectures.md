@@ -140,7 +140,7 @@ The expander cycle imposes the same inversion from the other direction. LUMEN's 
 
 ### Stations
 
-The jacket is solved and drawn on `numCrossSections` stations (60 unless set). One of them is the throat, where the bell's contour starts, and the rest are spaced evenly along the wall on each side of it (`evenThrough` in `geometryTools.py`). Evenly spaced stations with no such rule step over the throat. The smallest radius among them is then larger than the throat the contour was sized to, so the part is drawn too wide there and the heat flux is read too low.
+The jacket is solved and drawn on `numCrossSections` stations: 120 on the shipped engine and 60 on the examples. One of them is the throat, where the bell's contour starts, and the rest are spaced evenly along the wall on each side of it (`evenThrough` in `geometryTools.py`). Evenly spaced stations with no such rule step over the throat. The smallest radius among them is then larger than the throat the contour was sized to, so the part is drawn too wide there and the heat flux is read too low.
 
 The gas side, the shell and the channels are all drawn as curves through the same stations. Such a curve bows off the wall between two stations. On one set of stations the channels bow with the wall, and the hot wall keeps its thickness; on two sets they part. A channel that climbs a flare into its volute has stations of its own past the jacket's end, at least 8 of them, so its line has more than `numCrossSections`.
 
@@ -148,11 +148,11 @@ How far the count has converged, on the shipped engine:
 
 | Stations | Throat area as drawn, against the design | Peak heat flux | Pressure drop | Coolant leaves at | Narrowest channel |
 | --- | --- | --- | --- | --- | --- |
-| 60 (shipped) | -0.97 % | 70.5 MW/m^2 | 1.056 MPa | 255.4 K | 3.43 mm |
-| 120 | -0.33 % | 70.8 MW/m^2 | 1.011 MPa | 255.1 K | 3.37 mm |
+| 60 | -0.97 % | 70.5 MW/m^2 | 1.056 MPa | 255.4 K | 3.43 mm |
+| 120 (shipped) | -0.33 % | 70.8 MW/m^2 | 1.011 MPa | 255.1 K | 3.37 mm |
 | 240 | -0.08 % | 71.0 MW/m^2 | 0.995 MPa | 254.5 K | 3.31 mm |
 
-At 60 stations the drop reads 6 percent over the finest count and the peak heat flux 0.7 percent under it. The stations are 18 to 20 mm apart there, over a throat arc of 19 mm, and the drawn curve cuts inside the arc between them. The single-pass example's drop moves by 1.4 percent from 60 to 120 stations. These are convergence checks, not validations.
+At 120 stations the drop reads 1.6 percent over the finest count and the peak heat flux 0.3 percent under it. The stations are 9 to 10 mm apart at the throat, over an arc of 19 mm, and the drawn curve cuts inside the arc between them. At 60 they are twice as far apart and the drop reads 6 percent over. The single-pass example's drop moves by 1.4 percent from 60 to 120 stations. These are convergence checks, not validations.
 
 ### Flow direction
 
@@ -166,7 +166,7 @@ At 60 stations the drop reads 6 percent over the finest count and the peak heat 
 
 `coolantCircuit` `oneAndHalfPass` or `twoPass` builds two families of circular channels alternating around the circumference, `nChannel` up channels and as many down. Where both run, every channel of both shares the pitch, $2\pi R/(N_{down} + N_{up})$. Each family is marched by the single-pass sizing march in the direction its coolant runs, with its own flow per channel. At the aft end each down channel turns into the up channel beside it through a 180 degree return bend of the channel's bore, round the end of the land between them, whose centerline radius is half the pitch between their centerlines; the land beyond the pair runs on to the aft face, and both channels end where the bend starts, its reach short of the face (`turnaround.py`). The bend loses Idelchik's smooth-bend coefficient (Handbook of Hydraulic Resistance, Diagram 6-1) on the velocity head of its mean bore, 1.45 at the shipped nozzle's 0.53 bore diameters, with its enthalpy kept; the metal between its crown and the aft face is sized as a clamped plate over the bore. A ring manifold could gather a family of any count; a return bend pairs channels one to one, so the families are equal in number and the J-2's one down to two up is not built.
 
-A one-and-a-half-pass jacket's inlet volute is its inlet manifold: a ring scroll of circular section on the shell over the down channels' forward ends, its sections growing square to the shell, fed at its throat at `inletManifoldVelocity` and opening onto each down channel through a port square to the wall (`nozzleVolutes.py`). On the shipped nozzle the throat is 31.2 mm at 30 m/s, a velocity head of 33.5 kPa against the circuit's 1056 kPa. A two-pass jacket would take its coolant in beside the outlet volute's climb at the injector end, where no manifold is built. Neighbors of the two families exchange heat through the rib,
+A one-and-a-half-pass jacket's inlet volute is its inlet manifold: a ring scroll of circular section on the shell over the down channels' forward ends, its sections growing square to the shell, fed at its throat at `inletManifoldVelocity` and opening onto each down channel through a port square to the wall (`nozzleVolutes.py`). On the shipped nozzle the throat is 31.2 mm at 30 m/s, a velocity head of 33.5 kPa against the circuit's 1011 kPa. A two-pass jacket would take its coolant in beside the outlet volute's climb at the injector end, where no manifold is built. Neighbors of the two families exchange heat through the rib,
 
 $$
 G = {1 \over {1 \over h_1 a_1} + {t \over k \bar{a}} + {1 \over h_2 a_2}}
@@ -196,7 +196,7 @@ Each is a complete configuration in `src/NOVA/assets/examples/`, loadable from t
 
 | File | Engine | Chamber circuit | Extension | Result |
 |---|---|---|---|---|
-| `NOVANozzle.json` (shipped) | 100 kN LOX/LH2 upper stage, 6.9 MPa, $\varepsilon$ 40 | B, 60 down and 60 up GRCop-42 channels, inlet at $\varepsilon$ 3, jacket to the exit | none | 1.06 MPa over the circuit, hydrogen out at 255 K, wall at its 800 K limit |
+| `NOVANozzle.json` (shipped) | 100 kN LOX/LH2 upper stage, 6.9 MPa, $\varepsilon$ 40 | B, 60 down and 60 up GRCop-42 channels, inlet at $\varepsilon$ 3, jacket to the exit | none | 1.01 MPa over the circuit, hydrogen out at 255 K, wall at its 800 K limit |
 | `novaSinglePass.json` | The same engine | A, 60 channels to $\varepsilon$ 3 | C103 shell beyond | The shell exceeds its limit: Bartz at 6.9 MPa puts a columbium shell over it at any area ratio |
 | `methaloxBooster.json` | 500 kN LOX/LCH4 first stage, 10 MPa, $\varepsilon$ 25 | A, 120 channels splitting to 240 at $\varepsilon$ 2 | D: two passes of 120 circular channels to $\varepsilon$ 12, returned; turbine exhaust film over a C103 shell | Extension circuit 115 to 510 K for 1.4 MPa; shell 1340 K, 333 K inside its limit; engine 321.8 s at its design back pressure |
 | `keroloxF1.json` | 6.77 MN LOX/RP-1, 7 MPa, $\varepsilon$ 16 | C, 90 down and 90 up GRCop-42 channels to $\varepsilon$ 10, 30 percent bypass, 560 K coking ceiling, soot layer | Turbine exhaust film over a C103 shell | 2.2 MPa over both passes, metal 601 K with the coking ceiling binding; shell 1240 K |
