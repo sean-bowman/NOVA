@@ -101,8 +101,10 @@ diameter and short side. On parts fused by the mesh kernel, a ring bore 12 mm ac
 has a square corner prints with the corner up and fails turned over, its crown within 2 percent
 of the closed-form width. A roofed circle is the squircle to 1e-4 of its area, its apex R sqrt(2)
 from the centre and both faces at the limit. A skirt under a circular section adds the area between
-the circle, its tangent and the jacket to 0.2 percent, on 1440 points round the section, and a scroll
-on a ring that needs support without a skirt needs none with it. A stock ring adds its closed-form
+the circle, its tangent and the jacket, with the crevice beside the circle, to 0.2 percent on 1440
+points round the section. On a straight jacket it is the same to 1e-9 m wherever the jacket's stations
+fall, and it moves by no more than its scroll does as the scroll is carried past them. A scroll on a
+ring that needs support without a skirt needs none with it. A stock ring adds its closed-form
 volume of revolution to 1e-12. A support column's drop matches the vertical chord across a bore to
 0.1 mm and the height above the plate exactly.
 
@@ -412,6 +414,73 @@ def _meets(start: np.ndarray, stop: np.ndarray, line: np.ndarray) -> tuple:
     order = np.argsort(fraction[index])
     return fraction[index][order], (index + place[index])[order]
 
+def _nearest(point: np.ndarray, line: np.ndarray) -> tuple:
+
+    '''The point of a polyline nearest a given one, on a segment or at an end of one, and that segment's index.'''
+
+    along = np.diff(line, axis = 0)
+    share = np.sum((point - line[:-1]) * along, axis = 1) / np.maximum(np.sum(along**2, axis = 1), 1e-30)
+    feet = line[:-1] + np.clip(share, 0.0, 1.0)[:, None] * along
+    index = int(np.argmin(np.linalg.norm(feet - point, axis = 1)))
+    return feet[index], index
+
+def _between(line: np.ndarray, start: float, stop: float, last: np.ndarray) -> tuple:
+
+    '''
+
+    The way along a polyline from one place on it to another: the corners between the two and the
+    point at the second, `last`, each with the segment that ends there.
+
+    '''
+
+    corners = np.arange(math.floor(start) + 1, math.ceil(stop))
+    return np.vstack([line[corners], last]), np.append(corners, max(math.ceil(stop), 1)) - 1
+
+def _clearOf(run: np.ndarray, arc: np.ndarray, side: float) -> tuple:
+
+    '''
+
+    The way along a polyline to the end it shares with an arc of a section, round that arc wherever
+    the polyline is inside the section.
+
+    Parameters:
+    -----------
+    run, arc : numpy.ndarray
+        (points, 2), ending at the same point. The run starts outside the section.
+    side : float
+        +1 where the section lies to the left of the arc, -1 where it lies to the right.
+
+    Returns:
+    --------
+    tuple : (points, legs), legs the segment of the run each step of the way is on, -1 on the arc.
+
+    '''
+
+    # Place on the run, whether it leaves the section there, place on the arc, and the point
+    crossings = []
+    for leg, (start, stop) in enumerate(zip(run, run[1:])):
+        step = stop - start
+        for fraction, place in zip(*_meets(start, stop, arc)):
+            edge = arc[min(int(place), len(arc) - 2):][:2]
+            along = edge[1] - edge[0]
+            leaving = side * (along[0] * step[1] - along[1] * step[0]) <= 0.0
+            crossings.append((leg + fraction, leaving, place, start + fraction * step))
+    crossings.sort(key = lambda crossing: crossing[:3])
+
+    way, legs, left, entered = [run[:1]], [], 0.0, None     # the places the run was left at and the arc entered at
+    for at, leaving, place, point in [*crossings, (len(run) - 1.0, None, len(arc) - 1.0, run[-1])]:
+        if entered is None and not leaving:
+            points, segment = _between(run, left, at, point)
+            entered = place
+        elif entered is not None and (leaving is None or leaving and place > entered):
+            points, segment = _between(arc, entered, place, point)
+            segment, left, entered = np.full(len(segment), -1), at, None
+        else:
+            continue
+        way.append(points)
+        legs.append(segment)
+    return np.vstack(way), np.concatenate(legs)
+
 def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float, middle: tuple) -> tuple:
 
     '''
@@ -426,9 +495,13 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
 
     The skirt is part of the shell's own sections rather than a body beside it: it leaves the shell
     along a tangent, where two bodies would graze. Its foot goes on into the jacket to the line down
-    the middle of it, follows that line back up past the section's innermost point, and ends on the
-    section `creviceAngle` above it. That fills the crevice where the section curves away from the
-    jacket, which a port collar on the far side could close into a pocket of powder.
+    the middle of it and follows that line back up, round the section wherever the section is the
+    deeper of the two. It leaves the line at the point nearest its end, which is on the section
+    `creviceAngle` above its innermost point. That fills the crevice where the section curves away
+    from the jacket, which a port collar on the far side could close into a pocket of powder.
+    The point it leaves the line at lies between the line's stations, and every part of the way
+    moves with the section, so the foot does not step where a scroll shrinks past a station or
+    dips into the line.
     The middle is as deep as the foot can lie: a few points carry the path round the jacket's bends,
     and the chords between them have half the jacket's depth to stray in before one leaves it and
     seals a void. The passages are cut after the skirt is joined, so nothing of it is left in them.
@@ -479,6 +552,9 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
     under = [(touch + way * k) % count for k in range(1, (way * (inner - touch)) % count)]
     if len(under) < 3:
         raise ValueError('a section has too few points under it to carry a skirt')
+    # Which side of its underside a section lies on, from the way its points turn round it
+    ahead = np.roll(sections, -1, axis = 1)
+    side = way * float(np.sign(np.sum(sections[..., 0] * ahead[..., 1] - sections[..., 1] * ahead[..., 0])))
 
     span = float(np.ptp(line[:, 0]) + np.ptp(line[:, 1]) + np.ptp(sections[..., 0]) + np.ptp(sections[..., 1]))
     for section in sections:
@@ -492,29 +568,14 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
                                     f'{1e3 * start[1]:.0f} mm misses the jacket')
         foot, arc = start + reach[0] * span * downhill, np.vstack([section[[touch] + under], stop])
 
-        # Up the middle line from the foot until it meets the section or passes the skirt's end
-        way, meets = [foot], []
-        for point in line[int(math.floor(place[0])) + 1:]:
-            meets, where = _meets(way[-1], point, arc)
-            farther = np.linalg.norm(point - stop) > np.linalg.norm(way[-1] - stop)
-            if len(meets) or (farther and up * (point[0] - stop[0]) > 0.0):
-                break
-            way.append(point)
-        buried = len(way) - 1 + min(len(meets), 1)          # legs inside the jacket, the one that meets it too
-        if not len(meets):                                  # straight across for the skirt's end
-            point = stop
-            meets, where = _meets(way[-1], stop, arc[:-1])
-        # Where either run meets the section, the rest of the way is round the section
-        if len(meets):
-            way.append(way[-1] + meets[0] * (point - way[-1]))
-            way.extend(arc[int(math.floor(where[0])) + 1:])
-        else:
-            way.append(stop)
+        # Up the middle line from the foot to the point nearest the skirt's end, then straight across to it
+        onward = np.vstack([foot, line[min(int(place[0]) + 1, len(line) - 1):]])
+        leaves, buried = _nearest(stop, onward)
+        way, legs = _clearOf(np.vstack([onward[:buried + 1], leaves, stop]), arc, side)
 
-        # The section's own points carry its wall, so the buried run takes a share of them only
-        way = np.vstack(way)
+        # The section's own points carry its wall, so the run inside the jacket takes a share of them only
         steps = np.linalg.norm(np.diff(way, axis = 0), axis = 1)
-        steps[:buried] *= buriedShare
+        steps[(legs >= 0) & (legs <= buried)] *= buriedShare
         length = np.concatenate([[0.0], np.cumsum(steps)])
         at = np.linspace(0.0, length[-1], len(under) + 1)[:-1]
         section[under] = np.column_stack([np.interp(at, length, way[:, k]) for k in (0, 1)])
