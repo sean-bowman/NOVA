@@ -66,10 +66,13 @@ wall.
 near the forward end is the length of the bell. With its skirt on, each section of its shell is
 carried down to the jacket along its tangent at the overhang limit, on the side away from the axis,
 and the space between that line, the section and the jacket is metal (`skirtedSweep`). The line is
-the shallowest that prints, so the skirt is the least metal that holds the section up. It stays on
-the part: what it replaces is a support cut away after the build. A scroll whose line misses the
-jacket hangs over the plate, where its supports can stand, so it gets no skirt and the run says so.
-Like a roof, a skirt is drawn in each section's meridional plane and asks for a tilt of 0 or 180.
+the shallowest that prints, so the skirt is the least metal that holds the section up. On the side
+toward the axis it fills the crevice between the section and the jacket: as far round as the two
+surfaces stand within `creviceAngle` of each other, and on until the section is `creviceWidth` clear
+of the jacket. It stays on the part: what it replaces is a support cut away after the build. A scroll
+whose line misses the jacket hangs over the plate, where its supports can stand, so it gets no skirt
+and the run says so. Like a roof, a skirt is drawn in each section's meridional plane and asks for a
+tilt of 0 or 180.
 
 **End faces.** Each straight end face of the jacket that no shroud starts on and no channel opens
 through takes a ring of revolution (`endFaceRing`): out to a plane normal to the axis beyond the
@@ -133,6 +136,7 @@ from dataclasses import dataclass
 
 # Third-party imports
 import numpy as np
+from scipy.optimize import brentq
 
 __all__ = ['PrintSettings', 'SkirtMissesJacket', 'announce', 'axialUp', 'buildDirection', 'checkPrint', 'endFace',
            'endFaceRing', 'findings', 'holeCrownWidth', 'overhangRegions', 'passageSizes', 'readOverhangs',
@@ -141,7 +145,9 @@ __all__ = ['PrintSettings', 'SkirtMissesJacket', 'announce', 'axialUp', 'buildDi
 angleTolerance = 0.1            # [deg] how near the overhang limit a facet counts as at it
 plateTolerance = 1.0e-3         # [mm] how near the plate a facet's corners lie to rest on it
 edgeSpacing = 0.05              # [mm] spacing of the points a region's edge is measured at
-creviceAngle = 30.0             # [deg] how far round a section, above its innermost point, its skirt ends
+creviceAngle = 30.0             # [deg] between a section's surface and the jacket's, past which the space between is no crevice
+creviceWidth = 4.0e-3           # [m] how far a section stands off the jacket where its skirt ends, room for a fillet under it
+creviceShare = 0.8              # [-] of the way from where the crevice opens to the point `creviceAngle` up, the most a skirt goes
 buriedShare = 0.2               # [-] spacing weight of a skirt's points inside the jacket, against those on the section
 regionsListed = 20              # regions the report lists, the largest first, of those that need action
 viewFacets = 150_000            # facets of the overhangs kept on the nozzle for its 3D view, at most
@@ -481,7 +487,80 @@ def _clearOf(run: np.ndarray, arc: np.ndarray, side: float) -> tuple:
         legs.append(segment)
     return np.vstack(way), np.concatenate(legs)
 
-def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float, middle: tuple) -> tuple:
+def _fallsAway(sections: np.ndarray, line: np.ndarray, up: float) -> float:
+
+    '''
+
+    How steeply the line down the middle of the jacket falls toward the axis beside a scroll [rad].
+
+    It is read from the place on the line nearest a section's innermost point, on along the line to the height of the
+    section's top, or to the line's end where that is lower. What the line does before that place lies under the scroll:
+    a shroud that climbs to it is no fall. The least of any section counts, and 0 where the line runs along the axis or
+    climbs away from it.
+
+    '''
+
+    falls = []
+    for section in sections:
+        beside, leg = _nearest(section[np.argmin(section[:, 1])], line)
+        onward = np.vstack([beside, line[leg + 1:]])
+        heights = up * (onward[:, 0] - beside[0])
+        top = max(min(float(np.max(up * (section[:, 0] - beside[0]))), float(heights.max())), 1e-12)
+        past = max(int(np.argmax(heights >= top)), 1)
+        share = np.clip((top - heights[past - 1]) / max(heights[past] - heights[past - 1], 1e-12), 0.0, 1.0)
+        falls.append(math.atan2(beside[1] - onward[past - 1, 1] - share * (onward[past, 1] - onward[past - 1, 1]), top))
+    return max(min(falls), 0.0)
+
+def _clearings(outlines: np.ndarray, low: int, line: np.ndarray, depth: np.ndarray) -> np.ndarray:
+
+    '''
+
+    Where each section first stands `creviceWidth` off the jacket, going up it from one of its points to its last.
+
+    A small section may stand so far off only near its last point, or nowhere. It is left at `creviceShare` of the way, so
+    that its skirt shrinks with the scroll and the points past the end keep room between them.
+
+    Parameters:
+    -----------
+    outlines : numpy.ndarray
+        (sections, points, 2), the part of each section a skirt could cover.
+    low : int
+        The point to start from. A section that is clear there already ends its skirt there.
+    line, depth : numpy.ndarray
+        The line down the middle of the jacket, and half the jacket's depth at each of its points.
+
+    Returns:
+    --------
+    numpy.ndarray
+        The place in each section, a point's index plus the fraction of the way to the next.
+
+    '''
+
+    def clear(point: np.ndarray) -> float:
+
+        foot, leg = _nearest(point, line)
+        share = np.linalg.norm(foot - line[leg]) / max(np.linalg.norm(line[leg + 1] - line[leg]), 1e-12)
+        return float(np.linalg.norm(point - foot) - depth[leg] - share * (depth[leg + 1] - depth[leg]))
+
+    places, most = [], low + creviceShare * (outlines.shape[1] - 1 - low)
+    for outline in outlines:
+        place = next((k for k in range(low, len(outline)) if clear(outline[k]) >= creviceWidth), None)
+        if place is None:
+            place = most
+        elif place > low:
+            start, step = outline[place - 1], outline[place] - outline[place - 1]
+            place += brentq(lambda share: clear(start + share * step) - creviceWidth, 0.0, 1.0, xtol = 1e-12) - 1.0
+        places.append(min(place, most))
+    return np.array(places, dtype = float)
+
+def _along(outline: np.ndarray, places) -> np.ndarray:
+
+    '''The points of a polyline at the given places, each a point's index plus the fraction of the way to the next.'''
+
+    return np.stack([np.interp(places, np.arange(len(outline)), outline[:, k]) for k in (0, 1)], axis = -1)
+
+def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhangAngle: float, middle: tuple,
+                 depth: np.ndarray | None = None) -> tuple:
 
     '''
 
@@ -502,6 +581,13 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
     The point it leaves the line at lies between the line's stations, and every part of the way
     moves with the section, so the foot does not step where a scroll shrinks past a station or
     dips into the line.
+
+    The angle that matters is the one between the two surfaces. Where the jacket falls toward the axis
+    under the section the crevice opens sooner, and on a roofed section the point `creviceAngle` up can
+    be the apex, with the whole space under the roof's inner face below it. There the skirt ends where
+    the section stands `creviceWidth` off the jacket. One that ended with the crevice would leave a
+    ledge of a millimeter or two, and a fillet beside it would run from the ledge onto the roof and back.
+
     The middle is as deep as the foot can lie: a few points carry the path round the jacket's bends,
     and the chords between them have half the jacket's depth to stray in before one leaves it and
     seals a void. The passages are cut after the skirt is joined, so nothing of it is left in them.
@@ -519,6 +605,9 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
     middle : tuple
         The line down the middle of the jacket the foot runs on, (axial, radial) from one end to the
         other [m].
+    depth : numpy.ndarray | None
+        Half the jacket's depth at each point of that line [m]. Without it the skirt ends at
+        `creviceAngle` whichever way the jacket runs.
 
     Raises:
     -------
@@ -533,8 +622,9 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
     count = sections.shape[1]
     line = np.column_stack(middle)
     # The way the part builds, without repeated points
-    line = line[np.concatenate([[True], np.linalg.norm(np.diff(line, axis = 0), axis = 1) > 1e-9])]
-    line = line if up * (line[-1, 0] - line[0, 0]) > 0.0 else line[::-1]
+    kept = np.flatnonzero(np.concatenate([[True], np.linalg.norm(np.diff(line, axis = 0), axis = 1) > 1e-9]))
+    kept = kept if up * (line[-1, 0] - line[0, 0]) > 0.0 else kept[::-1]
+    line = line[kept]
     limit = math.radians(overhangAngle)
     normal = np.array([-up * math.cos(limit), math.sin(limit)])
     downhill = np.array([-up * math.sin(limit), -math.cos(limit)])
@@ -545,11 +635,27 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
 
         return int(np.argmax((reach - reach.max(axis = 1, keepdims = True)).sum(axis = 0)))
 
+    def facing(above: float) -> int:
+
+        '''The point where the sections' surface looks this far above the axis's side.'''
+
+        return common(sections @ np.array([up * math.sin(above), -math.cos(above)]))
+
     above = math.radians(creviceAngle)
-    touch, inner = common(sections @ normal), common(sections @ np.array([up * math.sin(above), -math.cos(above)]))
+    touch, inner = common(sections @ normal), facing(above)
     lowest = common(-up * sections[..., 0])
     way = 1 if (lowest - touch) % count < (inner - touch) % count else -1
-    under = [(touch + way * k) % count for k in range(1, (way * (inner - touch)) % count)]
+    covered = [(touch + way * k) % count for k in range((way * (inner - touch)) % count + 1)]
+    outlines = sections[:, covered]
+
+    # Where each section's skirt ends, and the one point of every section that stands there
+    last = end = len(covered) - 1
+    ends = np.full(len(sections), float(last))
+    opens = inner if depth is None else facing(above - _fallsAway(sections, line, up))
+    if opens != inner and opens in covered:
+        ends = _clearings(outlines, covered.index(opens), line, np.asarray(depth, dtype = float)[kept])
+        end = min(max(int(round(ends.mean())), 1), last - 1)
+    under = covered[1:end]
     if len(under) < 3:
         raise ValueError('a section has too few points under it to carry a skirt')
     # Which side of its underside a section lies on, from the way its points turn round it
@@ -557,8 +663,8 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
     side = way * float(np.sign(np.sum(sections[..., 0] * ahead[..., 1] - sections[..., 1] * ahead[..., 0])))
 
     span = float(np.ptp(line[:, 0]) + np.ptp(line[:, 1]) + np.ptp(sections[..., 0]) + np.ptp(sections[..., 1]))
-    for section in sections:
-        start, stop = section[touch].copy(), section[inner].copy()
+    for section, outline, ending in zip(sections, outlines, ends):
+        start, stop = outline[0], _along(outline, ending)
         reach, place = _meets(start, start + span * downhill, line)
         if not len(reach):
             nearest = line[int(np.argmin(np.linalg.norm(line - start, axis = 1)))]
@@ -566,7 +672,7 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
                 continue                                    # already inside the jacket: nothing hangs over it
             raise SkirtMissesJacket(f'the line at {overhangAngle:g} degrees from under its section at a radius of '
                                     f'{1e3 * start[1]:.0f} mm misses the jacket')
-        foot, arc = start + reach[0] * span * downhill, np.vstack([section[[touch] + under], stop])
+        foot, arc = start + reach[0] * span * downhill, np.vstack([outline[:math.ceil(ending)], stop])
 
         # Up the middle line from the foot to the point nearest the skirt's end, then straight across to it
         onward = np.vstack([foot, line[min(int(place[0]) + 1, len(line) - 1):]])
@@ -579,6 +685,8 @@ def skirtedSweep(x: np.ndarray, y: np.ndarray, z: np.ndarray, up: float, overhan
         length = np.concatenate([[0.0], np.cumsum(steps)])
         at = np.linspace(0.0, length[-1], len(under) + 1)[:-1]
         section[under] = np.column_stack([np.interp(at, length, way[:, k]) for k in (0, 1)])
+        # The points past the end keep to the section, spread from there to the last one a skirt could have reached
+        section[covered[end:last]] = _along(outline, np.linspace(ending, last, last - end + 1)[:-1])
 
     axial, radius = (np.concatenate([sections[..., k], sections[:, :1, k]], axis = 1) for k in (0, 1))
     return axial, radius * np.cos(clocking)[:, None], radius * np.sin(clocking)[:, None]

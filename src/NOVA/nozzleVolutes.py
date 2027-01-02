@@ -1639,19 +1639,21 @@ def solveRegenVolutes(state):
 
         if getattr(state, f'{side.lower()}VoluteSkirt') != 'on':
             return
-        middle = 0.5 * (np.column_stack([state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed]).astype(float)
-                        + np.column_stack([state.xNozzleShell, state.rNozzleShell]).astype(float))
+        inside, outside = (np.column_stack(line).astype(float) for line in (
+            (state.xRegenNozzleTrimmed, state.rRegenNozzleTrimmed), (state.xNozzleShell, state.rNozzleShell)))
         for outline in (state.inletShroudOutline, state.outletShroudOutline):
             if outline is None:
                 continue
             # Its inner line runs from the jacket out to the cap and its outer line back, point for point
-            climb = 0.5 * (np.column_stack(outline[0]) + np.column_stack(outline[2])[::-1])
-            if np.linalg.norm(climb[0] - middle[0]) < np.linalg.norm(climb[0] - middle[-1]):
-                middle = np.vstack([climb[:0:-1], middle])
+            climb = np.column_stack(outline[0]), np.column_stack(outline[2])[::-1]
+            start, middle = 0.5 * (climb[0][0] + climb[1][0]), 0.5 * (inside + outside)
+            if np.linalg.norm(start - middle[0]) < np.linalg.norm(start - middle[-1]):
+                inside, outside = (np.vstack([run[:0:-1], line]) for run, line in zip(climb, (inside, outside)))
             else:
-                middle = np.vstack([middle, climb[1:]])
+                inside, outside = (np.vstack([line, run[1:]]) for run, line in zip(climb, (inside, outside)))
+        middle, depth = 0.5 * (inside + outside), 0.5 * np.linalg.norm(outside - inside, axis = 1)
         try:
-            reshape(side, 'VoluteShell', lambda grids, up, limit: skirtedSweep(*grids, up, limit, middle.T))
+            reshape(side, 'VoluteShell', lambda grids, up, limit: skirtedSweep(*grids, up, limit, middle.T, depth))
         except VoluteGenerationError as error:
             if not isinstance(error.__cause__, SkirtMissesJacket):
                 raise

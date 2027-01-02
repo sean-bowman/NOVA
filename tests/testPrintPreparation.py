@@ -107,6 +107,19 @@ def ringSections(radius: float, axial: float, ringRadius: float, points: int = 1
     x[:, -1] = x[:, 0]
     return x, np.cos(around) * r, np.sin(around) * r
 
+def crossesItself(axial: np.ndarray, radial: np.ndarray) -> bool:
+
+    '''Whether two sides of a closed section, other than neighbors, cross.'''
+
+    points = np.column_stack([axial, radial])
+    start, step = points[:-1], np.diff(points, axis = 0)
+    cross = lambda a, b: a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+    between, over = start[None] - start[:, None], cross(step[:, None], step[None])
+    with np.errstate(divide = 'ignore', invalid = 'ignore'):
+        first, second = cross(between, step[None]) / over, cross(between, step[:, None]) / over
+    inside = lambda share: (share > 1e-6) & (share < 1.0 - 1e-6)
+    return bool(np.any(inside(first) & inside(second)))
+
 def sectionArea(axial: np.ndarray, radial: np.ndarray) -> float:
 
     '''The area a closed outline encloses, its first point repeated last.'''
@@ -310,6 +323,99 @@ class TestAgainstClosedForms:
         expected = sectionArea(*outline.T) - segment + cap
         added = [sectionArea(sx[k], np.hypot(sy[k], sz[k])) - sectionArea(x[k], np.hypot(y[k], z[k])) for k in range(len(x))]
         assert added == pytest.approx([expected] * len(x), rel = 2e-3)
+
+    @pytest.mark.parametrize('height', [11.7, 12.8, 14.0, 19.0])
+    def testASkirtUnderARoofEndsClearOfAJacketThatFallsAway(self, height):
+
+        # A circle of radius R [m] with a roof at 62 degrees over a line that falls 0.6 for one toward the
+        # build direction, the jacket half a depth either side of it. The skirt ends where the section is the
+        # crevice's width off the jacket: on the roof's inner face at the two low heights, on the circle at
+        # the third. The last section is that clear where the crevice opens, `creviceAngle` past the line's
+        # own slope, and ends there
+        radius, line, slope, half, roof = 0.010, 0.060, 0.6, 0.002, 62.0
+        height, falls, off = 1e-3 * height, np.arctan(slope), half + printPreparation.creviceWidth
+        x, y, z = (1e-3 * values for values in ringSections(1e3 * radius, 0.0, 1e3 * (line + height), points = 1441))
+        x, y, z = printPreparation.roofedSweep(x, y, z, 1.0, roof)
+        axial = np.linspace(-0.200, 0.090, 16)
+        middle = (axial, line - slope * axial)
+        sx, sy, sz = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle, np.full(16, half))
+
+        # (along the axis from the circle's center, outward from the line there). A point of the circle at an
+        # angle t from the line's own normal stands D - R cos(t) off it, D being the center's distance
+        circle = lambda angle: np.array([radius * np.cos(angle), height + radius * np.sin(angle)])
+        normal = np.array([np.sin(falls), np.cos(falls)])
+        distance, touch, foot = height * np.cos(falls), np.radians(135.0), np.radians(360.0 - roof)
+        opens = np.radians(270.0 + printPreparation.creviceAngle) - falls
+        reached = np.radians(270.0) - falls + np.arccos(np.clip((distance - off) / radius, -1.0, 1.0))
+        angle = min(max(opens, reached), foot)
+        end = circle(angle)
+        if angle == foot:
+            face = np.array([np.sin(np.radians(roof)), np.cos(np.radians(roof))])
+            end = end + face * (off - end @ normal) / (face @ normal)
+        assert (angle == foot) == (height < 0.013) and (end @ normal > 1.01 * off) == (height > 0.018)
+
+        # It adds the polygon from the 45 degree line's touch to its foot, square off the line to the end, and
+        # back to the touch, less the segment the circle fills beyond the chord that closes it
+        drop = (circle(touch) @ [slope, 1.0]) / (1.0 + slope)
+        outline = np.array([circle(touch), circle(touch) - drop, end - (end @ normal) * normal, end, circle(angle), circle(touch)])
+        turn = angle - touch
+        expected = sectionArea(*outline.T) - 0.5 * radius**2 * (turn - np.sin(turn))
+        added = [sectionArea(sx[k], np.hypot(sy[k], sz[k])) - sectionArea(x[k], np.hypot(y[k], z[k])) for k in range(len(x))]
+        assert added == pytest.approx([expected] * len(x), rel = 5e-3)
+
+        # Given no depth it runs on to the apex. Beside a level jacket the crevice angle alone sets its end
+        whole = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)
+        assert sectionArea(whole[0][0], np.hypot(whole[1][0], whole[2][0])) > sectionArea(sx[0], np.hypot(sy[0], sz[0])) + 0.5 * expected
+        level = (axial, np.full(16, line))
+        for given, without in zip(printPreparation.skirtedSweep(x, y, z, 1.0, limit, level, np.full(16, half)),
+                                  printPreparation.skirtedSweep(x, y, z, 1.0, limit, level)):
+            assert np.array_equal(given, without)
+
+    @pytest.mark.parametrize('roof', [None, 45.0, 62.0])
+    @pytest.mark.parametrize('climb', [0.0, 45.0])
+    def testASkirtOnAShroudEndsWhereTheCreviceAngleSays(self, roof, climb):
+
+        # A scroll at the end of a shroud that climbs to it from a level jacket, square to the jacket or at 45 degrees.
+        # The climb lies under the scroll and is no fall toward the axis, so the jacket's depth changes nothing
+        radius, line, rise = 0.010, 0.050, 0.025
+        x, y, z = ringSections(radius, 0.0, line + rise + 0.8 * radius)
+        if roof is not None:
+            x, y, z = printPreparation.roofedSweep(x, y, z, 1.0, roof)
+        corner = -rise * np.tan(np.radians(climb))
+        middle = (np.append(np.linspace(-0.200, corner, 12), np.linspace(corner, 0.0, 6)[1:] if climb else np.zeros(5)),
+                  np.append(np.full(12, line), line + np.linspace(0.0, rise, 6)[1:]))
+        given = printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle, np.full(17, 0.002))
+        for one, other in zip(given, printPreparation.skirtedSweep(x, y, z, 1.0, limit, middle)):
+            assert np.array_equal(one, other)
+        assert not crossesItself(given[0][0], np.hypot(given[1][0], given[2][0]))
+
+    def testASkirtsEndMovesSmoothlyAsItsScrollShrinks(self):
+
+        # The same jacket under a scroll that shrinks from 10 to 2 mm of radius. The large sections end clear of the jacket,
+        # the small ones stand nowhere that far off it, and between the two neither the skirt nor what it leaves open jumps
+        line, slope = 0.060, 0.6
+        axial = np.linspace(-0.200, 0.090, 16)
+        middle = (axial, line - slope * axial)
+        radii = np.linspace(0.010, 0.002, 81)
+        # Every scroll in the jacket by a fifth of its radius
+        rings = [ringSections(radius, 0.0, line + 0.002 * np.hypot(1.0, slope) + 0.8 * radius, sections = 2) for radius in radii]
+        sections = printPreparation.roofedSweep(*(np.array([ring[k][0] for ring in rings]) for k in range(3)), 1.0, 62.0)
+        ended = printPreparation.skirtedSweep(*sections, 1.0, limit, middle, np.full(16, 0.002))
+        whole = printPreparation.skirtedSweep(*sections, 1.0, limit, middle)
+
+        areas = [[1e6 * sectionArea(x, np.hypot(y, z)) for x, y, z in zip(*swept)] for swept in (sections, ended, whole)]
+        added, left = (np.subtract(areas[k], areas[j]) for k, j in ((1, 0), (2, 1)))
+        assert np.all(left > 0.0) and np.all(added > 0.0)
+        for each in (added, left):
+            assert np.all(np.diff(each) < 0.0) and np.abs(np.diff(each)).max() < 0.05 * each[0]
+        # The apex of the largest stands farther off the jacket than a skirt's end does and the smallest's does not
+        apex = [(x.max(), np.hypot(y, z)[np.argmax(x)] - line) for x, y, z in zip(*sections)]
+        off = [(v + slope * u) / np.hypot(1.0, slope) - 0.002 for u, v in apex]
+        assert off[-1] < printPreparation.creviceWidth < off[0]
+        # No section crosses itself and no two points of one fall together
+        assert not any(crossesItself(x, np.hypot(y, z)) for x, y, z in zip(*ended))
+        x, r = ended[0], np.hypot(ended[1], ended[2])
+        assert np.hypot(np.diff(x, axis = 1), np.diff(r, axis = 1)).min() > 1e-7
 
     @pytest.mark.parametrize('slope', [0.0, 0.6, -0.6])
     @pytest.mark.parametrize('height', [2.0, 11.7, 14.0, 20.0])

@@ -31,7 +31,7 @@ import numpy as np
 import pytest
 
 # Local imports
-from NOVA import feedLines, roofCrown, structuralMargins
+from NOVA import feedLines, printPreparation, roofCrown, structuralMargins
 from NOVA.materials import availableWallMaterials, sampleWallMaterial, ultimateStrength, ultimateStrengthSource
 from NOVA.structuralMargins import Margin, SafetyFactors
 from NOVA.Volute import toroidalCrotchFactor
@@ -1017,6 +1017,38 @@ class TestOnTheEngine:
 
         bodies = {margin.body for margin in volutes.structuralMargins}
         assert bodies == {'jacket', 'hot wall', 'inlet manifold', 'outlet volute', 'inlet skirt', 'outlet skirt'}
+
+    def testASkirtEndsClearOfTheJacket(self, volutes):
+
+        # The jacket falls toward the axis under the inlet manifold's forward side, so the skirt ends where
+        # the section stands off the jacket's outside by the crevice's width, and leaves the rest of it alone
+        def shell(nozzle) -> np.ndarray:
+
+            x, y, z = (getattr(nozzle, f'{axis}InletVoluteShell') for axis in 'xyz')
+            return 1e3 * np.stack([x, np.hypot(y, z)], axis = -1).astype(float)
+
+        def off(point: np.ndarray, line: np.ndarray) -> float:
+
+            return float(np.linalg.norm(point - printPreparation._nearest(point, line)[0]))
+
+        plain = copy.copy(volutes)
+        plain.inletVoluteSkirt = 'off'
+        plain.generateRegenVolutes()
+        outside = 1e3 * np.column_stack([volutes.xNozzleShell, volutes.rNozzleShell]).astype(float)
+        ends = []
+        for before, after in zip(shell(plain), shell(volutes)):
+            onSection = np.array([off(point, before) < 1e-6 for point in after])
+            clear = np.array([off(point, outside) for point in after])
+            above = after[:, 1] > np.interp(after[:, 0], *outside[np.argsort(outside[:, 0])].T)
+            # From the apex down the roof's inner face to the last point still on the section. The build runs toward -x
+            apex = int(np.argmin(after[:, 0]))
+            inward = 1 if after[(apex + 2) % 40, 1] < after[(apex - 2) % 40, 1] else -1
+            walk = [(apex + inward * k) % 40 for k in range(20)]
+            end = next(a for a, b in zip(walk, walk[1:]) if not onSection[b])
+            assert above[end]
+            ends.append(clear[end])
+        # The outside is not quite parallel to the middle line the width is measured square to
+        assert np.allclose(ends, 1e3 * printPreparation.creviceWidth, rtol = 0.1)
 
     def testTheRibsAreCheckedOnce(self, volutes):
 
