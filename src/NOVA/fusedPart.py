@@ -73,8 +73,9 @@ jacket, two solids in one STEP file (`partAlloys`). The liner alone is what is p
                 metal is compared before any passage is cut and the part after. Where they differ
                 the mesh is refined first, to `finestChord` at most: chords open slivers between
                 surfaces that graze, and a finer mesh closes them (`refinedUntil`). Metal that still
-                differs is joined again, and at last a body at a time with every step compared. So is metal
-                without a face of a body that shows on the mesh kernel's.
+                differs is joined again, and at last a body at a time with every step compared. A body that
+                does not join the rest so is first joined to one it touches. So is metal without a face of
+                a body that shows on the mesh kernel's.
     size        Their volumes and surface areas agree. A mesh inscribed in a curved surface encloses
                 less than the surface does, by an amount known for every body on its own, so the mesh
                 part's volume is corrected by what its bodies lose and held to `volumeTolerance`.
@@ -143,7 +144,7 @@ volumeTolerance = 5.0e-4        # [-] of the part's volume, between the two kern
 areaTolerance = 1.0e-3          # [-] of the part's surface area, between the two kernels
 metalTolerance = 1.0e-3         # [-] of the joined metal's volume, before the passages are cut
 seamAttempts = 2                # [-] times the exact kernel joins the metal at once, its seams elsewhere the second
-stepAttempts = 5                # [-] times it joins one body to the rest, its seam elsewhere each time, where it could not at once
+stepAttempts = 5                # [-] times it joins a ring to the rest, its seam elsewhere each time, where it could not at once
 readBackTolerance = 1.0e-6      # [-] of the part's volume, between the mesh part and its STL
 flatTolerance = 5.0e-3          # [mm] a corner of a flat drawing may move by when its polygons are joined
 leastShown = 1.0                # [mm^2] of a metal body on the mesh kernel's surface, for the exact kernel to show it too
@@ -1627,7 +1628,7 @@ class ExactPart:
 
         joining = BRepAlgoAPI_Fuse()
         self.shape = self._boolean(joining, metal[:1], metal[1:])
-        self.shown = {body.name for body, solid in zip(self.bodies.metal, metal) if len(metal) == 1 or _shows(joining, solid, self.shape)}
+        self.shown = {body.name for body, solid in zip(self.bodies.metal, metal) if len(metal) == 1 or _shows([joining], solid, self.shape)}
         self.shape = self._boolean(BRepAlgoAPI_Cut(), [self.shape], trims)
         self.shape, self.filled = _withoutSpecks(self.shape)
         self.metalSurfaces = exactSurfaces(self.shape)
@@ -1639,42 +1640,101 @@ class ExactPart:
         `_fuse` with the bodies joined one after another, each held to what the mesh kernel makes of it and the ones before.
 
         Two shapes at a time is slower than all at once and goes wrong far less often. Where it does, that one body is
-        joined again with its seam elsewhere. A fillet is too small a share of the metal for its loss to tell in the volume,
-        so each body that shows on the mesh kernel's union has to show on the exact one.
+        joined again with its seam elsewhere, if it is a ring, and then with a body it touches joined to it first
+        (`_pairedFirst`). A fillet is too small a share of the metal for its loss to tell in the volume, so each body that
+        shows on the mesh kernel's union has to show on the exact one.
 
         '''
 
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 
-        shape, union, self.filled = None, None, []
-        for place, body in enumerate(self.bodies.metal):
-            union = mesh.metalSolids[place] if union is None else mesh._union([union, mesh.metalSolids[place]])
-            shows = body.name in mesh.shown(union)
-            surfaces, kept = meshSurfaces(mesh._facets(mesh._withoutSpecks(union)[0])), None
+        metal = self.bodies.metal
+        # For each body, what it was joined to, the solid that was, and the hollows filled by then
+        shape, union, self.filled, before = None, None, [], []
+
+        def again(place: int):
+
+            '''The ways to join a body to the rest: the shape, its hollows filled, those filled for good, and the solid.'''
+
             for attempt in range(stepAttempts):
-                solid, joining = self._measured(turnedSeam(body, attempt, place)), BRepAlgoAPI_Fuse()
+                turned = turnedSeam(metal[place], attempt, place)
+                if attempt and turned is metal[place]:
+                    break
+                solid, joining = self._measured(turned), BRepAlgoAPI_Fuse()
                 try:
                     joined = solid if shape is None else self._boolean(joining, [shape], [solid])
                 except FusedPartError:
                     continue
-                if shows and shape is not None and not _shows(joining, solid, joined):
+                if shape is None or metal[place].name not in shown or _shows([joining], solid, joined):
+                    yield (*_withoutSpecks(joined), self.filled, solid)
+            solid = self._measured(metal[place])
+            for host, joined in self._pairedFirst([each[1] for each in before] + [solid], [each[0] for each in before], shown, mesh):
+                yield (*_withoutSpecks(joined), before[host][2], solid)
+
+        for place, body in enumerate(metal):
+            union = mesh.metalSolids[place] if union is None else mesh._union([union, mesh.metalSolids[place]])
+            shown = mesh.shown(union)
+            surfaces, kept = meshSurfaces(mesh._facets(mesh._withoutSpecks(union)[0])), None
+            for found in again(place):
+                if not self._sameSize(mesh, union, found[0], metal[:place + 1]):
                     continue
-                joined, filled = _withoutSpecks(joined)
-                if not self._sameSize(mesh, union, joined, self.bodies.metal[:place + 1]):
-                    continue
-                same = exactSurfaces(joined) == surfaces and _isValid(joined)
+                same = exactSurfaces(found[0]) == surfaces and _isValid(found[0])
                 if same or kept is None:
-                    kept = joined, filled
+                    kept = found
                 if same:
                     break
             if kept is None:
-                raise FusedPartError(f'The exact kernel lost metal where it joined the {body.name} to the rest, in {stepAttempts} '
-                                     'attempts with its seam in different places.', check = 'exact boolean')
-            shape = kept[0]
-            self.filled += kept[1]
+                raise FusedPartError(f'The exact kernel lost metal where it joined the {body.name} to the rest, with its seam in '
+                                     'different places and with each body it touches joined to it first.', check = 'exact boolean')
+            before.append((shape, kept[3], self.filled))
+            shape, self.filled = kept[0], kept[2] + kept[1]
         self.shape, filled = _withoutSpecks(self._boolean(BRepAlgoAPI_Cut(), [shape], trims))
         self.filled += filled
         self.metalSurfaces = exactSurfaces(self.shape)
+
+    def _pairedFirst(self, solids: list, before: list, shown: set, mesh: MeshPart):
+
+        '''
+
+        The ways to join the last of some bodies to one it touches, and the two to the rest.
+
+        Where a fillet runs along the corner of two bodies past an edge of one, the kernel can find one side of its crossing
+        with the other and miss the second, though it finds both with the two alone. The body joined last is taken first: it
+        has the fewest to join again after it.
+
+        Parameters:
+        -----------
+        solids : list
+            Every body so far, the last the one to join.
+        before : list
+            What each of the others was joined to, None for the first.
+        shown : set
+            The bodies that show on the mesh kernel's union. A join without a face of one is left out.
+
+        Yields:
+        -------
+        tuple
+            The place of the body it was paired with, and the shape.
+
+        '''
+
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+
+        last = len(solids) - 1
+        for host in range(last - 1, -1, -1):
+            if (mesh.metalSolids[host] ^ mesh.metalSolids[last]).is_empty():
+                continue
+            shape, joins, entered = solids[host], [], {host: 0}
+            try:
+                for place in [last, *([] if before[host] is None else [None]), *range(host + 1, last)]:
+                    joins.append(BRepAlgoAPI_Fuse())
+                    entered.setdefault(place, len(joins) - 1)
+                    shape = self._boolean(joins[-1], [shape], [before[host] if place is None else solids[place]])
+            except FusedPartError:
+                continue
+            if all(_shows(joins[start:], solids[place], shape) for place, start in entered.items()
+                   if place is not None and self.bodies.metal[place].name in shown):
+                yield host, shape
 
     def _sameSize(self, mesh: MeshPart, union, shape, bodies: list) -> bool:
 
@@ -2332,20 +2392,22 @@ def _isValid(shape) -> bool:
 
     return bool(BRepCheck_Analyzer(shape).IsValid())
 
-def _shows(operation, shape, result) -> bool:
+def _shows(operations: list, shape, result) -> bool:
 
     '''
 
-    Whether a boolean's result has a face, or a piece of one, of a shape it was given.
+    Whether the result of booleans one after another has a face, or a piece of one, of a shape the first was given.
 
-    The faces are looked for in the result. The operation's own word on which it deleted leaves out those it lost.
+    The faces are looked for in the result. An operation's own word on which it deleted leaves out those it lost.
 
     '''
 
     from OCP.TopAbs import TopAbs_FACE
 
-    held = _mapped(result, TopAbs_FACE)
-    return any(held.Contains(image) for face in _shapesOf(shape, TopAbs_FACE) for image in (list(operation.Modified(face)) or [face]))
+    held, faces = _mapped(result, TopAbs_FACE), _shapesOf(shape, TopAbs_FACE)
+    for operation in operations:
+        faces = [image for face in faces for image in (list(operation.Modified(face)) or [face])]
+    return any(held.Contains(face) for face in faces)
 
 def sizesOf(shape) -> tuple:
 
