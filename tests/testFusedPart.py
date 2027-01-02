@@ -267,8 +267,9 @@ class TestAgainstClosedForms:
             exact = fusedPart.ExactPart(bodies, mesh = mesh)
             assert joins == [2, 2]
         else:
+            # A pin has no seam to move, so it joins the annulus it stands on first, and the ring comes after
             exact._fuseInTurn(mesh, [])
-            assert joins == [1, 1, 1]
+            assert joins == [1, 1, 1, 1]
         assert exact.metalSurfaces == mesh.metalSurfaces
         bare = fusedPart.ExactPart(replace(bodies, metal = bodies.metal[:2]))
         # To the outside of the annulus, which the pin's middle leaves at its radius and its sides a little under it
@@ -326,6 +327,41 @@ class TestAgainstClosedForms:
         exact._fuseInTurn(mesh, [])
         assert len(joins) == 3 and exact.metalSurfaces == mesh.metalSurfaces
         assert fusedPart.sizesOf(exact.shape)[0] == pytest.approx(mesh.metal.volume(), rel = fusedPart.metalTolerance)
+
+    @pytest.mark.parametrize('spoiled', ['surfaces', 'faces'])
+    def testABodyThatWillNotJoinTheRestIsPairedFirst(self, monkeypatch, spoiled):
+
+        # A pin through two rings round an annulus. Each join of it with anything but the second ring alone goes wrong: with a hole
+        # too many, or with the pin left out. The pair then joins what the second ring was joined to, and holds the metal it should
+        bodies = replace(throughChannels(), metal = [annulus(), torus(outerRadius, 8.0, 30.0),
+                                                     replace(torus(outerRadius, 8.0, 50.0), name = 'second'),
+                                                     tube(1.5, (20.0, 64.0, 0.0), (60.0, 64.0, 0.0), 'pin')])
+        mesh, joined, counted, joins = fusedPart.MeshPart(bodies), fusedPart.ExactPart._boolean, fusedPart.exactSurfaces, []
+        exact = fusedPart.ExactPart(bodies, mesh = mesh)
+        whole, pin = fusedPart.sizesOf(exact.shape), fusedPart.sizesOf(exact._measured(bodies.metal[3]))[0]
+        second = fusedPart.sizesOf(exact._measured(bodies.metal[2]))[0]
+        held = lambda shape, size: fusedPart.sizesOf(shape)[0] == pytest.approx(size, rel = 1e-9)
+
+        def dropped(self, operation, arguments, tools):
+
+            if 'Fuse' not in type(operation).__name__:
+                return joined(self, operation, arguments, tools)
+            withPin = held(tools[0], pin)
+            joins.append('pair' if withPin and held(arguments[0], second) else 'pin' if withPin else 'other')
+            if joins[-1] == 'pin' and spoiled == 'faces':
+                return arguments[0]
+            return joined(self, operation, arguments, tools)
+
+        def holed(shape):
+
+            return [counted(shape)[0] - 2] if joins and joins[-1] == 'pin' and spoiled == 'surfaces' else counted(shape)
+
+        monkeypatch.setattr(fusedPart.ExactPart, '_boolean', dropped)
+        monkeypatch.setattr(fusedPart, 'exactSurfaces', holed)
+        exact._fuseInTurn(mesh, [])
+        assert joins == ['other', 'other', 'pin', 'pair', 'other']
+        assert exact.metalSurfaces == mesh.metalSurfaces
+        assert fusedPart.sizesOf(exact.shape) == pytest.approx(whole, rel = 1e-6)
 
     def testMetalTheKernelCannotJoinIsRefused(self, monkeypatch):
 
